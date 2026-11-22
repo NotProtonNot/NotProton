@@ -92,6 +92,14 @@ NOTPROTON_PATCH_ARCH	patch	D3DMetal/i386: 31 d2 e8 85 75=eb
 !	NOTPROTON_PATCH_BAD_ARCH	bad-value:patch
 !	NOTPROTON_PATCH_EMPTY_ARCH	bad-value:patch
 
+== plugins/39-variants.conf
+NOTPROTON_VARIANTS	label	Variants
+NOTPROTON_VARIANTS	variants	vr-dxmt
+NOTPROTON_VARIANTS	variants	Extra_1.2
+!	NOTPROTON_VARIANT_SLASH	bad-value:variants
+!	NOTPROTON_VARIANT_PLUS	bad-value:variants
+!	NOTPROTON_VARIANT_DASH_FIRST	bad-value:variants
+
 # A "*" anywhere but the end would mean one thing to the panel's startsWith and another
 # to the run script's case pattern, so it is refused rather than left to disagree.
 == plugins/40-no-header.conf

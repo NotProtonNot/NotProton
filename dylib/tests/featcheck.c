@@ -700,6 +700,13 @@ int main(void) {
            "variants survive a refresh");
         free(j);
     }
+    np_webpatch_set_tool_builds(NULL, NULL, NULL, 0);
+    {
+        char *j = live_json();
+        ok(j && strstr(j, "\"t\":[\"notproton-26.3\",\"notproton-fex-rosetta\"]") != NULL,
+           "variants survive a refresh");
+        free(j);
+    }
     {
         char flag[1100];
         FILE *f;

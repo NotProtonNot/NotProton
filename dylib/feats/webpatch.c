@@ -547,12 +547,14 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out) {
         if (!feat_put_env(&rows, rec, home)) goto done;
         if (!feat_put_list(&rows, ",tl:[", rec, "tools")) goto done;
         if (!feat_put_list(&rows, ",ap:[", rec, "apps")) goto done;
+        if (!feat_put_list(&rows, ",va:[", rec, "variants")) goto done;
         // What the run script would have done, for a page that has to do it itself: the
         // dylib to insert, and whether anything here only our own runner can deliver.
         if (*resolved && inj && strcmp(inj, "1") == 0) {
             if (!out_put(&rows, ",rq:", 4) || !out_jsstr(&rows, resolved)) goto done;
         }
-        if ((np_conf_get(rec, "stage") || np_conf_get(rec, "overrides") || np_conf_get(rec, "patch"))
+        if ((np_conf_get(rec, "stage") || np_conf_get(rec, "overrides") || np_conf_get(rec, "patch")
+             || np_conf_get(rec, "variants"))
             && !out_put(&rows, ",rn:1", 5)) goto done;
         if (np_conf_get(rec, "hide_crossover") && !out_put(&rows, ",hc:1", 5)) goto done;
         if (type) {
@@ -1388,10 +1390,12 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npLv=globalThis.MSCXLive,MSCXReady=npLv?npLv.r:" NP_READY ",MSCXFeat=(npLv?npLv.f:" NP_FEATS ").filter(f=>(!f.tl||f.tl.some(npFor))" \
     "&&(!f.ap||!app||" NP_CX_SHOW_ALL "||f.ap.includes(String(app))))," \
     "npCx=ours&&!MSCXFeat.some(f=>f.hc),MSCXVar=npLv?npLv.v:" NP_VARS "," \
+    "npRd=k=>{const f=MSCXFeat.find(x=>x.k===k);" \
+    "return MSCXReady[k]!==0&&!(f&&f.va&&f.va.some(x=>!MSCXVar.some(v=>v.k===x&&v.t.indexOf(npTool)>=0)))}," \
     /* A toggle parent is satisfied by its on value; one that holds a value, such as a
        dropdown or a slider, by holding one at all rather than sitting on Default. */ \
     "on1=(k,n=0)=>{const p=MSCXFeat.find(x=>x.k===k);" \
-    "return!!p&&n<32&&MSCXReady[k]!==0" \
+    "return!!p&&n<32&&npRd(k)" \
     "&&(p.ty?\"\"!==G(npKey(p)):ours?G(k)===p.on:npHas(p))" \
     "&&(!p.dep||on1(p.dep,n+1))}," \
     /* How deep the chain of parents runs, so a sub-option of a sub-option indents twice. */ \
@@ -1399,6 +1403,9 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "return n<32&&p&&p.dep?dl(p.dep,n+1):n}," \
     "vav=dev&&npCx?MSCXVar.filter(v=>v.t.indexOf(tool)>=0):[]," \
     "vcur=G(\"NOTPROTON_RUNNER_VARIANT\").split(\"+\").filter(x=>x)," \
+    "npClash=f=>(f.va||[]).map(x=>{const g=(MSCXVar.find(v=>v.k===x)||{}).v," \
+    "y=MSCXVar.find(v=>v.k!==x&&v.v===g&&vcur.indexOf(v.k)>=0);" \
+    "return y&&\"Not used while \"+g+\" Variant is set to \"+y.l}).find(Boolean)," \
     "vids=vav.map(v=>v.v).filter((d,i,a)=>a.indexOf(d)===i)," \
     "vset=(id,val)=>{const keep=vcur.filter(x=>MSCXVar.some(v=>v.k===x&&v.v!==id))," \
     "all=(val?keep.concat([val]):keep).filter((x,i,a)=>a.indexOf(x)===i).sort();" \
@@ -1424,20 +1431,20 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "&&(f.ev||[]).every(e=>G(e.slice(0,e.indexOf(\"=\")))===e.slice(e.indexOf(\"=\")+1))," \
     "npSet=(f,v)=>s((f.rq?[[npLibs,npIns(f.rq,v)]]:[])" \
     ".concat((f.ev||[]).map(e=>[e.slice(0,e.indexOf(\"=\")),v?e.slice(e.indexOf(\"=\")+1):\"\"])),1)," \
-    "TP=(f,d,lv)=>{const rd=MSCXReady[f.k]!==0;" \
+    "TP=(f,d,lv)=>{const rd=npRd(f.k);" \
     "return(0," RT ".jsx)(" BARREL ".y4," \
     "{label:rd?f.l:f.l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
     "description:d||undefined,checked:rd&&npHas(f)," \
     "indentLevel:lv||undefined," \
     "onChange:v=>npSet(f,v)},f.k)}," \
-    "TD=(k,l,on,off,d,lv)=>{const rd=MSCXReady[k]!==0;" \
+    "TD=(k,l,on,off,d,lv)=>{const rd=npRd(k);" \
     "return(0," RT ".jsx)(" BARREL ".y4," \
     "{label:rd?l:l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
     "description:d||undefined,checked:rd&&G(k)===on," \
     "indentLevel:lv||undefined," \
     "onChange:v=>s([[k,v?on:(off||\"\")]])},k)}," \
     /* A row that holds one of its declared values, with Default for none of them. */ \
-    "TC=(k,l,d,lv,ch,pe)=>{const rd=MSCXReady[k]!==0,v=G(k);" \
+    "TC=(k,l,d,lv,ch,pe)=>{const rd=npRd(k),v=G(k);" \
     "return(0," RT ".jsx)(" BARREL ".m," \
     "{label:rd?l:l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
     "description:d||undefined,layout:\"inline\"," \
@@ -1447,7 +1454,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "selectedOption:rd&&ch.some(c=>c.v===v)?v:\"\",onChange:x=>s([[k,x.data]],pe)},k)}," \
     /* The handle follows the drag on its own; only the finished value is written, and
        the declared default is written as no value at all so launch options stay clean. */ \
-    "TS=(k,l,d,lv,mn,mx,st,df,sf,pe)=>{const rd=MSCXReady[k]!==0,v=G(k)," \
+    "TS=(k,l,d,lv,mn,mx,st,df,sf,pe)=>{const rd=npRd(k),v=G(k)," \
     "n=!rd||\"\"===v.trim()||!isFinite(+v)?(undefined===df?mn:df):+v;" \
     "return(0," RT ".jsx)(" BARREL ".d3," \
     "{label:rd?l:l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
@@ -1460,7 +1467,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     /* The same slider snapped to declared values: the control steps by notch and hands
        back the value itself, so a key holding none of them starts at the default. Its
        own notches are two unlabelled bookends, and ours are spread after them. */ \
-    "TL=(k,l,d,lv,ch,df,pe)=>{const rd=MSCXReady[k]!==0,V=ch.map(c=>c.v),v=G(k)," \
+    "TL=(k,l,d,lv,ch,df,pe)=>{const rd=npRd(k),V=ch.map(c=>c.v),v=G(k)," \
     "n=rd&&V.indexOf(v)>=0?v:(undefined===df?V[0]:df);" \
     "return(0," RT ".jsx)(" BARREL ".gz," \
     "{label:rd?l:l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
@@ -1593,8 +1600,9 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     /* Lines a plugin only wants read once the row is on, such as the keys that
        change the rest of a feature in game, sit under its description while it is. */ \
     ".map(f=>{const lv=f.dep?dl(f.dep,1):0," \
-    "d=f.dn&&on1(f.k)?(0," RT ".jsxs)(\"div\",{children:(f.d?[f.d]:[])" \
-    ".concat(f.dn.map((x,i)=>(0," RT ".jsx)(\"div\"," \
+    "ln=on1(f.k)?(f.dn||[]).concat(npClash(f)||[]):[]," \
+    "d=ln.length?(0," RT ".jsxs)(\"div\",{children:(f.d?[f.d]:[])" \
+    ".concat(ln.map((x,i)=>(0," RT ".jsx)(\"div\"," \
     "{className:\"MSCXKeys\",children:x},i)))}):f.d;" \
     "const kk=npKey(f),pe=ours?0:1;" \
     "return!ours&&!f.ty?TP(f,d,lv)" \
