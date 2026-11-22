@@ -677,9 +677,55 @@ static bool convert_linux_vrpaths(void)
     return true;
 }
 
+/* A drive letter or UNC path: a Windows runtime, not one on the host. */
+static bool is_windows_path(const char *path)
+{
+    if (!path)
+        return false;
+    if (((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
+            path[1] == ':' && (path[2] == '\\' || path[2] == '/'))
+        return true;
+    return path[0] == '\\' && path[1] == '\\';
+}
+
+/* openvr_api.dll only honours VR_OVERRIDE when the prefix has an openvrpaths.vrpath. */
+static bool use_windows_vr_override(void)
+{
+    const char *runtime = getenv("VR_OVERRIDE");
+    if (!is_windows_path(runtime))
+        return false;
+
+    SetEnvironmentVariableW(VR_PATHREG_OVERRIDE_W, NULL);
+    convert_environment_path("VR_CONFIG_PATH", VR_CONFIG_PATH_W);
+    convert_environment_path("VR_LOG_PATH", VR_LOG_PATH_W);
+
+    Json::Value root;
+    root["jsonid"] = "vrpathreg";
+    root["version"] = 1;
+    root["runtime"] = Json::Value(Json::ValueType::arrayValue);
+    root["runtime"][0] = runtime;
+
+    WCHAR windows_vrpaths[MAX_PATH];
+    if (!get_windows_vr_path(windows_vrpaths, true))
+        return false;
+
+    Json::StyledWriter writer;
+    if (!write_string_to_file(windows_vrpaths, writer.write(root)))
+    {
+        WINE_ERR("Could not write openvrpaths.vrpath for VR_OVERRIDE %s\n", runtime);
+        DeleteFileW(windows_vrpaths);
+        return true;
+    }
+    WINE_TRACE("Windows OpenVR runtime from VR_OVERRIDE: %s\n", runtime);
+    return true;
+}
+
 static void setup_vrpaths(void)
 {
     bool success = false;
+
+    if (use_windows_vr_override())
+        return;
 
     try{
         success = convert_linux_vrpaths();
