@@ -1310,6 +1310,116 @@ static BOOL should_use_shell_execute(WCHAR *cmdline)
     return use_shell_execute;
 }
 
+/* Plugin companion programs (NOTPROTON_COMPANIONS, from the run script): "unix path\targs"
+ * entries joined by '|'. They start after the game and are stopped when it exits. */
+static HANDLE companions[16];
+static unsigned int companion_count;
+
+static HANDLE open_companion_log(void)
+{
+    SECURITY_ATTRIBUTES sa = { sizeof(sa), NULL, TRUE };
+    const char *path = getenv("NOTPROTON_COMPANION_LOG");
+    HANDLE log = INVALID_HANDLE_VALUE;
+    WCHAR *dos;
+
+    if (!path || !*path || !(dos = wine_get_dos_file_name(path)))
+        return INVALID_HANDLE_VALUE;
+    log = CreateFileW(dos, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_ALWAYS,
+                      FILE_ATTRIBUTE_NORMAL, NULL);
+    HeapFree(GetProcessHeap(), 0, dos);
+    return log;
+}
+
+static void log_companion(HANDLE log, const std::string &line)
+{
+    DWORD written;
+    if (log != INVALID_HANDLE_VALUE)
+        WriteFile(log, line.c_str(), (DWORD)line.size(), &written, NULL);
+}
+
+static void start_companions(void)
+{
+    const char *list = getenv("NOTPROTON_COMPANIONS");
+    std::string entries = list ? list : "";
+    HANDLE log;
+    size_t at = 0;
+
+    if (entries.empty())
+        return;
+    log = open_companion_log();
+
+    while (at <= entries.size() && companion_count < ARRAY_SIZE(companions))
+    {
+        size_t end = entries.find('|', at);
+        std::string entry = entries.substr(at, end == std::string::npos ? std::string::npos : end - at);
+        size_t tab = entry.find('\t');
+        std::string path = entry.substr(0, tab), args = tab == std::string::npos ? "" : entry.substr(tab + 1);
+        STARTUPINFOW si = { sizeof(si) };
+        PROCESS_INFORMATION pi;
+        WCHAR *dos, *cmd, *dir, *slash;
+        int args_len;
+
+        at = end == std::string::npos ? entries.size() + 1 : end + 1;
+        if (path.empty())
+            continue;
+        if (!(dos = wine_get_dos_file_name(path.c_str())))
+        {
+            log_companion(log, "notproton: no Windows path for companion " + path + "\n");
+            continue;
+        }
+
+        /* "dos path" args */
+        args_len = MultiByteToWideChar(CP_UNIXCP, 0, args.c_str(), -1, NULL, 0);
+        cmd = (WCHAR *)HeapAlloc(GetProcessHeap(), 0, (lstrlenW(dos) + 4 + args_len) * sizeof(WCHAR));
+        lstrcpyW(cmd, L"\"");
+        lstrcatW(cmd, dos);
+        lstrcatW(cmd, L"\"");
+        if (!args.empty())
+        {
+            lstrcatW(cmd, L" ");
+            MultiByteToWideChar(CP_UNIXCP, 0, args.c_str(), -1, cmd + lstrlenW(cmd), args_len);
+        }
+        /* Run it from its own folder, as starting it from Explorer would. */
+        dir = dos;
+        if ((slash = wcsrchr(dir, '\\')))
+            *slash = 0;
+
+        if (log != INVALID_HANDLE_VALUE)
+        {
+            si.dwFlags = STARTF_USESTDHANDLES;
+            si.hStdOutput = si.hStdError = log;
+        }
+        if (CreateProcessW(NULL, cmd, NULL, NULL, log != INVALID_HANDLE_VALUE, CREATE_NO_WINDOW, NULL, dir, &si, &pi))
+        {
+            CloseHandle(pi.hThread);
+            companions[companion_count++] = pi.hProcess;
+            log_companion(log, "notproton: started " + path + " (pid " + std::to_string(pi.dwProcessId) + ")\n");
+        }
+        else
+        {
+            log_companion(log, "notproton: couldn't start " + path + " (error " + std::to_string(GetLastError()) + ")\n");
+        }
+        HeapFree(GetProcessHeap(), 0, cmd);
+        HeapFree(GetProcessHeap(), 0, dos);
+    }
+    if (at <= entries.size())
+        log_companion(log, "notproton: too many companions, the rest are not started\n");
+
+    if (log != INVALID_HANDLE_VALUE)
+        CloseHandle(log);
+}
+
+static void stop_companions(void)
+{
+    for (unsigned int i = 0; i < companion_count; i++)
+    {
+        if (WaitForSingleObject(companions[i], 0) == WAIT_TIMEOUT)
+            TerminateProcess(companions[i], 0);
+        CloseHandle(companions[i]);
+    }
+    companion_count = 0;
+}
+
 static HANDLE run_process(BOOL *should_await, BOOL game_process)
 {
     static const WCHAR link2eaW[] = {'l','i','n','k','2','e','a',':','/','/',0};
@@ -1923,6 +2033,10 @@ int main(int argc, char *argv[])
 
         child = run_process(&should_await, game_process);
 
+        /* Only when there is a game to wait on, since nothing else would stop them. */
+        if (game_process && should_await && child != INVALID_HANDLE_VALUE)
+            start_companions();
+
         if (should_await)
         {
             if (child == INVALID_HANDLE_VALUE)
@@ -2006,6 +2120,8 @@ int main(int argc, char *argv[])
         GetExitCodeProcess(child, &rc);
         CloseHandle(child);
     }
+
+    stop_companions();
 
     return rc;
 }

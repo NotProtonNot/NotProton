@@ -413,6 +413,12 @@ NP_CONF_NAMES
     return 1
   }
   function varidok(s) { return length(s) <= 64 && s ~ /^[A-Za-z0-9][A-Za-z0-9._-]*$/ }
+  function companionok(s,   q) {
+    if (s == "" || length(s) > 1024 || index(s, "|") || s ~ /[\001-\037\177]/) return 0
+    if (substr(s, 1, 1) != "\"") return 1
+    q = index(substr(s, 2), "\"")
+    return q > 1
+  }
   function choiceval(s,   eq) {
     eq = index(s, "=")
     return eq ? trim(substr(s, 1, eq - 1)) : s
@@ -494,6 +500,7 @@ NP_CONF_NAMES
       if (names[i] == "variants" && !varidok(vals[i])) { detail = "variants"; return "bad-value" }
       if (names[i] == "group" && !groupok(vals[i])) { detail = "group"; return "bad-value" }
       if (names[i] == "name" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/)) { detail = "name"; return "bad-value" }
+      if (names[i] == "companion" && !companionok(vals[i])) { detail = "companion"; return "bad-value" }
     }
     for (i = 1; i <= nkv; i++)
       if (names[i] == "needed_for" && (forapp(vals[i]) in rcs)) { detail = "needed_for"; return "bad-value" }
@@ -552,8 +559,8 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
-      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1 1 8 1", m, " ")
+      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name companion", f, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1 1 8 1 4", m, " ")
       split("label", req, " "); nreq = 1
     } else {
       split("label variant src dst build remove apps", f, " ")
@@ -3742,6 +3749,8 @@ np_postexit_run() {
     fi
   done
 }
+np_feat_companions=""
+np_tab=$(printf '\t')
 while IFS= read -r np_feat_key; do
   [ -n "$np_feat_key" ] || continue
   if ! np_feat_installed "$np_feat_key"; then
@@ -3773,6 +3782,27 @@ while IFS= read -r np_feat_key; do
       esac
     fi
   fi
+
+  # steam.exe starts these after the game: "path args", the path quoted if it has spaces.
+  while IFS= read -r np_feat_comp; do
+    [ -n "$np_feat_comp" ] || continue
+    case "$np_feat_comp" in
+      (\"*) np_feat_cpath=${np_feat_comp#\"}
+             np_feat_cargs=${np_feat_cpath#*\"}
+             np_feat_cpath=${np_feat_cpath%%\"*} ;;
+      (*) np_feat_cpath=${np_feat_comp%% *}
+          np_feat_cargs=${np_feat_comp#"$np_feat_cpath"} ;;
+    esac
+    np_feat_cargs=$(printf '%s' "$np_feat_cargs" | sed 's/^ *//')
+    np_feat_cpath=$(np_home_path "$np_feat_cpath")
+    if [ ! -f "$np_feat_cpath" ]; then
+      np_feat_log "$np_feat_key starts no companion as $np_feat_cpath doesn't exist"
+      continue
+    fi
+    np_feat_companions="${np_feat_companions:+$np_feat_companions|}$np_feat_cpath$np_tab$np_feat_cargs"
+  done <<NP_FEAT_COMPANIONS
+$(np_conf_values "$np_conf_feat_table" "$np_feat_key" companion)
+NP_FEAT_COMPANIONS
 
   np_feat_stage=$(np_feat_first "$np_feat_key" stage)
   if [ -n "$np_feat_stage" ]; then
@@ -3952,6 +3982,12 @@ fi
 if [ -n "$np_feat_launcher" ]; then
   set -- "$np_feat_launcher" "$@"
   printf '=== launching through a plugin launcher: %s ===\n' "$*" >> "$log" 2>&1 || true
+fi
+
+if [ "$verb" = waitforexitandrun ] && [ -n "$np_feat_companions" ]; then
+  np_feat_envs="NOTPROTON_COMPANIONS=$np_feat_companions
+NOTPROTON_COMPANION_LOG=${log%/*}/notproton-companions.log
+$np_feat_envs"
 fi
 
 game_cwd="$(pwd)"

@@ -50,7 +50,7 @@ run() {
   # shellcheck disable=SC2016 # expanded by the inner shell
   env -i PATH="$PATH" HOME="$work" np_support="$work/Library/Application Support/notproton" \
     log="$work/log" WINEPREFIX="$work/pfx" WINEDLLOVERRIDES="steamclient=n;lsteamclient=b" \
-    wine_unix="$work/x86_64-unix" np_flavor=rosetta "$@" \
+    wine_unix="$work/x86_64-unix" np_flavor=rosetta verb=waitforexitandrun "$@" \
     sh -c 'set -e; . "$1/block.sh"; printf "%s\n%s\n%s" "$WINEDLLOVERRIDES" "$np_feat_dylibs" "$np_feat_envs"' \
     sh "$work"
 }
@@ -635,7 +635,7 @@ hooks() {
   # shellcheck disable=SC2016 # expanded by the inner shell
   env -i PATH="$PATH" HOME="$work" np_support="$work/Library/Application Support/notproton" \
     log="$work/log" WINEPREFIX="$work/pfx" WINEDLLOVERRIDES="steamclient=n;lsteamclient=b" \
-    wine_unix="$work/x86_64-unix" np_flavor=rosetta verb=waitforexitandrun "$@" \
+    wine_unix="$work/x86_64-unix" np_flavor=rosetta verb=waitforexitandrun verb=waitforexitandrun "$@" \
     sh -c 'set -e; kill_wine_prefix() { echo killed >> "$HOME/hook-calls"; }
            . "$1/early.sh"; . "$1/block.sh"; eval "$2"' sh "$work" "$then" > /dev/null 2>&1 || true
 }
