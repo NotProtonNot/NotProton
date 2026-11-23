@@ -592,6 +592,8 @@ static int patch_loaded(const struct patch *p) {
     return done;
 }
 
+static void watch_pe(int from, int to);
+
 static int api_patch(const char *tag, const char *patches) {
     static int groups;
     char group[NAME_LEN];
@@ -620,6 +622,7 @@ static int api_patch(const char *tag, const char *patches) {
         host_log("%s: a patch is refused as %s, so are the ones given with it", group, why);
         return -1;
     }
+    watch_pe(base, base + n);
     int done = 0;
     for (int i = base; i < base + n; i++) {
         int first = 1;
@@ -795,6 +798,7 @@ typedef int32_t (*map_fn)(void *section, void *process, void **addr, uintptr_t z
 typedef int32_t (*map_ex_fn)(void *section, void *process, void **addr, const void *offset, size_t *size,
                              uint32_t alloc_type, uint32_t protect, void *params, uint32_t count);
 static uintptr_t g_map, g_map_ex;
+static int g_late;
 
 static void patch_view(uintptr_t base) {
     struct proc_regionwithpathinfo info;
@@ -918,6 +922,14 @@ static void watch_maps(const struct mach_header_64 *mh, intptr_t slide, const ch
     int map = redirect_map(mh, slide);
     int map_ex = api_redirect(mh, slide, "_NtMapViewOfSectionEx", (uintptr_t)map_ex_hook, &g_map_ex);
     if (!map || !map_ex) host_log("%s: only modules with a unix half get their patches", path);
+    if (g_late) after_map(NULL, NULL, -1);
+}
+
+static void watch_pe(int from, int to) {
+    static int armed;
+    int pe = 0;
+    for (int i = from; i < to && !pe; i++) pe = g_patches[i].pe;
+    if (pe && !__atomic_exchange_n(&armed, 1, __ATOMIC_ACQ_REL)) api_on_first_image("ntdll.so", "-unix/", watch_maps);
 }
 
 static uint64_t be_int(const unsigned char *p, int n) {
@@ -1035,9 +1047,13 @@ __attribute__((unused))
 __attribute__((constructor))
 #endif
 static void plugin_host_init(void) {
+    for (uint32_t i = 0; i < _dyld_image_count() && !g_late; i++) {
+        const char *name = _dyld_get_image_name(i);
+        g_late = name && strstr(name, "-unix/ntdll.so") != NULL;
+    }
     const char *spec = getenv("NOTPROTON_PLUGIN_PATCHES");
     if (spec && *spec) parse_spec(spec);
-    api_on_first_image("ntdll.so", "-unix/", watch_maps);
+    watch_pe(0, __atomic_load_n(&g_npatches, __ATOMIC_ACQUIRE));
     _dyld_register_func_for_add_image(on_add_image);
     _dyld_register_func_for_remove_image(on_remove_image);
 }
