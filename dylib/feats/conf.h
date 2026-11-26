@@ -6,7 +6,7 @@
 #define NP_CONF_LINE     2048
 #define NP_CONF_ID_MAX    192
 #define NP_CONF_REC_BUF  4096   // a record's fields, names and values together
-#define NP_CONF_RECORDS_MAX 32  // per directory, counted across its files
+#define NP_CONF_RECORDS_MAX 512  // per directory, counted across its files
 
 typedef enum { NP_CONF_PLUGIN, NP_CONF_VARIANT } np_conf_kind;
 

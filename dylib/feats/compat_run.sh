@@ -546,7 +546,7 @@ NP_CONF_NAMES
     if (c == "") { detail = ""; c = schema() }
     if (c == "") {
       if (id in seen) { c = "duplicate-id"; detail = "" }
-      else if (records >= 32) { c = "limit"; detail = "" }
+      else if (records >= 512) { c = "limit"; detail = "" }
       else { seen[id] = 1; records++ }
     }
     # conf.c holds 191 bytes of an id and 63 of a field name, and names them that way.

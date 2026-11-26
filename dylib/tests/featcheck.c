@@ -282,7 +282,7 @@ int main(void) {
     for (int i = 0; i < NP_CONF_RECORDS_MAX; i++) {
         char name[32], body[2048], fill[600];
         memset(fill, '"', sizeof(fill));
-        snprintf(name, sizeof(name), "%02d.conf", i);
+        snprintf(name, sizeof(name), "%03d.conf", i);
         snprintf(body, sizeof(body),
                  "[NOTPROTON_%0180d]\nlabel = %.190s\ndescription = %.510s\n"
                  "on = %.31s\noff = %.31s\ndepends = NOTPROTON_%0180d\n",
