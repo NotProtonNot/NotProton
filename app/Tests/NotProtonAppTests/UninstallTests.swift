@@ -47,6 +47,56 @@ struct UninstallTests {
         }
     }
 
+    @Test("Plugins and their settings outlive the rest of the support folder")
+    func sparesPlugins() throws {
+        let files = FileManager.default
+        let root = try scratchDirectory("uninstall-spare")
+        defer { try? files.removeItem(at: root) }
+        let support = root.appending(path: "notproton")
+        let other = root.appending(path: "caches")
+        for folder in ["plugins/fixes", "variants", "runners/x", "bridge"] {
+            try files.createDirectory(at: support.appending(path: folder), withIntermediateDirectories: true)
+        }
+        try files.createDirectory(at: other.appending(path: "plugins"), withIntermediateDirectories: true)
+        for name in ["dismissed-fixes", "show-all-plugins", "tools", "plugins/fixes/10-fix.conf"] {
+            try "x".write(to: support.appending(path: name), atomically: true, encoding: .utf8)
+        }
+        let sparing = ["plugins", "variants", "dismissed-fixes", "dismissed-marks", "show-all-plugins"].map { support.appending(path: $0) }
+
+        let removed = try Uninstall.remove(
+            legacyCompat: root.appending(path: "none"), compatTools: [], directories: [support, other], sparing: sparing)
+        #expect(removed == ["notproton", "caches"])
+        #expect(try files.contentsOfDirectory(atPath: support.path(percentEncoded: false)).sorted() == ["dismissed-fixes", "plugins", "show-all-plugins", "variants"])
+        #expect(files.fileExists(atPath: support.appending(path: "plugins/fixes/10-fix.conf").path(percentEncoded: false)))
+        #expect(!files.fileExists(atPath: other.path(percentEncoded: false)))
+
+        try files.removeItem(at: support.appending(path: "plugins"))
+        try files.removeItem(at: support.appending(path: "variants"))
+        try files.removeItem(at: support.appending(path: "dismissed-fixes"))
+        try files.removeItem(at: support.appending(path: "show-all-plugins"))
+        _ = try Uninstall.remove(
+            legacyCompat: root.appending(path: "none"), compatTools: [], directories: [support], sparing: sparing)
+        #expect(!files.fileExists(atPath: support.path(percentEncoded: false)))
+    }
+
+    @Test("A support folder that is a link loses only the link")
+    func linkedSupportFolder() throws {
+        let files = FileManager.default
+        let root = try scratchDirectory("uninstall-link")
+        defer { try? files.removeItem(at: root) }
+        let real = root.appending(path: "other-disk/notproton")
+        let support = root.appending(path: "notproton")
+        try files.createDirectory(at: real.appending(path: "plugins"), withIntermediateDirectories: true)
+        try files.createDirectory(at: real.appending(path: "runners"), withIntermediateDirectories: true)
+        try files.createSymbolicLink(at: support, withDestinationURL: real)
+        let sparing = [support.appending(path: "plugins")]
+
+        _ = try Uninstall.remove(
+            legacyCompat: root.appending(path: "none"), compatTools: [], directories: [support], sparing: sparing)
+        #expect((try? files.destinationOfSymbolicLink(atPath: support.path(percentEncoded: false))) == nil)
+        #expect(try files.contentsOfDirectory(atPath: real.path(percentEncoded: false)).sorted() == ["plugins", "runners"])
+    }
+
     private func layout(signable: Bool = true) throws -> Layout {
         let files = FileManager.default
         let root = URL.temporaryDirectory.appending(path: "np-uninstall-\(UUID().uuidString)")

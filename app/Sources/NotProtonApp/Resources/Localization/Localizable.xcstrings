@@ -8026,6 +8026,34 @@
         }
       }
     },
+    "Plugins are not removed, you can remove those under the Plugins tab." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Plugins are not removed, you can remove those under the Plugins tab."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Plugins are not removed, you can remove those under the Plugins tab."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Plugins are not removed, you can remove those under the Plugins tab."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Plugins are not removed, you can remove those under the Plugins tab."
+          }
+        }
+      }
+    },
     "Prefix" : {
       "localizations" : {
         "de" : {
