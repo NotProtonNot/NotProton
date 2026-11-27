@@ -167,6 +167,8 @@ static void install_steamclient_locked(const struct mach_header_64 *mh, intptr_t
            STEAMCLIENT_DYLIB, (unsigned long)text_base, text_size,
            (unsigned long)slide);
 
+    np_hooks_rumble_install(mh, slide);
+
     np_sigdb_t sigdb = {0};
 
     char sig_path[512];

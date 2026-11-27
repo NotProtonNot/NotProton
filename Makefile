@@ -42,6 +42,7 @@ SRCS := \
 	dylib/hooks/hook_spawn.c \
 	dylib/hooks/hook_launch.c \
 	dylib/hooks/hook_activate.c \
+	dylib/hooks/hook_rumble.c \
 	dylib/hooks/hook_ceg.c \
 	dylib/feats/ceg.c \
 	dylib/feats/compat.c \
@@ -73,7 +74,7 @@ OBJS := $(patsubst %.c,$(OUT_DIR)/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
 
 .PHONY: all clean rebuild dobby deploy dylib dylib-install sigcheck fonts fonts-install app-payload app app-zip \
-        anchorcheck callscheck sigdb-fixtures webpatch-fixtures peicon-fixtures ceg-check panel-behavior app-tests \
+        anchorcheck callscheck rumblecheck sigdb-fixtures webpatch-fixtures peicon-fixtures ceg-check panel-behavior app-tests \
         featcheck featstagecheck runnervariantcheck conf-fixtures confcheck \
         tests-list overlay-shim overlay-shim-install overlay-shim-tests \
         overlay-shim-bench iconmaker icon \
@@ -261,7 +262,7 @@ $(ANCHORCHECK): $(ANCHORCHECK_SRCS) FORCE
 
 anchorcheck:
 	@if [ ! -f dylib/tests/anchorcheck.c ]; then $(call SKIP,anchorcheck,dylib/tests/anchorcheck.c); exit 0; fi; \
-	$(MAKE) -s $(ANCHORCHECK) && $(ANCHORCHECK)
+	$(MAKE) -s $(ANCHORCHECK) && $(ANCHORCHECK) && $(MAKE) -s $(RUMBLECHECK) && $(RUMBLECHECK) --live
 
 CALLSCHECK := $(OUT_DIR)/callscheck
 CALLSCHECK_SRCS := dylib/tests/callscheck.c $(filter-out dylib/tests/anchorcheck.c,$(ANCHORCHECK_SRCS))
@@ -276,6 +277,20 @@ $(CALLSCHECK): $(CALLSCHECK_SRCS) FORCE
 callscheck:
 	@if [ ! -f dylib/tests/callscheck.c ]; then $(call SKIP,callscheck,dylib/tests/callscheck.c); exit 0; fi; \
 	$(MAKE) -s $(CALLSCHECK) && $(CALLSCHECK)
+
+RUMBLECHECK := $(OUT_DIR)/rumblecheck
+RUMBLECHECK_SRCS := dylib/tests/rumblecheck.c $(filter-out dylib/tests/anchorcheck.c,$(ANCHORCHECK_SRCS))
+
+$(RUMBLECHECK): $(RUMBLECHECK_SRCS) dylib/hooks/hook_rumble.c FORCE
+	@mkdir -p $(dir $@)
+	$(CC) -arch $(ARCH) -mmacosx-version-min=$(MIN_VER) -std=c17 -g -O1 \
+	  -Wall -Wextra -Wno-unused-parameter -Idylib -Ivendor \
+	  -fsanitize=address,undefined -fno-sanitize-recover=all \
+	  -o $@ $(RUMBLECHECK_SRCS) -framework CoreFoundation
+
+rumblecheck:
+	@if [ ! -f dylib/tests/rumblecheck.c ]; then $(call SKIP,rumblecheck,dylib/tests/rumblecheck.c); exit 0; fi; \
+	$(MAKE) -s $(RUMBLECHECK) && $(RUMBLECHECK)
 
 CONF_FIXTURES := dylib/tests/conf-fixtures
 CONFDUMP      := $(OUT_DIR)/confdump
