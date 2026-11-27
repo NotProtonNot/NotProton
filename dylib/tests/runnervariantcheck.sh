@@ -232,6 +232,68 @@ printf 'junk\n' > "$work/trees/one/aarch64-windows/.DS_Store"
 ok "an arch folder holding only .DS_Store does not satisfy that arch" \
   "$(resolve 'one' '' fex)" "$base"
 rmdir "$work/trees/one/aarch64-windows" 2>/dev/null || rm -rf "$work/trees/one/aarch64-windows"
+
+echo "== a FEX runner takes i386 where its own copy has no arm64 slot"
+: > "$work/log"
+mkdir -p "$base/lib/dxvk/i386-windows" "$base/lib/dxvk/x86_64-windows" \
+         "$work/trees/dxvk/i386-windows" "$work/trees/dxvk/x86_64-windows"
+dll "$work/trees/dxvk/i386-windows/d3d9.dll" thirtytwo
+dll "$work/trees/dxvk/x86_64-windows/d3d9.dll" sixtyfour
+desc dxvkmac <<CONF
+label = Dxvkmac
+variant = DXVK
+src = trees/dxvk
+dst = lib/dxvk
+CONF
+got=$(resolve 'dxvkmac' '' fex)
+ok "a tree with i386 is used where the runner has no arm64 slot" "$got" "$(newest dxvkmac)"
+ok "and its i386 DLL is laid down" \
+  "$(tr -d '\000' < "$got/lib/dxvk/i386-windows/d3d9.dll")" "Wine builtin DLLthirtytwo"
+mkdir -p "$work/trees/sixtyfour/x86_64-windows"
+dll "$work/trees/sixtyfour/x86_64-windows/d3d9.dll" sixtyfour
+desc sixtyfour <<CONF
+label = Sixtyfour
+variant = DXVK
+src = trees/sixtyfour
+dst = lib/dxvk
+CONF
+ok "a tree with only x86_64 is refused there" "$(resolve 'sixtyfour' '' fex)" "$base"
+ok "and is used where x86_64 Wine runs" "$(resolve 'sixtyfour' '' rosetta)" "$(newest sixtyfour)"
+: > "$work/log"
+mkdir -p "$work/trees/old/i386-windows" "$work/trees/old/x86_64-windows"
+dll "$work/trees/old/i386-windows/d3d11.dll" old
+dll "$work/trees/old/x86_64-windows/d3d11.dll" old
+desc oldx86 <<CONF
+label = Oldx86
+variant = Backend
+src = trees/old
+dst = lib/dxmt
+CONF
+mkdir -p "$base/lib/dxmt/i386-windows"
+ok "an x86 tree with i386 in it is refused beside an arm64 slot" "$(resolve 'oldx86' '' fex)" "$base"
+rmdir "$base/lib/dxmt/i386-windows"
+: > "$work/log"
+mkdir -p "$base/lib/armonly/aarch64-windows" "$work/trees/armonly/aarch64-windows"
+dll "$work/trees/armonly/aarch64-windows/d3d11.dll" arm
+desc armonly <<CONF
+label = Armonly
+variant = Backend
+src = trees/armonly
+dst = lib/armonly
+CONF
+ok "an arm64 tree is refused where Rosetta runs, even with no x86_64 slot" \
+  "$(resolve 'armonly' '' rosetta)" "$base"
+ok "and is used where arm64 Wine runs" "$(resolve 'armonly' '' fex)" "$(newest armonly)"
+mkdir -p "$base/lib/thirtytwo/i386-windows" "$work/trees/thirtytwo/i386-windows"
+dll "$work/trees/thirtytwo/i386-windows/d3d9.dll" thirtytwo
+desc thirtytwo <<CONF
+label = Thirtytwo
+variant = DXVK
+src = trees/thirtytwo
+dst = lib/thirtytwo
+CONF
+ok "an i386 tree is refused where Rosetta runs" "$(resolve 'thirtytwo' '' rosetta)" "$base"
+ok "and is used on FEX" "$(resolve 'thirtytwo' '' fex)" "$(newest thirtytwo)"
 # A tree naming no architecture is not filtered: dst may be a flat directory.
 : > "$work/log"
 mkdir -p "$work/trees/flat"

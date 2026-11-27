@@ -785,14 +785,26 @@ static int var_has(const char *packed, const char *want) {
 
 // The rule np_variant_fits in compat_run.sh applies, read from the top of src: files there
 // land in dst, and each folder lands where dst has one of the same name. A folder named
-// for an architecture only counts for the runner that runs it, and a tree naming any
-// architecture has to land one this runner runs, or arm64 Wine would get x86_64 files.
+// for an architecture only counts for the runner that runs it, or for FEX if it is i386 and
+// dst has no arm64 folder, and a tree naming any architecture has to land one that counts.
 static int var_fits(const np_var_t *v, const char *runner, const char *arch) {
     char path[2048], at[2048];
     struct dirent *de;
     struct stat st;
     DIR *d;
-    int lands = 0, named = 0, matched = 0;
+    int lands = 0, named = 0, matched = 0, native = 0;
+
+    // CrossOver's lib/dxvk has no arm64 folder, FEX only loads its i386 DLLs
+    if (snprintf(at, sizeof(at), "%s/CrossOver/%s", runner, v->dst) < (int)sizeof(at)
+        && (d = opendir(at))) {
+        while ((de = readdir(d))) {
+            const char *a = var_arch_of(de->d_name);
+            if (de->d_name[0] == '.' || !a || strcmp(a, arch) != 0) continue;
+            if (snprintf(path, sizeof(path), "%s/%s", at, de->d_name) < (int)sizeof(path)
+                && var_is_dir(path)) native = 1;
+        }
+        closedir(d);
+    }
 
     if (!(d = opendir(v->src))) return 0;
     while ((de = readdir(d))) {
@@ -812,7 +824,9 @@ static int var_fits(const np_var_t *v, const char *runner, const char *arch) {
         if (here) lands = 1;
         if ((a = var_arch_of(de->d_name))) {
             named = 1;
-            if (here && strcmp(a, arch) == 0) matched = 1;
+            if (here && (strcmp(a, arch) == 0
+                         || (!native && strcmp(arch, "aarch64") == 0 && strcmp(a, "i386") == 0)))
+                matched = 1;
         }
     }
     closedir(d);

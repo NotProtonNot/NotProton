@@ -609,14 +609,20 @@ np_variant_norm() {
 # Whether a tree has anything this runner can use, read from the top of the tree the way
 # var_fits in webpatch.c reads it: files there land in dst, and each folder lands where dst
 # has one of the same name. A folder named for an architecture only counts for the runner
-# that runs it, and a tree naming any architecture has to land one this runner runs, or
-# arm64 Wine would be handed x86_64 files and never read them.
+# that runs it, or for FEX if it is i386 and dst has no arm64 folder, and a tree naming any
+# architecture has to land one that counts, or arm64 Wine would never read its files.
 np_variant_fits() {
   np_v_lands=0
   np_v_named=0
   np_v_fits=0
   np_v_want_arch=$(np_variant_arch)
   np_v_into="$np_support/runners/crossover-$np_build/CrossOver/$2"
+  # CrossOver's lib/dxvk has no arm64 folder, FEX only loads its i386 DLLs
+  np_v_native=0
+  for np_v_e in "$np_v_into"/*; do
+    [ -d "$np_v_e" ] || continue
+    [ "$(np_variant_dir_arch "${np_v_e##*/}")" != "$np_v_want_arch" ] || np_v_native=1
+  done
   for np_v_e in "$1"/*; do
     # The overlay copies regular files only, so a link never lands.
     [ ! -L "$np_v_e" ] || continue
@@ -634,7 +640,11 @@ np_variant_fits() {
     np_v_d_arch=$(np_variant_dir_arch "${np_v_e##*/}")
     [ -n "$np_v_d_arch" ] || continue
     np_v_named=1
-    if [ "$np_v_here" = 1 ] && [ "$np_v_d_arch" = "$np_v_want_arch" ]; then
+    case "$np_v_d_arch,$np_v_want_arch,$np_v_native" in
+      ("$np_v_want_arch",*|i386,aarch64,0) np_v_runs=1 ;;
+      (*) np_v_runs=0 ;;
+    esac
+    if [ "$np_v_here" = 1 ] && [ "$np_v_runs" = 1 ]; then
       np_v_fits=1
     fi
   done
