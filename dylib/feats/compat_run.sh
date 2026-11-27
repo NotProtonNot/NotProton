@@ -3778,6 +3778,24 @@ trap terminate TERM INT HUP
 stage_step="plugins"
 np_feat_arch=arm64
 [ "${wine_unix##*/}" != x86_64-unix ] || np_feat_arch=x86_64
+np_feat_builtin() {
+  [ "$(dd if="$1" bs=1 skip=64 count=16 2>/dev/null)" = "Wine builtin DLL" ]
+}
+np_feat_clone() {
+  rm -f "$2.np-stage.$$"
+  if { cp -c "$1" "$2.np-stage.$$" 2>/dev/null || cp "$1" "$2.np-stage.$$"; } && mv -f "$2.np-stage.$$" "$2"; then
+    return 0
+  fi
+  rm -f "$2.np-stage.$$"
+  return 1
+}
+np_feat_keep="${WINEPREFIX-}/.notproton-staged"
+np_feat_claimed="
+"
+# APFS and exFAT are case-insensitive
+np_feat_lower() {
+  printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'
+}
 np_feat_dylibs=""
 np_feat_envs=""
 np_feat_patches=""
@@ -3896,15 +3914,27 @@ while IFS= read -r np_feat_key; do
           np_feat_log "$np_feat_key skips $(basename "$np_feat_src") as system32 has a folder by that name"
           continue
         fi
+        np_feat_name=${np_feat_src##*/}
+        case "$np_feat_name" in (*"
+"*) continue ;; esac
+        np_feat_claimed="$np_feat_claimed$(np_feat_lower "$np_feat_name")
+"
+        mkdir -p "$np_feat_keep/from-plugins" "$np_feat_keep/original" 2>/dev/null || true
         cmp -s "$np_feat_src" "$np_feat_dst" && continue
-        np_feat_tmp="$np_feat_dst.np-stage.$$"
-        rm -f "$np_feat_tmp"
-        if { cp -c "$np_feat_src" "$np_feat_tmp" 2>/dev/null \
-             || cp "$np_feat_src" "$np_feat_tmp"; } && mv -f "$np_feat_tmp" "$np_feat_dst"; then
-          np_feat_log "$np_feat_key copied $(basename "$np_feat_src") into system32"
+        if ! cmp -s "$np_feat_keep/from-plugins/$np_feat_name" "$np_feat_dst"; then
+          rm -f "$np_feat_keep/original/$np_feat_name" || true
+          if [ -f "$np_feat_dst" ] && ! np_feat_clone "$np_feat_dst" "$np_feat_keep/original/$np_feat_name"; then
+            np_feat_log "$np_feat_key leaves $np_feat_name alone as the one in system32 could not be kept"
+            continue
+          fi
+        fi
+        if ! np_feat_clone "$np_feat_src" "$np_feat_keep/from-plugins/$np_feat_name"; then
+          rm -f "$np_feat_keep/from-plugins/$np_feat_name" 2>/dev/null || true
+          np_feat_log "$np_feat_key failed to record $np_feat_name, not copied"
+        elif np_feat_clone "$np_feat_src" "$np_feat_dst"; then
+          np_feat_log "$np_feat_key copied $np_feat_name into system32"
         else
-          rm -f "$np_feat_tmp"
-          np_feat_log "$np_feat_key failed to copy $(basename "$np_feat_src") into system32"
+          np_feat_log "$np_feat_key failed to copy $np_feat_name into system32"
         fi
       done
     fi
@@ -4010,6 +4040,39 @@ NP_FEAT_PATCH
 done <<NP_FEAT_LIST
 $np_feat_list
 NP_FEAT_LIST
+
+# Only a game launch carries the game's plugin switches.
+if [ "${verb-}" = waitforexitandrun ] && [ -d "$np_feat_keep/from-plugins" ]; then
+  for np_feat_ours in "$np_feat_keep/from-plugins"/*; do
+    [ -f "$np_feat_ours" ] || continue
+    np_feat_name=${np_feat_ours##*/}
+    case "$np_feat_claimed" in (*"
+$(np_feat_lower "$np_feat_name")
+"*) continue ;; esac
+    np_feat_dst="$WINEPREFIX/drive_c/windows/system32/$np_feat_name"
+    np_feat_orig="$np_feat_keep/original/$np_feat_name"
+    np_feat_base="${wine_unix%-unix}-windows/$np_feat_name"
+    if cmp -s "$np_feat_ours" "$np_feat_dst" || { [ ! -e "$np_feat_dst" ] && { [ -f "$np_feat_orig" ] || [ -f "$np_feat_base" ]; }; }; then
+      # A builtin saved under another runner build is stale, the runner's own is right.
+      if [ -f "$np_feat_base" ] && { [ ! -f "$np_feat_orig" ] || np_feat_builtin "$np_feat_orig"; }; then
+        np_feat_did="in system32 is the runner's again"
+        np_feat_clone "$np_feat_base" "$np_feat_dst" || np_feat_did=""
+      elif [ -f "$np_feat_orig" ]; then
+        np_feat_did="in system32 is put back"
+        np_feat_clone "$np_feat_orig" "$np_feat_dst" || np_feat_did=""
+      else
+        np_feat_did="is removed from system32"
+        rm -f "$np_feat_dst" 2>/dev/null || np_feat_did=""
+      fi
+      if [ -z "$np_feat_did" ]; then
+        np_feat_log "failed to restore $np_feat_name in system32"
+        continue
+      fi
+      np_feat_log "$np_feat_name $np_feat_did"
+    fi
+    rm -f "$np_feat_ours" "$np_feat_orig" || true
+  done
+fi
 
 np_plugin_host="$np_support/plugin-host.dylib"
 if [ -n "$np_feat_patches" ] || [ -n "$np_feat_windlls" ]; then

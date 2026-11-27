@@ -10,7 +10,7 @@ conf=$(awk '/^np_conf_normalise\(\) \(/ { f = 1 }
             /^np_conf_log\(\) \{/ { g = 1 }
             g && /^}$/ { exit }' "$SRC")
 block=$(sed -n '/^shortcut_game_id() {/,/^}$/p; /^np_feat_dir=/,/^np_feat_list=/p; /^np_env_reserved() {/,/^}$/p
-                /^stage_step="plugins"$/,/^NP_FEAT_LIST$/p; /^np_plugin_host=/,/^game_cwd=/p' "$SRC")
+                /^stage_step="plugins"$/,/^game_cwd=/p' "$SRC")
 case "$conf$block" in
   *np_conf_normalise*np_env_reserved*np_feat_stage*np_feat_over*np_plugin_host*) ;;
   *) echo "FAIL: the plugin loop was not found in $SRC"; exit 1 ;;
@@ -94,6 +94,143 @@ sed "s|^stage = .*|stage = $work/missing|" "$feats/50-test.conf" > "$work/x.conf
 mv -f "$work/x.conf" "$feats/50-test.conf"
 out=$(run NOTPROTON_TESTFEAT=1)
 ok "a missing stage directory still launches" "$(line "$out" 1)" "steamclient=n;lsteamclient=b;d3d11,dxgi=n"
+
+reset
+keep="$work/pfx/.notproton-staged"
+rm -rf "$keep"
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage = $work/stage
+EOF
+game="verb=waitforexitandrun"
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "what a plugin replaces is kept" "$(cat "$keep/original/d3d11.dll")|$(ls "$keep/original")" "shipped|d3d11.dll"
+run NOTPROTON_TESTFEAT=0 verb=run > /dev/null
+ok "a helper run puts nothing back" "$(cat "$sys32/d3d11.dll")" "ours"
+: > "$work/log"
+run NOTPROTON_TESTFEAT=0 "$game" > /dev/null
+ok "switched off, the replaced DLL is back" "$(cat "$sys32/d3d11.dll")" "shipped"
+ok "and one the prefix never had is gone" "$([ -e "$sys32/dxgi.dll" ] || echo gone)" "gone"
+ok "nothing is left on record" "$(find "$keep" -type f | wc -l | tr -d ' ')" "0"
+ok "logged" "$(grep -c "d3d11.dll in system32 is put back\|dxgi.dll is removed from system32" "$work/log")" "2"
+
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+printf 'clobbered\n' > "$sys32/dxgi.dll"
+rm -f "$feats/50-test.conf"
+run "$game" > /dev/null
+ok "a deleted plugin's DLL is put back too" "$(cat "$sys32/d3d11.dll")" "shipped"
+ok "a DLL something else wrote since is left alone" "$(cat "$sys32/dxgi.dll")" "clobbered"
+
+restore
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage = $work/stage
+EOF
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+printf 'ours v2\n' > "$work/stage/d3d11.dll"
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "an updated plugin DLL keeps the first original" "$(cat "$sys32/d3d11.dll")|$(cat "$keep/original/d3d11.dll")" "ours v2|shipped"
+printf 'by wine\n' > "$sys32/d3d11.dll"
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "a DLL replaced under the plugin becomes the original" "$(cat "$keep/original/d3d11.dll")" "by wine"
+printf 'ours\n' > "$work/stage/d3d11.dll"
+
+reset
+rm -rf "$keep"
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage = $work/stage
+EOF
+printf 'ours\n' > "$sys32/dxgi.dll"
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+run NOTPROTON_TESTFEAT=0 "$game" > /dev/null
+ok "an identical DLL the prefix already had stays" "$(cat "$sys32/dxgi.dll")|$(cat "$sys32/d3d11.dll")" "ours|shipped"
+
+reset
+rm -rf "$keep"
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage = $work/stage
+EOF
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+: > "$work/log"
+chmod a-w "$sys32"
+run NOTPROTON_TESTFEAT=0 "$game" > /dev/null || true
+chmod u+w "$sys32"
+ok "a restore that fails keeps the record" \
+   "$(cat "$sys32/d3d11.dll")|$(cat "$keep/original/d3d11.dll" 2>/dev/null)|$(find "$keep/from-plugins" -type f | sed 's|.*/||' | sort | tr '\n' ' ')" "ours|shipped|d3d11.dll dxgi.dll "
+ok "and says so" "$(grep -c "failed to restore" "$work/log")" "2"
+run NOTPROTON_TESTFEAT=0 "$game" > /dev/null
+ok "the next launch puts it back" \
+   "$(cat "$sys32/d3d11.dll")|$([ -e "$sys32/dxgi.dll" ] || echo gone)|$(find "$keep" -type f | wc -l | tr -d ' ')" "shipped|gone|0"
+
+reset
+rm -rf "$keep"
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage = $work/stage
+EOF
+mkdir -p "$keep/from-plugins" "$keep/original"
+chmod a-w "$keep/from-plugins"
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null || true
+chmod u+w "$keep/from-plugins"
+ok "unrecorded DLL is not staged" "$(cat "$sys32/d3d11.dll")|$([ -e "$sys32/dxgi.dll" ] || echo gone)" "shipped|gone"
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+run NOTPROTON_TESTFEAT=0 "$game" > /dev/null
+ok "and the original survives" "$(cat "$sys32/d3d11.dll")" "shipped"
+
+reset
+rm -rf "$keep"
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage = $work/stage
+EOF
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+rm -f "$sys32/d3d11.dll" "$sys32/dxgi.dll"
+run NOTPROTON_TESTFEAT=0 "$game" > /dev/null
+ok "deleted plugin DLL gets its original back" \
+   "$(cat "$sys32/d3d11.dll" 2>/dev/null)|$([ -e "$sys32/dxgi.dll" ] || echo gone)|$(find "$keep" -type f | wc -l | tr -d ' ')" "shipped|gone|0"
+
+reset
+rm -rf "$keep"
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage = $work/stage
+EOF
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+mv "$work/stage/d3d11.dll" "$work/stage/D3D11.dll"
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+mv "$work/stage/D3D11.dll" "$work/stage/d3d11.dll"
+ok "a DLL renamed to other capitals stays while the plugin is on" "$(cat "$sys32/d3d11.dll")" "ours"
+
+builtin_dll() { printf '%064d%s %s\n' 0 "Wine builtin DLL" "$1"; }
+mkdir -p "$work/x86_64-windows"
+builtin_dll new > "$work/x86_64-windows/d3d11.dll"
+builtin_dll new > "$work/x86_64-windows/dxgi.dll"
+restore
+rm -rf "$keep"
+builtin_dll old > "$sys32/d3d11.dll"
+printf 'native\n' > "$sys32/dxgi.dll"
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+run NOTPROTON_TESTFEAT=0 "$game" > /dev/null
+ok "a builtin comes back from the runner, not from the copy" "$(cmp -s "$sys32/d3d11.dll" "$work/x86_64-windows/d3d11.dll" && echo same)" "same"
+ok "a native DLL comes back as it was" "$(cat "$sys32/dxgi.dll")" "native"
+rm -rf "$work/x86_64-windows" "$keep"
+restore
 
 reset
 printf '[NOTPROTON_CR]\r\nlabel = CR\r\non = 1 \r\noverrides = cr=n\r\n' > "$feats/10-cr.conf"
