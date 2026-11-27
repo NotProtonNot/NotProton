@@ -25,6 +25,7 @@ struct StatusSnapshot: Sendable {
     var orphanedRunners: [String] = []
     var damagedRunners: [String] = []
     var installContent: DeploymentContent.Status = .unchecked
+    var rumbleEnabled = true
 
     static func capture(bundledVersion: String) -> StatusSnapshot {
         let installs = CrossOverSource.discover()
@@ -47,7 +48,8 @@ struct StatusSnapshot: Sendable {
             installedRunners: installed,
             orphanedRunners: RunnerStore.orphanedClones(),
             damagedRunners: RunnerStore.damagedClones(),
-            installContent: DeploymentContent.current(version: bundledVersion)
+            installContent: DeploymentContent.current(version: bundledVersion),
+            rumbleEnabled: RumbleSetting.isEnabled()
         )
     }
 }
@@ -527,6 +529,16 @@ final class SystemStatus {
 
             try UpdateBlock.remove()
             return String(localized: "Steam client updates are allowed.")
+        }
+    }
+
+    func setRumble(_ enabled: Bool) async {
+        await perform(from: enabled ? String(localized: "Turning on rumble support")
+                                    : String(localized: "Turning off rumble support")) { _ in
+            try RumbleSetting.set(enabled)
+            return enabled
+                ? String(localized: "Rumble support is on.")
+                : String(localized: "Rumble support is off.")
         }
     }
 

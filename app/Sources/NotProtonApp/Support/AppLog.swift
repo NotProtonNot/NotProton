@@ -28,7 +28,7 @@ enum AppLog {
     static func note(_ snapshot: StatusSnapshot) {
         var lines = [
             "state steam=\(describe(snapshot.steam))",
-            "state steamRunning=\(snapshot.steamRunning) updatesBlocked=\(snapshot.updateBlocked)",
+            "state steamRunning=\(snapshot.steamRunning) updatesBlocked=\(snapshot.updateBlocked) rumble=\(snapshot.rumbleEnabled)",
             "state runner=\(describe(snapshot.runner))",
             "state installContent=\(snapshot.installContent)",
         ]
