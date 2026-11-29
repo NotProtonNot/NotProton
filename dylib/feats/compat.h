@@ -169,6 +169,11 @@ int np_compat_app_runs_tool(uint32_t appid);
 // NULL when the app doesn't have a Steam Play compatibility tool.
 const char *np_compat_app_tool_dir(uint32_t appid);
 
+// True when the app's tool says a Windows Steam inside Wine runs its games: a file
+// "steam_client" in the tool's folder reading "wine". That Steam reports the game as
+// played, so macOS Steam must not report it too.
+int np_compat_app_wine_steam(uint32_t appid);
+
 // Command line template for the tool's toolmanifest.vdf commandline value.
 const char *np_compat_tool_commandline(void);
 

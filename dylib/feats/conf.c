@@ -25,6 +25,7 @@ static const np_conf_spec_t kPlugin[] = {
     { "patch", 16, 0 },    { "variants", 8, 0 },    { "group", 1, 0 },
     { "improves", 16, 0 },  { "needed_for", 16, 0 }, { "launcher", 1, 0 },
     { "launch", 16, 0 },     { "present", 16, 0 },
+    { "steam_client", 1, 0 },
     { NULL, 0, 0 }
 };
 
@@ -402,6 +403,10 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
         }
         if (strcmp(n, "group") == 0 && !conf_group_ok(v)) {
             *detail = "group";
+            return NP_CONF_BAD_VALUE;
+        }
+        if (strcmp(n, "steam_client") == 0 && strcmp(v, "wine") != 0) {
+            *detail = "steam_client";
             return NP_CONF_BAD_VALUE;
         }
     }

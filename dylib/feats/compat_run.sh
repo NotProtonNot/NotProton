@@ -485,6 +485,7 @@ NP_CONF_NAMES
       if (names[i] == "patch" && !patchok(vals[i])) { detail = "patch"; return "bad-value" }
       if (names[i] == "variants" && !varidok(vals[i])) { detail = "variants"; return "bad-value" }
       if (names[i] == "group" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/)) { detail = "group"; return "bad-value" }
+      if (names[i] == "steam_client" && vals[i] != "wine") { detail = "steam_client"; return "bad-value" }
     }
     for (i = 1; i <= nkv; i++)
       if (names[i] == "needed_for" && (forapp(vals[i]) in rcs)) { detail = "needed_for"; return "bad-value" }
@@ -543,8 +544,8 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
-      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16", m, " ")
+      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present steam_client", f, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1", m, " ")
       split("label", req, " "); nreq = 1
     } else {
       split("label variant src dst build remove apps", f, " ")
@@ -3566,6 +3567,10 @@ np_feat_dylibs=""
 np_feat_envs=""
 np_feat_patches=""
 np_feat_launcher=""
+# A row with steam_client = wine runs the game through a Windows Steam. Its Steam.exe takes
+# steam.exe's Global\Valve_SteamIPC_Class event for a running Steam and exits, so the game
+# then starts without steam.exe.
+np_steam_shim="$shim_exe"
 while IFS= read -r np_feat_key; do
   [ -n "$np_feat_key" ] || continue
   if ! np_feat_installed "$np_feat_key"; then
@@ -3624,6 +3629,11 @@ while IFS= read -r np_feat_key; do
         fi
       done
     fi
+  fi
+
+  if [ "$(np_feat_first "$np_feat_key" steam_client)" = wine ] && [ "$verb" = waitforexitandrun ]; then
+    np_steam_shim=""
+    np_feat_log "$np_feat_key runs the game through a Windows Steam, so it starts without steam.exe"
   fi
 
   np_feat_exe=$(np_feat_first "$np_feat_key" launcher)
@@ -3837,7 +3847,8 @@ if [ -n "$game_runner" ]; then
   np_started=$(date +%s)
   np_terminated=0
   (unset WINEDLLPATH WINELOADER; [ -z "$inserts" ] || export DYLD_INSERT_LIBRARIES="$inserts"
-   set -- "$game_app/Contents/MacOS/wine" "$shim_exe" "$@"
+   if [ -n "$np_steam_shim" ]; then set -- "$np_steam_shim" "$@"; fi
+   set -- "$game_app/Contents/MacOS/wine" "$@"
    while IFS= read -r np_feat_pair; do
      [ -z "$np_feat_pair" ] || set -- "$np_feat_pair" "$@"
    done <<NP_FEAT_PAIRS
@@ -3852,7 +3863,8 @@ NP_FEAT_PAIRS
    exec "$@") \
     > "$loader_root/notproton-wine.log" 2>&1 &
 else
-  set -- --args "$shim_exe" "$@"
+  if [ -n "$np_steam_shim" ]; then set -- "$np_steam_shim" "$@"; fi
+  set -- --args "$@"
   # Prepended first so they end up last among the --env args since open keeps the last of a repeated name.
   while IFS= read -r np_feat_env; do
     [ -n "$np_feat_env" ] && set -- --env "$np_feat_env" "$@"

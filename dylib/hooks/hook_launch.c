@@ -3,6 +3,8 @@
 #include "../core/macho.h"
 #include "../feats/compat.h"
 #include "../feats/pluginlaunch.h"
+#include "../feats/playing.h"
+#include "../util/file.h"
 #include "../util/log.h"
 
 #include <dlfcn.h>
@@ -17,6 +19,9 @@ typedef int (*fn_parse_shell)(const char *cmd, void *argv, int max, const char *
 
 static fn_parse_shell orig_parse_shell;
 static int            np_shell_wrapped;
+
+// The launch builder runs the VR check, naming the app, before it parses the command.
+static _Atomic uint32_t np_launch_appid;
 
 static size_t np_quote(char *out, const char *s) {
     size_t n = 0;
@@ -71,6 +76,15 @@ static int np_hook_parse_shell(const char *cmd, void *argv, int max, const char 
     if (wrapped)
         NP_LOG("[launch] handed to %s: %s", shell ? shell : "/bin/sh -c", picked ? picked : cmd);
 
+    // Only the game's own launch carries its launch options; Steam's helpers don't.
+    if (wrapped && strstr(cmd, " waitforexitandrun ")) {
+        char dir[1024];
+        const char *home = np_home_dir();
+        if (home && snprintf(dir, sizeof(dir), "%s/Library/Application Support/notproton/plugins",
+                             home) < (int)sizeof(dir))
+            np_playing_note_launch(np_launch_appid, picked ? picked : cmd, dir);
+    }
+
     int rc = orig_parse_shell(wrapped ? wrapped : cmd, argv, max, rest);
     free(wrapped);
     free(picked);
@@ -114,6 +128,7 @@ static uint64_t np_hook_vr_support(void *self, uint32_t appid, char **arguments)
         NP_ERR("[launch] SteamVRSupport check: no original, app %u keeps its arguments", appid);
         return 0;
     }
+    np_launch_appid = appid;
     uint64_t ret = orig(self, appid, arguments);
 
     if (!np_shell_wrapped || !arguments || !*arguments || !np_compat_app_runs_tool(appid))
