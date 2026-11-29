@@ -47,6 +47,11 @@ void np_hooks_webui_bind(const struct mach_header_64 *mh, intptr_t slide,
 int               np_hooks_launch_count(void);
 np_patch_entry_t *np_hooks_launch_defs(void);
 
+int               np_hooks_playing_count(void);
+np_patch_entry_t *np_hooks_playing_defs(void);
+
+void np_hooks_playing_probe(uintptr_t report);
+
 int               np_hooks_shortcut_count(void);
 np_patch_entry_t *np_hooks_shortcut_defs(void);
 

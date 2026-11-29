@@ -375,6 +375,35 @@ ok "and the log names the one that lost" "$(grep -c "NOTPROTON_SECOND's launcher
 ok "a launcher that isn't there is skipped" "$(launcher NOTPROTON_GONE=1)" ""
 ok "a launcher is only used to start the game" "$(launcher NOTPROTON_FIRST=1 verb=run)" ""
 
+# A row with steam_client = wine runs the game through a Windows Steam, whose Steam.exe exits
+# when steam.exe's IPC event exists, so the game starts without steam.exe.
+steam_shim() {
+  # shellcheck disable=SC2016 # expanded by the inner shell
+  env -i PATH="$PATH" HOME="$work" np_support="$work/Library/Application Support/notproton" \
+    log="$work/log" WINEPREFIX="$work/pfx" verb=waitforexitandrun shim_exe='C:\steam.exe' "$@" \
+    sh -c 'set -e; . "$1/block.sh"; printf "%s" "$np_steam_shim"' sh "$work"
+}
+reset
+conf 10-wine-steam.conf <<EOF
+[NOTPROTON_WINE_STEAM]
+label = Windows Steam
+launcher = lib/first.exe
+steam_client = wine
+EOF
+conf 20-other.conf <<EOF
+[NOTPROTON_OTHER]
+label = Other
+env = OTHER=1
+EOF
+ok "the game starts through steam.exe by default" "$(steam_shim NOTPROTON_OTHER=1)" 'C:\steam.exe'
+: > "$work/log"
+ok "not with a steam_client = wine row on" "$(steam_shim NOTPROTON_WINE_STEAM=1)" ""
+ok "and the log says so" "$(grep -c "NOTPROTON_WINE_STEAM runs the game through a Windows Steam" "$work/log")" "1"
+ok "a row that is off leaves steam.exe in" "$(steam_shim NOTPROTON_WINE_STEAM=0)" 'C:\steam.exe'
+ok "Steam's helpers still go through steam.exe" "$(steam_shim NOTPROTON_WINE_STEAM=1 verb=run)" 'C:\steam.exe'
+ok "both launch paths start the game without steam.exe when told" \
+   "$(grep -cF 'if [ -n "$np_steam_shim" ]; then set -- "$np_steam_shim" "$@"; fi' "$SRC")" "2"
+
 present() {
   # shellcheck disable=SC2016 # expanded by the inner shell
   env -i PATH="$PATH" HOME="$work" np_support="$work/Library/Application Support/notproton" \

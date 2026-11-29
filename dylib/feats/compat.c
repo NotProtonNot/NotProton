@@ -1088,6 +1088,17 @@ const char *np_compat_app_tool_dir(uint32_t appid) {
     return NULL;
 }
 
+// Any notproton* tool may say this, not only NotProton's own, so the folder comes from the
+// tool's name rather than the tool list.
+int np_compat_app_wine_steam(uint32_t appid) {
+    const char *name = app_tool_name(appid);
+    char tools_dir[512], dir[640], word[16];
+    if (!name || tools_dir_path(tools_dir, sizeof(tools_dir)) != 0)
+        return 0;
+    snprintf(dir, sizeof(dir), "%s/%s", tools_dir, name);
+    return read_word(dir, "steam_client", word, sizeof(word)) && strcmp(word, "wine") == 0;
+}
+
 static void *find_tool(void *compat_mgr, const char *wanted) {
     uint8_t *base = (uint8_t *)compat_mgr;
     uint8_t *array = *(uint8_t **)(base + COMPAT_MANAGER_TOOL_ARRAY_OFF);
