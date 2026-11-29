@@ -401,6 +401,7 @@ ok "not with a steam_client = wine row on" "$(steam_shim NOTPROTON_WINE_STEAM=1)
 ok "and the log says so" "$(grep -c "NOTPROTON_WINE_STEAM runs the game through a Windows Steam" "$work/log")" "1"
 ok "a row that is off leaves steam.exe in" "$(steam_shim NOTPROTON_WINE_STEAM=0)" 'C:\steam.exe'
 ok "Steam's helpers still go through steam.exe" "$(steam_shim NOTPROTON_WINE_STEAM=1 verb=run)" 'C:\steam.exe'
+# shellcheck disable=SC2016 # matches the literal line
 ok "both launch paths start the game without steam.exe when told" \
    "$(grep -cF 'if [ -n "$np_steam_shim" ]; then set -- "$np_steam_shim" "$@"; fi' "$SRC")" "2"
 
