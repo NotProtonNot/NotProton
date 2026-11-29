@@ -652,6 +652,8 @@ for (const form of Object.keys(FORMS)) {
          === 'NOTPROTON_RUNNER_VARIANT=one %command%',
        'and so is another runner\u2019s build of the variant being set');
 
+  t.ok(/\.DesktopUI \.MSCXPanel button\[role=combobox\]\.DialogButton\{[^}]*font-size:13px/.test(css[0].props.children),
+       'a variant dropdown is sized like the other controls');
   t.ok(!css[0].props.children.includes('MSCXRowPick'),
        'no hand-rolled picker row styling survives');
   // layout:"inline" does not reach this field in the compat page -- without MSCXRow's
