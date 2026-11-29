@@ -533,6 +533,34 @@
         }
       }
     },
+    "%@ has not been set up yet. Launch the game from Steam first." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ has not been set up yet. Launch the game from Steam first."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ has not been set up yet. Launch the game from Steam first."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ has not been set up yet. Launch the game from Steam first."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "%@ has not been set up yet. Launch the game from Steam first."
+          }
+        }
+      }
+    },
     "%@ is already listed." : {
       "localizations" : {
         "de" : {

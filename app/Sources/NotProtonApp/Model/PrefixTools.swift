@@ -198,6 +198,13 @@ enum PrefixTools {
                 detail: String(localized: "\(prefix.title) has no prefix at \(prefix.pfx.path(percentEncoded: false)).")
             )
         }
+        let registry = prefix.pfx.appending(path: "system.reg")
+        guard FileManager.default.fileExists(atPath: registry.path(percentEncoded: false)) else {
+            throw StepFailure(
+                step: step,
+                detail: String(localized: "\(prefix.title) has not been set up yet. Launch the game from Steam first.")
+            )
+        }
         return loader
     }
 
