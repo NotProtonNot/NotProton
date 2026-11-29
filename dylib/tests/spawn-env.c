@@ -57,6 +57,50 @@ static void survives(char *const envp[], const char *const want[], const char *w
     free(got);
 }
 
+// First binpref of an attr after np_prefer_native, against what it started with.
+static void prefers(const char *what, cpu_type_t start, cpu_type_t want) {
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    size_t set = 0;
+    posix_spawnattr_setbinpref_np(&attr, 1, &start, &set);
+    np_prefer_native(&attr, "/bin/sh");
+
+    cpu_type_t got[4];
+    size_t     count = 0;
+    posix_spawnattr_getbinpref_np(&attr, 4, got, &count);
+    check(count >= 1 && got[0] == want, what);
+    posix_spawnattr_destroy(&attr);
+}
+
+// Steam's own order for a compat launch: x86_64 first, arm64 second.
+static void prefers2(const char *what) {
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    cpu_type_t start[2] = { CPU_TYPE_X86_64, CPU_TYPE_ARM64 };
+    size_t     set      = 0;
+    posix_spawnattr_setbinpref_np(&attr, 2, start, &set);
+    np_prefer_native(&attr, "/bin/sh");
+
+    cpu_type_t got[4];
+    size_t     count = 0;
+    posix_spawnattr_getbinpref_np(&attr, 4, got, &count);
+    check(count >= 2 && got[0] == CPU_TYPE_ARM64 && got[1] == CPU_TYPE_X86_64, what);
+    posix_spawnattr_destroy(&attr);
+}
+
+// An attr with no preference set is how most spawns look, it must stay that way.
+static void unset_pref_untouched(void) {
+    posix_spawnattr_t attr;
+    posix_spawnattr_init(&attr);
+    cpu_type_t before[4], after[4];
+    size_t     nb = 0, na = 0;
+    posix_spawnattr_getbinpref_np(&attr, 4, before, &nb);
+    np_prefer_native(&attr, "/bin/sh");
+    posix_spawnattr_getbinpref_np(&attr, 4, after, &na);
+    check(nb == na && (nb == 0 || before[0] == after[0]), "an attr without a preference is left alone");
+    posix_spawnattr_destroy(&attr);
+}
+
 #define NP_DYLIB "/Applications/Steam.app/Contents/MacOS/notproton.dylib"
 #define OVERLAY  "/S/steamloader.dylib:/S/gameoverlayrenderer.dylib"
 
@@ -165,6 +209,23 @@ int main(void) {
     np_insert_entry = NULL;
     np_block_entry  = NULL;
     survives(with, NULL, "nothing is ours without an insert of our own");
+
+    check(np_is_compat_launch(compat_plain), "STEAM_COMPAT_DATA_PATH marks a compat launch");
+    check(!np_is_compat_launch(plain), "a plain environment is not a compat launch");
+    check(!np_is_compat_launch(NULL), "a null environment is not a compat launch");
+
+    // Steam asks for x86_64. Without Rosetta the spawn has to go arm64, with it nothing changes.
+    np_rosetta_runtime = "/nonexistent/libRosettaRuntime";
+    prefers("x86_64 becomes arm64 without Rosetta", CPU_TYPE_X86_64, CPU_TYPE_ARM64);
+    prefers2("x86_64 then arm64, as Steam asks, puts arm64 first without Rosetta");
+    prefers("arm64 stays arm64 without Rosetta", CPU_TYPE_ARM64, CPU_TYPE_ARM64);
+    prefers("any stays any without Rosetta", CPU_TYPE_ANY, CPU_TYPE_ANY);
+    np_rosetta_runtime = "/bin/sh";
+    prefers("x86_64 stays x86_64 with Rosetta", CPU_TYPE_X86_64, CPU_TYPE_X86_64);
+    np_rosetta_runtime = "/nonexistent/libRosettaRuntime";
+    np_prefer_native(NULL, "/bin/sh");
+    check(1, "a null attr is left alone");
+    unset_pref_untouched();
 
     if (failures) {
         printf("==> spawn env: %d check(s) failed\n", failures);

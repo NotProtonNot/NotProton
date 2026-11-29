@@ -2,10 +2,12 @@
 #include "hooks.h"
 #include "../util/log.h"
 
+#include <mach/machine.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 extern int   DobbyHook(void *address, void *replace_call, void **origin_call);
@@ -208,11 +210,65 @@ static int np_hook_execve(const char *path, char *const argv[], char *const envp
     return rc;
 }
 
+static const char *np_rosetta_runtime = "/Library/Apple/usr/libexec/oah/libRosettaRuntime";
+
+static int np_rosetta_missing(void) {
+    struct stat st;
+    return stat(np_rosetta_runtime, &st) != 0;
+}
+
+static int np_is_compat_launch(char *const envp[]) {
+    if (!envp)
+        return 0;
+    for (; *envp; envp++) {
+        if (strncmp(*envp, "STEAM_COMPAT_DATA_PATH=", 23) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+// Steam asks for x86_64 when it starts a game. Without Rosetta that fails with EBADARCH
+// before the run script starts, even though a FEX runner is arm64 all the way down.
+// The Rosetta runner still needs Rosetta for Wine, so nothing changes when it is installed.
+static void np_prefer_native(const posix_spawnattr_t *attr, const char *path) {
+    if (!attr || !np_rosetta_missing())
+        return;
+
+    cpu_type_t prefs[4];
+    size_t     count = 0;
+    if (posix_spawnattr_getbinpref_np(attr, 4, prefs, &count) != 0)
+        return;
+    // Unused slots read back as 0, an attr without a preference has nothing to switch.
+    size_t used = 0;
+    while (used < count && prefs[used] != 0)
+        used++;
+    if (used == 0 || prefs[0] == CPU_TYPE_ARM64 || prefs[0] == CPU_TYPE_ANY)
+        return;
+
+    // Steam lists x86_64 then arm64. The kernel takes the first slice the binary has and
+    // does not fall back, so arm64 has to go first.
+    cpu_type_t order[4] = { CPU_TYPE_ARM64 };
+    size_t     n        = 1;
+    for (size_t i = 0; i < used && n < 4; i++) {
+        if (prefs[i] != CPU_TYPE_ARM64)
+            order[n++] = prefs[i];
+    }
+    size_t set = 0;
+    if (posix_spawnattr_setbinpref_np((posix_spawnattr_t *)attr, n, order, &set) == 0 && set == n)
+        NP_LOG("[spawn] '%s': Rosetta is not installed, arm64 goes ahead of cpu type %d",
+               path ? path : "?", prefs[0]);
+    else
+        NP_WARN("[spawn] '%s': cannot put arm64 first", path ? path : "?");
+}
+
 static int np_spawn_filtered(fn_posix_spawn orig, const char *api,
                                    pid_t *pid, const char *path,
                                    const posix_spawn_file_actions_t *fa,
                                    const posix_spawnattr_t *attr,
                                    char *const argv[], char *const envp[]) {
+    if (np_is_compat_launch(envp))
+        np_prefer_native(attr, path);
+
     int keep = np_target_keeps_insert(path);
     char **clean = keep ? np_with_insert(envp) : np_without_insert(envp);
     if (!clean)
