@@ -77,6 +77,7 @@ DEPS := $(OBJS:.o=.d)
         anchorcheck callscheck rumblecheck sigdb-fixtures webpatch-fixtures peicon-fixtures ceg-check panel-behavior app-tests \
         featcheck featstagecheck runnervariantcheck conf-fixtures confcheck \
         tests-list overlay-shim overlay-shim-install overlay-shim-tests \
+        npload npload-tests \
         overlay-shim-bench iconmaker icon \
         appinfo helpers-install ntdll-resolve bridge runcheck compatcheck envpasscheck \
         compatsvc-check prefixstate-check defaults-check compatpage-check defaults-drift shortcutcheck scriptcheck envcheck buildcheck settingscheck routecheck bridgecheck gamedrivecheck extdrivecheck launchercheck bundlecheck launch-shell activatecheck FORCE
@@ -598,6 +599,22 @@ overlay-shim-install: $(OVERLAY_SHIM)
 	$(call install_atomically,$(OVERLAY_SHIM),$(SUPPORT_DIR)/overlay-shim.dylib)
 	@echo "==> Installed: $(SUPPORT_DIR)/overlay-shim.dylib"
 
+NPLOAD := $(OUT_DIR)/npload.so
+NPLOAD_FLAGS := -mmacosx-version-min=$(MIN_VER) $(AVAIL) -std=c17 -dynamiclib -O2 -Wall -Wextra \
+                -install_name @rpath/npload.so
+
+npload: $(NPLOAD)
+
+$(NPLOAD): plugin-host/npload.c
+	@mkdir -p $(OUT_DIR)
+	$(CC) -arch arm64 $(NPLOAD_FLAGS) -o $(OUT_DIR)/npload.arm64.so $<
+	$(CC) -arch x86_64 $(NPLOAD_FLAGS) -o $(OUT_DIR)/npload.x86_64.so $<
+	lipo -create $(OUT_DIR)/npload.arm64.so $(OUT_DIR)/npload.x86_64.so -output $@
+	codesign -fs - $@
+
+npload-tests:
+	@CC="$(CC)" MIN_VER=$(MIN_VER) sh plugin-host/tests/run.sh "$(OUT_DIR)/npload-tests"
+
 overlay-shim-tests: $(OVERLAY_SHIM)
 	@if [ ! -d $(OVERLAY_SHIM_TESTS) ]; then \
 		$(call SKIP,overlay-shim-tests,$(OVERLAY_SHIM_TESTS)); exit 0; fi; \
@@ -717,7 +734,8 @@ BRIDGE_FILES := \
 	$(WINE_BUILD)/dlls/lsteamclient/x86_64-windows/lsteamclient.dll:x86_64-windows-lsteamclient.dll \
 	$(WINE_BUILD)/dlls/lsteamclient/lsteamclient.so:x86_64-unix-lsteamclient.so \
 	$(WINE_BUILD_ARM64)/dlls/lsteamclient/lsteamclient.so:aarch64-unix-lsteamclient.so \
-	$(WINE_BUILD)/dlls/lsteamclient/i386-windows/lsteamclient.dll:i386-windows-lsteamclient.dll
+	$(WINE_BUILD)/dlls/lsteamclient/i386-windows/lsteamclient.dll:i386-windows-lsteamclient.dll \
+	$(NPLOAD):npload.so
 
 bridge:
 	bridge/setup-wine-tree.sh
@@ -731,7 +749,7 @@ bridge:
 fonts:
 	fonts/build.sh
 
-app-payload: $(TARGET) $(OVERLAY_SHIM) $(ICONMAKER) $(APPINFO)
+app-payload: $(TARGET) $(OVERLAY_SHIM) $(NPLOAD) $(ICONMAKER) $(APPINFO)
 	@mkdir -p "$(APP_PAYLOAD)/signatures/macos.arm64"
 	@mkdir -p "$(APP_PAYLOAD)/bridge"
 	cp -f $(TARGET) "$(APP_PAYLOAD)/notproton.dylib"

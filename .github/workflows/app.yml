@@ -171,6 +171,7 @@ jobs:
           make -s envpasscheck
           make -s featcheck
           make -s featstagecheck
+          make -s npload-tests
           make -s conf-fixtures
           make -s confcheck
           make -s runnervariantcheck

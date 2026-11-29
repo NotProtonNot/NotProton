@@ -329,5 +329,31 @@ dyld=$(env -i HOME="$work" NOTPROTON_FEATURE_DYLIBS=/f.dylib \
   sh -c 'eval "$1"; printf "%s|%s" "$DYLD_INSERT_LIBRARIES" "${NOTPROTON_OVERLAY_SHIM:+shim}"' sh "$inject")
 ok "plugin dylibs load without the overlay shim" "$dyld" "/f.dylib|"
 
+fex=$(sed -n '/^shortcut_game_id() {/,/^}$/p; /^fex_overlay() {/,/^}$/p' "$SRC")
+support="$work/Library/Application Support/notproton"
+shortcut=11221654761612771328
+mkdir -p "$work/steam"
+: > "$work/steam/npload.so"
+: > "$support/overlay-shim.dylib"
+overlay() {
+  : > "$work/log"
+  # shellcheck disable=SC2016 # expanded by the inner shell
+  env -i PATH="$PATH" np_support="$support" log="$work/log" np_feat_envs=KEPT=1 wine_unix=/w/aarch64-unix \
+    prefix_steam="$work/steam" STEAM_DYLD_INSERT_LIBRARIES=/a.dylib:/b.dylib SteamGameId="$shortcut" \
+    NOTPROTON_FEX_OVERLAY=1 "$@" sh -c 'set -e; eval "$1"; fex_overlay; printf "%s" "$np_feat_envs"' sh "$fex"
+}
+ok "FEX shortcut, the overlay loads behind the shim" "$(overlay)" "NOTPROTON_PLUGIN_LIBS=$support/overlay-shim.dylib:/a.dylib:/b.dylib
+KEPT=1"
+ok "FEX Steam game, the overlay is left to lsteamclient" "$(overlay SteamGameId=730)" KEPT=1
+ok "FEX, no game ID, no overlay" "$(overlay SteamGameId=)" KEPT=1
+ok "FEX shortcut, the overlay is off unless turned on" "$(overlay NOTPROTON_FEX_OVERLAY=)" KEPT=1
+ok "and a 0 keeps it off" "$(overlay NOTPROTON_FEX_OVERLAY=0)" KEPT=1
+ok "FEX shortcut, nothing to load without Steam's overlay" "$(overlay STEAM_DYLD_INSERT_LIBRARIES=)" KEPT=1
+ok "Rosetta keeps the insert list" "$(overlay wine_unix=/w/x86_64-unix)" KEPT=1
+ok "FEX shortcut without npload.so" "$(overlay prefix_steam="$work/none")|$(grep -c "npload.so isn't staged" "$work/log")" "KEPT=1|1"
+rm "$support/overlay-shim.dylib"
+ok "FEX shortcut without the shim" "$(overlay)" "NOTPROTON_PLUGIN_LIBS=/a.dylib:/b.dylib
+KEPT=1"
+
 [ "$fail" -eq 0 ] || exit 1
 echo "==> featstagecheck: plugins stage into the prefix and extend the overrides"

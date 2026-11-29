@@ -2905,7 +2905,7 @@ link_legacy_steam_dll() {
 }
 
 bridge_files="steamclient64.dll steamclient.dll tier0_s64.dll vstdlib_s64.dll"
-bridge_files="$bridge_files lsteamclient.dll lsteamclient.so steam.exe"
+bridge_files="$bridge_files lsteamclient.dll lsteamclient.so steam.exe npload.so"
 # A clone cannot cross drives, so a prefix on another drive clones from a copy of the
 # bridge kept beside that drive's templates.
 bridge_origin() {
@@ -3499,6 +3499,21 @@ NP_FEAT_ENV
 done <<NP_FEAT_LIST
 $np_feat_list
 NP_FEAT_LIST
+
+# Non-Steam games don't load lsteamclient
+fex_overlay() {
+  [ "${wine_unix##*/}" != x86_64-unix ] && [ "${NOTPROTON_FEX_OVERLAY-}" = 1 ] \
+    && [ -n "${STEAM_DYLD_INSERT_LIBRARIES-}" ] && shortcut_game_id "${SteamGameId-}" || return 0
+  if [ ! -f "${prefix_steam-}/npload.so" ]; then
+    echo "=== no overlay for this shortcut, npload.so isn't staged ===" >> "$log" 2>&1 || true
+    return 0
+  fi
+  np_fex_libs=$STEAM_DYLD_INSERT_LIBRARIES
+  [ ! -f "$np_support/overlay-shim.dylib" ] || np_fex_libs="$np_support/overlay-shim.dylib:$np_fex_libs"
+  np_feat_envs="NOTPROTON_PLUGIN_LIBS=$np_fex_libs
+$np_feat_envs"
+}
+fex_overlay
 
 game_cwd="$(pwd)"
 if [ -n "$STEAM_DYLD_INSERT_LIBRARIES" ]; then
