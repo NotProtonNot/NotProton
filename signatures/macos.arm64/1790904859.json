@@ -281,7 +281,6 @@
         "kind": "string",
         "value": "Playing a game from a client in k_EUIMode_Mobile?!"
       },
-      "func_addr_this_build": "0xa8ee3c",
       "optional": true
     }
   ]
