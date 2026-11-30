@@ -25,6 +25,7 @@ static const np_conf_spec_t kPlugin[] = {
     { "patch", 16, 0 },    { "variants", 8, 0 },    { "group", 1, 0 },
     { "improves", 16, 0 },  { "needed_for", 16, 0 }, { "launcher", 1, 0 },
     { "launch", 16, 0 },     { "present", 16, 0 },
+    { "prelaunch", 1, 0 },   { "postexit", 1, 0 },
     { NULL, 0, 0 }
 };
 
