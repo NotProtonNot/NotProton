@@ -63,6 +63,32 @@ static const char TOOL_DECLARATION_FMT[] =
     "}\n";
 
 #include "compat_run.h"  // RUN_SCRIPT, generated from compat_run.sh
+#include "native_run.h"  // NATIVE_RUN_SCRIPT, generated from native_run.sh
+
+// A macOS-to-macOS tool, so a game with a mac build can carry plugins too. from_oslist is
+// intersected against the app's platform mask, which is why the CrossOver tools above never
+// appear on one. It is deliberately not named notproton*: np_compat_runs_tool would then wrap
+// its launch for a run script that wants no wrapping, np_compat_adopt_tools would weigh it
+// against a CrossOver build it does not have, and the panel would offer it prefix and runner
+// rows that mean nothing here. Left outside that list it is just a tool that honours
+// NOTPROTON_PLUGIN_LIBS, which is all it is.
+#define NATIVE_TOOL_NAME    "np-native"
+#define NATIVE_TOOL_DISPLAY "Native (with plugins)"
+
+static const char NATIVE_TOOL_DECLARATION[] =
+    "\"compatibilitytools\"\n"
+    "{\n"
+    "  \"compat_tools\"\n"
+    "  {\n"
+    "    \"" NATIVE_TOOL_NAME "\"\n"
+    "    {\n"
+    "      \"install_path\" \".\"\n"
+    "      \"display_name\" \"" NATIVE_TOOL_DISPLAY "\"\n"
+    "      \"from_oslist\" \"macos\"\n"
+    "      \"to_oslist\" \"macos\"\n"
+    "    }\n"
+    "  }\n"
+    "}\n";
 
 static int write_file(const char *path, const char *content, int executable) {
     FILE *f = fopen(path, "w");
@@ -732,6 +758,42 @@ static void remove_unlisted_tools(const char *tools_dir) {
     closedir(dir);
 }
 
+// Rewritten every launch like the others, so a change to the shim takes effect.
+static int write_native_tool(const char *tools_dir) {
+    char dir[576];
+    snprintf(dir, sizeof(dir), "%s/%s", tools_dir, NATIVE_TOOL_NAME);
+    if (ensure_dir(dir) != 0) {
+        NP_WARN("np_compat_ensure_tool_manifest: cannot create %s", dir);
+        return -1;
+    }
+
+    char path[704];
+    int wrote = 0;
+
+    snprintf(path, sizeof(path), "%s/compatibilitytool.vdf", dir);
+    if (write_file(path, NATIVE_TOOL_DECLARATION, 0) == 0) wrote++;
+    else NP_WARN("np_compat_ensure_tool_manifest: failed to write %s", path);
+
+    snprintf(path, sizeof(path), "%s/toolmanifest.vdf", dir);
+    if (access(path, F_OK) != 0) {
+        if (write_file(path, TOOL_MANIFEST, 0) == 0) wrote++;
+        else NP_WARN("np_compat_ensure_tool_manifest: failed to write %s", path);
+    }
+
+    snprintf(path, sizeof(path), "%s/run", dir);
+    if (write_file(path, NATIVE_RUN_SCRIPT, 1) == 0) wrote++;
+    else NP_WARN("np_compat_ensure_tool_manifest: failed to write %s", path);
+
+    // No build file on purpose: it is what keeps np_compat_adopt_tools from taking this on.
+    snprintf(path, sizeof(path), "%s/flavor", dir);
+    if (write_file(path, "native\n", 0) == 0) wrote++;
+    else NP_WARN("np_compat_ensure_tool_manifest: failed to write %s", path);
+
+    if (wrote > 0)
+        NP_LOG("np_compat_ensure_tool_manifest: wrote %d file(s) to %s", wrote, dir);
+    return 0;
+}
+
 int np_compat_ensure_tool_manifest(void) {
     char tools_dir[512];
     if (tools_dir_path(tools_dir, sizeof(tools_dir)) != 0) return -1;
@@ -743,9 +805,13 @@ int np_compat_ensure_tool_manifest(void) {
 
     load_tool_list_once();
 
-    if (!g_tool_list_present) return 0;
+    // Ahead of the tool list, which it has no stake in: the shim runs no Wine, so it wants no
+    // runner, no prefix and no CrossOver. Gating it on one would hold it back from exactly the
+    // install that only ever wanted plugins on a mac build.
+    int failed = write_native_tool(tools_dir) != 0;
 
-    int failed = 0;
+    if (!g_tool_list_present) return failed ? -1 : 0;
+
     for (int i = 0; i < g_tool_count; i++)
         failed |= write_tool(&g_tools[i]) != 0;
 

@@ -34,12 +34,16 @@ int np_log_first_hit(const void *anchor, unsigned long tag) {
     return 1;
 }
 
+// Left unreadable by default so nothing touches a real home. A case that needs a writable one
+// sets home_override; the counters above still move, and the only check on them runs first.
+static const char *home_override;
+
 const char *np_home_dir(void) {
     if (atomic_fetch_add(&home_calls, 1) == 0) {
         usleep(50000);
         atomic_store(&home_ready, 1);
     }
-    return "/nonexistent";
+    return home_override ? home_override : "/nonexistent";
 }
 
 static uintptr_t stub_text, stub_vptr;
@@ -607,6 +611,41 @@ static void put_file(const char *path, const char *text) {
     fclose(f);
 }
 
+// The native tool is installed whether or not a runner ever was: it runs no Wine, so it has no
+// stake in the tool list that the CrossOver tools are written from.
+static void native_tool_cases(void) {
+    static const char home[] = "out/compatcheck-native-home";
+
+    if (system("rm -rf out/compatcheck-native-home && mkdir -p "
+               "'out/compatcheck-native-home/Library/Application Support/Steam'") != 0) {
+        check(0, "the native tool fixture can be made");
+        return;
+    }
+    home_override = home;
+    g_tool_list_present = 0;
+    g_tool_count = 0;
+
+    check(np_compat_ensure_tool_manifest() == 0, "the manifest pass succeeds with no tool list");
+
+    char p[640];
+    snprintf(p, sizeof(p), "%s/Library/Application Support/Steam/compatibilitytools.d/np-native/run", home);
+    check(access(p, X_OK) == 0, "and installs the native tool's shim anyway, executable");
+
+    snprintf(p, sizeof(p),
+             "%s/Library/Application Support/Steam/compatibilitytools.d/np-native/compatibilitytool.vdf", home);
+    FILE *f = fopen(p, "r");
+    char vdf[1024] = "";
+    if (f) { vdf[fread(vdf, 1, sizeof(vdf) - 1, f)] = 0; fclose(f); }
+    check(strstr(vdf, "\"from_oslist\" \"macos\"") != NULL,
+          "declaring macos, which is what puts it on a mac build's dropdown");
+
+    // No build file, which is what keeps np_compat_adopt_tools from taking it on.
+    snprintf(p, sizeof(p), "%s/Library/Application Support/Steam/compatibilitytools.d/np-native/build", home);
+    check(access(p, F_OK) != 0, "and no build file, so it is never adopted as a runner");
+
+    home_override = NULL;
+}
+
 static void adopted_tool_cases(void) {
     static const char list[] = "out/compatcheck-adopt-list";
     static const char root[] = "out/compatcheck-adopt";
@@ -622,6 +661,8 @@ static void adopted_tool_cases(void) {
         { "nonl",           "26.3.0.39832",            NULL,        1 },
         { "crlf",           "26.3.0.39832\r\n",        NULL,        1 },
         { "arcfexn",        "27.0.0.40921-fex\n",      "rosetta",   1 },
+        // The macOS-to-macOS tool: a flavor and no build, which is what keeps it out of here.
+        { "np-native",      NULL,                      "native\n",  1 },
     };
     if (system("rm -rf out/compatcheck-adopt") != 0 || mkdir(root, 0755) != 0) {
         check(0, "the adopted tool fixture can be made");
@@ -650,6 +691,8 @@ static void adopted_tool_cases(void) {
     check(np_compat_load_tool_list(list, root) == 2, "the adopted tool list loads");
     check(np_compat_adopt_tools(root) == 4,
           "only a tool with a compatibilitytool.vdf and a build file naming a listed build is adopted");
+    check(!np_compat_runs_tool("'/t/compatibilitytools.d/np-native/.'/run waitforexitandrun  '/g/game'"),
+          "and the native tool's launch gets no shell, its run script wants the command as it is");
     check(np_compat_runs_tool("'/t/compatibilitytools.d/arc/.'/run waitforexitandrun  '/g/game.exe'"),
           "an adopted tool's launch gets the shell, so its launch options apply");
     check(!np_compat_runs_tool("'/t/compatibilitytools.d/arcx/.'/run waitforexitandrun  '/g/game.exe'"),
@@ -1062,6 +1105,7 @@ int main(void) {
     registration_cases();
     tool_list_cases();
     adopted_tool_cases();
+    native_tool_cases();
     tool_launch_cases();
     stale_tool_cases();
     installed_fn_cases();

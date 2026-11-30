@@ -64,6 +64,7 @@ TEST_CC     := $(CC) -arch $(ARCH) -mmacosx-version-min=$(MIN_VER) -std=c17 -g \
 
 GENERATED_DIR := $(OUT_DIR)/generated
 RUN_SCRIPT_H  := $(GENERATED_DIR)/compat_run.h
+NATIVE_RUN_H  := $(GENERATED_DIR)/native_run.h
 CFLAGS += -I$(GENERATED_DIR)
 
 ARM64_DYLIB := $(OUT_DIR)/notproton.arm64.dylib
@@ -80,7 +81,7 @@ DEPS := $(OBJS:.o=.d)
         npload npload-tests \
         overlay-shim-bench iconmaker icon \
         appinfo helpers-install ntdll-resolve bridge runcheck compatcheck envpasscheck \
-        compatsvc-check prefixstate-check defaults-check compatpage-check defaults-drift shortcutcheck scriptcheck envcheck buildcheck settingscheck routecheck bridgecheck gamedrivecheck extdrivecheck launchercheck bundlecheck launch-shell activatecheck FORCE
+        compatsvc-check prefixstate-check defaults-check compatpage-check defaults-drift shortcutcheck scriptcheck envcheck buildcheck settingscheck routecheck bridgecheck gamedrivecheck extdrivecheck launchercheck bundlecheck launch-shell activatecheck nativecheck FORCE
 
 APP_PAYLOAD := app/Sources/NotProtonApp/Resources/payload
 
@@ -105,7 +106,12 @@ runcheck:
 	@if ! command -v shellcheck >/dev/null 2>&1; then \
 		$(call SKIP,runcheck,shellcheck); exit 0; fi; \
 	shellcheck dylib/feats/compat_run.sh && sh -n dylib/feats/compat_run.sh && \
-	echo "==> runcheck: the run script lints and parses clean"
+	shellcheck dylib/feats/native_run.sh && sh -n dylib/feats/native_run.sh && \
+	echo "==> runcheck: the run scripts lint and parse clean"
+
+.PHONY: nativecheck
+nativecheck:
+	@sh dylib/tests/nativecheck.sh dylib/feats/native_run.sh
 
 .PHONY: seedcheck
 seedcheck:
@@ -188,7 +194,7 @@ scriptcheck:
 
 COMPATCHECK := $(OUT_DIR)/compatcheck
 
-compatcheck: $(RUN_SCRIPT_H)
+compatcheck: $(RUN_SCRIPT_H) $(NATIVE_RUN_H)
 	@if [ ! -f dylib/tests/compatcheck.c ]; then $(call SKIP,compatcheck,dylib/tests/compatcheck.c); exit 0; fi; \
 	mkdir -p $(OUT_DIR) && \
 	$(TEST_CC) -I$(GENERATED_DIR) \
@@ -564,7 +570,11 @@ $(RUN_SCRIPT_H): dylib/feats/compat_run.sh dylib/embed_script.py
 	@mkdir -p $(GENERATED_DIR)
 	python3 dylib/embed_script.py $< $@ RUN_SCRIPT
 
-$(OUT_DIR)/dylib/feats/compat.o: $(RUN_SCRIPT_H)
+$(NATIVE_RUN_H): dylib/feats/native_run.sh dylib/embed_script.py
+	@mkdir -p $(GENERATED_DIR)
+	python3 dylib/embed_script.py $< $@ NATIVE_RUN_SCRIPT
+
+$(OUT_DIR)/dylib/feats/compat.o: $(RUN_SCRIPT_H) $(NATIVE_RUN_H)
 
 SUPPORT_DIR        := $(HOME)/Library/Application Support/notproton
 OVERLAY_SHIM_SRC   := overlay-shim/overlay_shim.m
