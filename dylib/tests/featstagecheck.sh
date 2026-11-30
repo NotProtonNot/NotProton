@@ -541,5 +541,73 @@ out=$(run NOTPROTON_VARFEAT=1 NP_TEST_VARIANTS=headset)
 ok "usable variant stages" "$(cat "$sys32/d3d11.dll")|$(line "$out" 1)" \
    "ours|steamclient=n;lsteamclient=b;d3d11=n"
 
+reset
+rm -f "$work/hook-calls"
+for h in a b; do
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\nprintf "%%s %%s\\n" "${0##*/}" "$*" >> "$HOME/hook-calls"\n' > "$work/hook-$h.sh"
+  chmod +x "$work/hook-$h.sh"
+done
+early=$(sed -n '/^report_early_exit() {/,/^trap report_early_exit EXIT$/p' "$SRC")
+[ -n "$early" ] || { echo "FAIL: report_early_exit not found in $SRC"; exit 1; }
+printf '%s\n' "$early" > "$work/early.sh"
+# Runs $1 after loading the plugin block.
+hooks() {
+  then=$1
+  shift
+  # shellcheck disable=SC2016 # expanded by the inner shell
+  env -i PATH="$PATH" HOME="$work" np_support="$work/Library/Application Support/notproton" \
+    log="$work/log" WINEPREFIX="$work/pfx" WINEDLLOVERRIDES="steamclient=n;lsteamclient=b" \
+    wine_unix="$work/x86_64-unix" verb=waitforexitandrun "$@" \
+    sh -c 'set -e; kill_wine_prefix() { echo killed >> "$HOME/hook-calls"; }
+           . "$1/early.sh"; . "$1/block.sh"; eval "$2"' sh "$work" "$then" > /dev/null 2>&1 || true
+}
+calls() {
+  [ ! -f "$work/hook-calls" ] || tr '\n' '|' < "$work/hook-calls"
+  rm -f "$work/hook-calls"
+}
+conf 50-hook.conf <<EOF
+[NOTPROTON_HOOK_A]
+label = Hook A
+on = 1
+prelaunch = hook-a.sh
+postexit = hook-a.sh
+
+[NOTPROTON_HOOK_B]
+label = Hook B
+on = 1
+prelaunch = hook-b.sh
+postexit = hook-b.sh
+EOF
+hooks 'np_postexit_run 7' NOTPROTON_HOOK_A=1
+ok "prelaunch and postexit get the game, postexit the status too" "$(calls)" \
+   "hook-a.sh prelaunch $work|hook-a.sh postexit 7 $work|"
+hooks 'np_postexit_run 0' NOTPROTON_HOOK_A=1 NOTPROTON_HOOK_B=1
+ok "postexit runs in reverse order" "$(calls)" \
+   "hook-a.sh prelaunch $work|hook-b.sh prelaunch $work|hook-b.sh postexit 0 $work|hook-a.sh postexit 0 $work|"
+hooks 'np_postexit_run 0; np_postexit_run 0' NOTPROTON_HOOK_A=1
+ok "postexit runs once" "$(calls)" "hook-a.sh prelaunch $work|hook-a.sh postexit 0 $work|"
+hooks 'false' NOTPROTON_HOOK_A=1
+ok "a failure after prelaunch kills the prefix, then runs postexit" "$(calls)" \
+   "hook-a.sh prelaunch $work|killed|hook-a.sh postexit 1 $work|"
+hooks 'exit 143' NOTPROTON_HOOK_A=1
+ok "so does Stop before the game starts" "$(calls)" \
+   "hook-a.sh prelaunch $work|killed|hook-a.sh postexit 143 $work|"
+hooks 'np_postexit_run 0' NOTPROTON_HOOK_A=0
+ok "a plugin switched off runs neither" "$(calls)" ""
+chmod -x "$work/hook-b.sh"
+hooks 'np_postexit_run 0' NOTPROTON_HOOK_B=1
+ok "a script that can't run is skipped" "$(calls)" ""
+ok "and logged" "$(grep -c "hook-b.sh isn't runnable" "$work/log")" "2"
+
+tail=$(sed -n '/^open_pid=\$!$/,$p' "$SRC")
+# shellcheck disable=SC2016
+ok "after the game, postexit runs once the prefix is killed" \
+   "$(printf '%s\n' "$tail" | grep -A1 '^kill_wine_prefix$' | head -2 | tr '\n' '|')" \
+   'kill_wine_prefix|np_postexit_run "$status"|'
+# shellcheck disable=SC2016
+ok "and when the script exits after the launch starts" \
+   "$(sed -n '/^np_hook_target=/,/^open_pid=\$!$/p' "$SRC" | grep -c '^trap .np_postexit_run "\$?". EXIT$')" "1"
+
 [ "$fail" -eq 0 ] || exit 1
 echo "==> featstagecheck: plugins stage into the prefix and extend the overrides"

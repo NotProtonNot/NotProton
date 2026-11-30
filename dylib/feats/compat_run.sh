@@ -544,8 +544,8 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
-      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present steam_client", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1", m, " ")
+      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present steam_client prelaunch postexit", f, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1 1 1", m, " ")
       split("label", req, " "); nreq = 1
     } else {
       split("label variant src dst build remove apps", f, " ")
@@ -1559,6 +1559,10 @@ stage_step="startup"
 # shellcheck disable=SC2329 # the trap below invokes this
 report_early_exit() {
   status=$?
+  if [ "${np_postexit_due-}" = 1 ]; then
+    kill_wine_prefix
+    np_postexit_run "$status"
+  fi
   [ "$status" = 0 ] && return 0
   echo "=== aborted during $stage_step (exit $status) before launch ===" \
     >> "$log" 2>&1 || true
@@ -3567,6 +3571,21 @@ np_feat_dylibs=""
 np_feat_envs=""
 np_feat_patches=""
 np_feat_launcher=""
+np_prelaunch=""
+np_postexit=""
+np_postexit_due=0
+np_postexit_run() {
+  [ "$np_postexit_due" = 1 ] || return 0
+  np_postexit_due=0
+  printf '%s\n' "$np_postexit" | while IFS= read -r np_hook; do
+    [ -n "$np_hook" ] || continue
+    if "$np_hook" postexit "$1" "$np_hook_target" >> "$log" 2>&1; then
+      echo "=== postexit $np_hook done ===" >> "$log" 2>&1 || true
+    else
+      echo "=== postexit $np_hook failed (status $?) ===" >> "$log" 2>&1 || true
+    fi
+  done
+}
 # A row with steam_client = wine runs the game through a Windows Steam. Its Steam.exe takes
 # steam.exe's Global\Valve_SteamIPC_Class event for a running Steam and exits, so the game
 # then starts without steam.exe.
@@ -3646,6 +3665,29 @@ while IFS= read -r np_feat_key; do
     else
       np_feat_launcher=$np_feat_exe
       np_feat_log "$np_feat_key starts the game through $np_feat_exe"
+    fi
+  fi
+
+  np_feat_pre=$(np_feat_first "$np_feat_key" prelaunch)
+  if [ -n "$np_feat_pre" ] && [ "$verb" = waitforexitandrun ]; then
+    np_feat_pre=$(np_home_path "$np_feat_pre")
+    if [ ! -x "$np_feat_pre" ]; then
+      np_feat_log "$np_feat_key's prelaunch is skipped as $np_feat_pre isn't runnable"
+    else
+      np_prelaunch="$np_prelaunch$np_feat_pre
+"
+      np_feat_log "$np_feat_key runs $np_feat_pre before the game"
+    fi
+  fi
+  np_feat_post=$(np_feat_first "$np_feat_key" postexit)
+  if [ -n "$np_feat_post" ] && [ "$verb" = waitforexitandrun ]; then
+    np_feat_post=$(np_home_path "$np_feat_post")
+    if [ ! -x "$np_feat_post" ]; then
+      np_feat_log "$np_feat_key's postexit is skipped as $np_feat_post isn't runnable"
+    else
+      np_postexit="$np_feat_post
+$np_postexit"
+      np_feat_log "$np_feat_key runs $np_feat_post after the game"
     fi
   fi
 
@@ -3758,6 +3800,19 @@ $np_feat_envs"
   np_feat_dylibs=""
 fi
 
+np_hook_target="$1"
+[ -z "$np_postexit" ] || np_postexit_due=1
+if [ -n "$np_prelaunch" ]; then
+  printf '%s\n' "$np_prelaunch" | while IFS= read -r np_hook; do
+    [ -n "$np_hook" ] || continue
+    if "$np_hook" prelaunch "$np_hook_target" >> "$log" 2>&1; then
+      echo "=== prelaunch $np_hook done ===" >> "$log" 2>&1 || true
+    else
+      echo "=== prelaunch $np_hook failed (status $?) ===" >> "$log" 2>&1 || true
+    fi
+  done
+fi
+
 # If the launcher exits before the game, Steam thinks the game quit and kills it.
 if [ -n "$np_feat_launcher" ]; then
   set -- "$np_feat_launcher" "$@"
@@ -3830,7 +3885,7 @@ elif [ -s "$game_mode_off" ]; then
     rm -f "$game_mode_off"
   fi
 fi
-trap - EXIT
+trap 'np_postexit_run "$?"' EXIT
 if [ -n "$game_runner" ]; then
   shim="$HOME/Library/Application Support/notproton/overlay-shim.dylib"
   inserts="$STEAM_DYLD_INSERT_LIBRARIES"
@@ -3907,6 +3962,7 @@ status=0
 wait "$open_pid" || status=$?
 echo "=== game exited status=$status, killing wine prefix ===" >> "$log" 2>&1 || true
 kill_wine_prefix
+np_postexit_run "$status"
 [ -z "$STEAM_COMPAT_DATA_PATH" ] \
   || record_session "$loader_root/notproton-wine.log" "$(($(date +%s) - np_started))" "$np_terminated"
 echo "=== wine prefix killed, session ending ===" >> "$log" 2>&1 || true

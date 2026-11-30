@@ -26,6 +26,7 @@ static const np_conf_spec_t kPlugin[] = {
     { "improves", 16, 0 },  { "needed_for", 16, 0 }, { "launcher", 1, 0 },
     { "launch", 16, 0 },     { "present", 16, 0 },
     { "steam_client", 1, 0 },
+    { "prelaunch", 1, 0 },   { "postexit", 1, 0 },
     { NULL, 0, 0 }
 };
 
