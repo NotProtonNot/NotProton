@@ -176,6 +176,7 @@ jobs:
           make -s conf-fixtures
           make -s confcheck
           make -s runnervariantcheck
+          make -s nativecheck
           make -s buildcheck
           make -s settingscheck
           make -s routecheck
