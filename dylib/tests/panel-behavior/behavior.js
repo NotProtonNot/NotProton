@@ -109,18 +109,24 @@ for (const form of Object.keys(FORMS)) {
     owritten.length = 0;
     row('fexmac', '').props.onChange(true);
     t.ok(owritten[0].opts ===
-         '/usr/bin/env DYLD_INSERT_LIBRARIES=/lib/libhud.dylib HUD=1 %command%',
+         '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 %command%',
          'switching it on writes the dylib and the env through env, named in full');
     t.ok(!row('fexmac', '').props.checked, 'it reads as off before any of that is there');
-    t.ok(row('fexmac', '/usr/bin/env DYLD_INSERT_LIBRARIES=/lib/libhud.dylib HUD=1 %command%').props.checked,
+    t.ok(row('fexmac', '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 %command%').props.checked,
          'and as on once it is');
-    t.ok(row('fexmac', 'env DYLD_INSERT_LIBRARIES=/lib/libhud.dylib HUD=1 %command%').props.checked,
+    t.ok(row('fexmac', 'env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 %command%').props.checked,
          'including from a hand-typed bare env');
     owritten.length = 0;
-    row('fexmac', '/usr/bin/env DYLD_INSERT_LIBRARIES=/lib/libhud.dylib:/other.dylib HUD=1 %command%')
+    row('fexmac', '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib:/other.dylib HUD=1 %command%')
       .props.onChange(false);
-    t.ok(owritten[0].opts === '/usr/bin/env DYLD_INSERT_LIBRARIES=/other.dylib %command%',
+    t.ok(owritten[0].opts === '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/other.dylib %command%',
          'switching it off takes its own entry out and leaves the rest');
+    owritten.length = 0;
+    row('fexmac', '/usr/bin/env DYLD_INSERT_LIBRARIES=/their.dylib %command%')
+      .props.onChange(true);
+    t.ok(owritten[0].opts ===
+         '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 DYLD_INSERT_LIBRARIES=/their.dylib %command%',
+         'a DYLD_INSERT_LIBRARIES typed by hand is left alone');
     t.ok(row('notproton-26.3', '').props.checked === false,
          'and under one of ours the row is the toggle it always was');
     owritten.length = 0;
@@ -146,7 +152,7 @@ for (const form of Object.keys(FORMS)) {
       walk(PV({ details: details(opts, { strCompatToolName: tool }) }));
     const labelsFor = (tool, opts) => nodesFor(tool, opts)
       .filter(x => x.props && x.props.label).map(x => x.props.label);
-    const on = '/usr/bin/env DYLD_INSERT_LIBRARIES=/lib/libhud.dylib HUD=1 %command%';
+    const on = '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 %command%';
     const withPos = on.replace('/usr/bin/env ', '/usr/bin/env HUD_POS=tl ');
 
     t.ok(!labelsFor('fexmac', '').includes('HUD position'),

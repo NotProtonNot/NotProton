@@ -1407,16 +1407,18 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "rgOptions:[{data:\"\",label:npL(\"Default\",\"默认\",\"Default\")}]" \
     ".concat(vd.map(v=>({data:v.k,label:v.l})))," \
     "selectedOption:sel,onChange:x=>vset(id,x.data)},\"v:\"+id)}," \
+    /* SIP drops DYLD_INSERT_LIBRARIES when a tool's run is a shell script. */ \
+    "npLibs=\"NOTPROTON_PLUGIN_LIBS\"," \
     /* The insert list is colon-joined, so a row owns its own entry in it rather than the
        whole value. */ \
-    "npIns=(p,on)=>{const c=G(\"DYLD_INSERT_LIBRARIES\").split(\":\").filter(Boolean)," \
+    "npIns=(p,on)=>{const c=G(npLibs).split(\":\").filter(Boolean)," \
     "r=c.filter(x=>x!==p);on&&r.push(p);return r.join(\":\")}," \
     /* Without our run script a plugin's own launch option means nothing, so the row reads
        and writes what the script would have done: the insert list and the variables. */ \
     "npKey=f=>ours?f.k:f.k.replace(/^NOTPROTON_ENV_/,\"\")," \
-    "npHas=f=>(!f.rq||G(\"DYLD_INSERT_LIBRARIES\").split(\":\").indexOf(f.rq)>=0)" \
+    "npHas=f=>(!f.rq||G(npLibs).split(\":\").indexOf(f.rq)>=0)" \
     "&&(f.ev||[]).every(e=>G(e.slice(0,e.indexOf(\"=\")))===e.slice(e.indexOf(\"=\")+1))," \
-    "npSet=(f,v)=>s((f.rq?[[\"DYLD_INSERT_LIBRARIES\",npIns(f.rq,v)]]:[])" \
+    "npSet=(f,v)=>s((f.rq?[[npLibs,npIns(f.rq,v)]]:[])" \
     ".concat((f.ev||[]).map(e=>[e.slice(0,e.indexOf(\"=\")),v?e.slice(e.indexOf(\"=\")+1):\"\"])),1)," \
     "TP=(f,d,lv)=>{const rd=MSCXReady[f.k]!==0;" \
     "return(0," RT ".jsx)(" BARREL ".y4," \

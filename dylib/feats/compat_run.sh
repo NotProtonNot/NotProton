@@ -1286,6 +1286,8 @@ if [ "$verb" = waitforexitandrun ] && [ -f "$np_defaults_file" ] && [ -r "$np_de
   done < "$np_defaults_file"
 fi
 [ "${CX_GRAPHICS_BACKEND-}" != auto ] || unset -v CX_GRAPHICS_BACKEND
+# The panel saves this for other tools.
+unset -v NOTPROTON_PLUGIN_LIBS
 
 np_dropped=""
 if [ "${wine_unix##*/}" = aarch64-unix ]; then
