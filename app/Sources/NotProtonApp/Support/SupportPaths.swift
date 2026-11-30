@@ -112,11 +112,17 @@ enum SupportPaths {
 
         static var compatTools: URL { userData.appending(path: "compatibilitytools.d") }
 
+        // Not notproton*, or remove_unlisted_tools would delete it.
+        static let nativeToolName = "np-native"
+
         static func notprotonTools(in directory: URL = compatTools) -> [URL] {
             let entries = (try? FileManager.default.contentsOfDirectory(
                 at: directory, includingPropertiesForKeys: nil
             )) ?? []
-            return entries.filter { $0.lastPathComponent.hasPrefix("notproton") }
+            return entries.filter {
+                $0.lastPathComponent.hasPrefix("notproton")
+                    || $0.lastPathComponent == nativeToolName
+            }
         }
 
         static var libraryFoldersVDF: URL { userData.appending(path: "steamapps/libraryfolders.vdf") }

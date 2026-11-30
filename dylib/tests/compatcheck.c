@@ -34,12 +34,14 @@ int np_log_first_hit(const void *anchor, unsigned long tag) {
     return 1;
 }
 
+static const char *home_override;
+
 const char *np_home_dir(void) {
     if (atomic_fetch_add(&home_calls, 1) == 0) {
         usleep(50000);
         atomic_store(&home_ready, 1);
     }
-    return "/nonexistent";
+    return home_override ? home_override : "/nonexistent";
 }
 
 static uintptr_t stub_text, stub_vptr;
@@ -607,6 +609,38 @@ static void put_file(const char *path, const char *text) {
     fclose(f);
 }
 
+static void native_tool_cases(void) {
+    static const char home[] = "out/compatcheck-native-home";
+
+    if (system("rm -rf out/compatcheck-native-home && mkdir -p "
+               "'out/compatcheck-native-home/Library/Application Support/Steam'") != 0) {
+        check(0, "the native tool fixture can be made");
+        return;
+    }
+    home_override = home;
+    g_tool_list_present = 0;
+    g_tool_count = 0;
+
+    check(np_compat_ensure_tool_manifest() == 0, "the manifest pass succeeds with no tool list");
+
+    char p[640];
+    snprintf(p, sizeof(p), "%s/Library/Application Support/Steam/compatibilitytools.d/np-native/run", home);
+    check(access(p, X_OK) == 0, "and installs the native tool's shim anyway, executable");
+
+    snprintf(p, sizeof(p),
+             "%s/Library/Application Support/Steam/compatibilitytools.d/np-native/compatibilitytool.vdf", home);
+    FILE *f = fopen(p, "r");
+    char vdf[1024] = "";
+    if (f) { vdf[fread(vdf, 1, sizeof(vdf) - 1, f)] = 0; fclose(f); }
+    check(strstr(vdf, "\"from_oslist\" \"macos\"") != NULL,
+          "declaring macos, which is what puts it on a mac build's dropdown");
+
+    snprintf(p, sizeof(p), "%s/Library/Application Support/Steam/compatibilitytools.d/np-native/build", home);
+    check(access(p, F_OK) != 0, "and no build file, so it is never adopted as a runner");
+
+    home_override = NULL;
+}
+
 static void adopted_tool_cases(void) {
     static const char list[] = "out/compatcheck-adopt-list";
     static const char root[] = "out/compatcheck-adopt";
@@ -622,6 +656,7 @@ static void adopted_tool_cases(void) {
         { "nonl",           "26.3.0.39832",            NULL,        1 },
         { "crlf",           "26.3.0.39832\r\n",        NULL,        1 },
         { "arcfexn",        "27.0.0.40921-fex\n",      "rosetta",   1 },
+        { "np-native",      NULL,                      "native\n",  1 },
     };
     if (system("rm -rf out/compatcheck-adopt") != 0 || mkdir(root, 0755) != 0) {
         check(0, "the adopted tool fixture can be made");
@@ -670,6 +705,11 @@ static void adopted_tool_cases(void) {
     check(arcfexr, "a flavor file is honoured the way the run script reads it");
     check(!unread, "a build file the run script's read would come up empty on is not adopted");
     check(arcfexn, "a flavor file the run script's read would come up empty on is ignored");
+
+    const char *fnames[16], *flavors[16];
+    size_t fn = np_compat_tool_flavors(fnames, flavors, 16);
+    check(fn > 0 && strcmp(fnames[fn - 1], "np-native") == 0 && strcmp(flavors[fn - 1], "native") == 0,
+          "the panel learns the native tool's flavor");
 
     const char *fex[4] = { NULL, NULL, NULL, NULL };
     check(np_compat_fex_tools(fex, 4) == 3 && strcmp(fex[0], "notproton") == 0
@@ -1060,6 +1100,7 @@ int main(void) {
     registration_cases();
     tool_list_cases();
     adopted_tool_cases();
+    native_tool_cases();
     tool_launch_cases();
     stale_tool_cases();
     installed_fn_cases();
