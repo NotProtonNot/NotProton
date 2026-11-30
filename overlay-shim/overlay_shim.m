@@ -243,19 +243,31 @@ static Class encoder_class;
 static Class drawable_class;
 static Class mtl4_queue_class;
 
+// Hooking a class twice makes the hook call itself forever.
+static os_unfair_lock stage_lock = OS_UNFAIR_LOCK_INIT;
+
+// Returning 1 leaves stage_lock locked until stage_hooked.
 static int stage_claimed(Class seen, Class *held, const char *stage)
 {
-	if (*held == seen)
+	if (__atomic_load_n((void **)held, __ATOMIC_ACQUIRE) == (void *)seen)
 		return 0;
 
-	if (*held != Nil) {
+	os_unfair_lock_lock(&stage_lock);
+	Class first = *held;
+	if (first == Nil)
+		return 1;
+	os_unfair_lock_unlock(&stage_lock);
+
+	if (first != seen)
 		shim_log("overlay_shim stage_claimed: second %s class %s, first was %s\n",
-		        stage, class_getName(seen), class_getName(*held));
-		return 0;
-	}
+		        stage, class_getName(seen), class_getName(first));
+	return 0;
+}
 
-	*held = seen;
-	return 1;
+static void stage_hooked(Class seen, Class *held)
+{
+	__atomic_store_n((void **)held, (void *)seen, __ATOMIC_RELEASE);
+	os_unfair_lock_unlock(&stage_lock);
 }
 
 static void encoder_mark(id encoder, NSUInteger format, id<MTLCommandBuffer> buffer)
@@ -630,88 +642,105 @@ static id hook_new_mtl4_queue(id self, SEL selector)
 
 static void ensure_encoder_hooks(id encoder)
 {
-	if (encoder == nil || !stage_claimed(object_getClass(encoder), &encoder_class, "encoder"))
+	Class seen = object_getClass(encoder);
+
+	if (encoder == nil || !stage_claimed(seen, &encoder_class, "encoder"))
 		return;
 
-	int hooked = interpose(encoder_class, "setRenderPipelineState:", (IMP)hook_set_pipeline_state,
+	int hooked = interpose(seen, "setRenderPipelineState:", (IMP)hook_set_pipeline_state,
 	                       (IMP *)&next_set_pipeline_state);
-	hooked += interpose(encoder_class, "endEncoding", (IMP)hook_end_encoding,
+	hooked += interpose(seen, "endEncoding", (IMP)hook_end_encoding,
 	                    (IMP *)&next_end_encoding);
+	stage_hooked(seen, &encoder_class);
 
 	shim_log("overlay_shim ensure_encoder_hooks: %s hooks=%d\n",
-	        class_getName(encoder_class), hooked);
+	        class_getName(seen), hooked);
 }
 
 static void ensure_command_buffer_hooks(id buffer)
 {
-	if (buffer == nil ||
-	    !stage_claimed(object_getClass(buffer), &command_buffer_class, "command buffer"))
+	Class seen = object_getClass(buffer);
+
+	if (buffer == nil || !stage_claimed(seen, &command_buffer_class, "command buffer"))
 		return;
 
-	int hooked = interpose(command_buffer_class, "renderCommandEncoderWithDescriptor:",
+	int hooked = interpose(seen, "renderCommandEncoderWithDescriptor:",
 	                       (IMP)hook_render_encoder, (IMP *)&next_render_encoder);
+	stage_hooked(seen, &command_buffer_class);
 
 	shim_log("overlay_shim ensure_command_buffer_hooks: %s hooks=%d overlay_commit=%s\n",
-	        class_getName(command_buffer_class), hooked,
-	        class_has_method(command_buffer_class, "steamoverlay_commit") ? "present" : "missing");
+	        class_getName(seen), hooked,
+	        class_has_method(seen, "steamoverlay_commit") ? "present" : "missing");
 }
 
 static void ensure_queue_hooks(id queue)
 {
-	if (queue == nil || !stage_claimed(object_getClass(queue), &queue_class, "queue"))
+	Class seen = object_getClass(queue);
+
+	if (queue == nil || !stage_claimed(seen, &queue_class, "queue"))
 		return;
 
-	int hooked = interpose(queue_class, "commandBuffer", (IMP)hook_command_buffer,
+	int hooked = interpose(seen, "commandBuffer", (IMP)hook_command_buffer,
 	                       (IMP *)&next_command_buffer);
-	hooked += interpose(queue_class, "commandBufferWithUnretainedReferences",
+	hooked += interpose(seen, "commandBufferWithUnretainedReferences",
 	                    (IMP)hook_command_buffer_unretained,
 	                    (IMP *)&next_command_buffer_unretained);
+	stage_hooked(seen, &queue_class);
 
-	shim_log("overlay_shim ensure_queue_hooks: %s hooks=%d\n", class_getName(queue_class),
+	shim_log("overlay_shim ensure_queue_hooks: %s hooks=%d\n", class_getName(seen),
 	        hooked);
 }
 
 static void ensure_drawable_hooks(id drawable)
 {
-	if (drawable == nil || !stage_claimed(object_getClass(drawable), &drawable_class, "drawable"))
+	Class seen = object_getClass(drawable);
+
+	if (drawable == nil || !stage_claimed(seen, &drawable_class, "drawable"))
 		return;
 
-	int hooked = interpose(drawable_class, "present", (IMP)hook_drawable_present,
+	int hooked = interpose(seen, "present", (IMP)hook_drawable_present,
 	                       (IMP *)&next_drawable_present);
-	hooked += interpose(drawable_class, "presentAfterMinimumDuration:",
+	hooked += interpose(seen, "presentAfterMinimumDuration:",
 	                    (IMP)hook_drawable_present_after, (IMP *)&next_drawable_present_after);
+	stage_hooked(seen, &drawable_class);
 
 	shim_log("overlay_shim ensure_drawable_hooks: %s hooks=%d\n",
-	        class_getName(drawable_class), hooked);
+	        class_getName(seen), hooked);
 }
 
 static void ensure_mtl4_queue_hooks(id queue)
 {
-	if (queue == nil || !stage_claimed(object_getClass(queue), &mtl4_queue_class, "mtl4 queue"))
+	Class seen = object_getClass(queue);
+
+	if (queue == nil || !stage_claimed(seen, &mtl4_queue_class, "mtl4 queue"))
 		return;
 
-	int hooked = interpose(mtl4_queue_class, "signalDrawable:", (IMP)hook_signal_drawable,
+	int hooked = interpose(seen, "signalDrawable:", (IMP)hook_signal_drawable,
 	                       (IMP *)&next_signal_drawable);
+	stage_hooked(seen, &mtl4_queue_class);
 
 	shim_log("overlay_shim ensure_mtl4_queue_hooks: %s hooks=%d\n",
-	        class_getName(mtl4_queue_class), hooked);
+	        class_getName(seen), hooked);
 }
 
 static void ensure_device_hooks(id device)
 {
-	if (device == nil || !stage_claimed(object_getClass(device), &device_class, "device"))
+	Class seen = object_getClass(device);
+
+	if (device == nil || !stage_claimed(seen, &device_class, "device"))
 		return;
 
-	int hooked = interpose(device_class, "newRenderPipelineStateWithDescriptor:error:",
+	int hooked = interpose(seen, "newRenderPipelineStateWithDescriptor:error:",
 	                       (IMP)hook_new_pipeline, (IMP *)&next_new_pipeline);
-	hooked += interpose(device_class, "newCommandQueue", (IMP)hook_new_queue,
+	hooked += interpose(seen, "newCommandQueue", (IMP)hook_new_queue,
 	                    (IMP *)&next_new_queue);
-	hooked += interpose(device_class, "newCommandQueueWithMaxCommandBufferCount:",
+	hooked += interpose(seen, "newCommandQueueWithMaxCommandBufferCount:",
 	                    (IMP)hook_new_queue_count, (IMP *)&next_new_queue_count);
-	hooked += interpose(device_class, "newMTL4CommandQueue", (IMP)hook_new_mtl4_queue,
+	hooked += interpose(seen, "newMTL4CommandQueue", (IMP)hook_new_mtl4_queue,
 	                    (IMP *)&next_new_mtl4_queue);
+	stage_hooked(seen, &device_class);
 
-	shim_log("overlay_shim ensure_device_hooks: %s hooks=%d\n", class_getName(device_class),
+	shim_log("overlay_shim ensure_device_hooks: %s hooks=%d\n", class_getName(seen),
 	        hooked);
 }
 
