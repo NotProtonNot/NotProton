@@ -541,5 +541,25 @@ out=$(run NOTPROTON_VARFEAT=1 NP_TEST_VARIANTS=headset)
 ok "usable variant stages" "$(cat "$sys32/d3d11.dll")|$(line "$out" 1)" \
    "ours|steamclient=n;lsteamclient=b;d3d11=n"
 
+reset
+cat > "$work/hook.sh" <<'HOOK'
+#!/bin/sh
+printf '%s %s %s\n' "$1" "$2" "$WINEPREFIX" > "$HOME/pwned-$1"
+HOOK
+chmod +x "$work/hook.sh"
+conf 50-hook.conf <<EOF
+[NOTPROTON_HOOK]
+label = Hook
+on = 1
+prelaunch = hook.sh
+EOF
+run verb=waitforexitandrun NOTPROTON_HOOK=1 > /dev/null
+ok "prelaunch runs on the Mac side before the game" \
+   "$(cat "$work/pwned-prelaunch" 2>/dev/null)" "prelaunch $work $work/pfx"
+reset
+run verb=waitforexitandrun NOTPROTON_HOOK=0 > /dev/null
+ok "a plugin switched off runs no prelaunch" \
+   "$([ -e "$work/pwned-prelaunch" ] && echo present || echo absent)" "absent"
+
 [ "$fail" -eq 0 ] || exit 1
 echo "==> featstagecheck: plugins stage into the prefix and extend the overrides"
