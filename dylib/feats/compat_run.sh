@@ -137,6 +137,7 @@ lsappinfo=/usr/bin/lsappinfo
 osascript=/usr/bin/osascript
 games_arg="  <key>LSApplicationCategoryType</key><string>public.app-category.games</string>"
 # display name, bundle ID, executable, extra keys
+# UIDesignRequiresCompatibility: Fixes an issue with a transparent window bar on macOS 27 in Wine built on 26.5 SDK
 bundle_plist() {
   cat <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -150,6 +151,7 @@ bundle_plist() {
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>UIDesignRequiresCompatibility</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSMicrophoneUsageDescription</key><string>This game would like to access your microphone.</string>
   <key>NSCameraUsageDescription</key><string>This game would like to access your camera.</string>
