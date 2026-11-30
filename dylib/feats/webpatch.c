@@ -1178,7 +1178,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "as=w=>/^[A-Za-z_]\\w*=/.test(o.slice(w.start,w.end))," \
     "b=G.length>1&&ev(G[0])&&(as(G[1])||m(G[1]))?1:0," \
     "n=G.slice(b).findIndex(w=>m(w)||!as(w));" \
-    "return{p:G[b].start,e:G.slice(b,n<0?G.length:b+n),ev:1===b,c:G.find(m)}})(),"
+    "return{p:G[b].start,e:G.slice(b,n<0?G.length:b+n),ev:1===b,w:b?G[0]:null,c:G.find(m)}})(),"
 
 // Rewrites KEY=value entries before %command% and leaves the rest of the text byte for byte.
 #define NP_CX_LAUNCH \
@@ -1186,13 +1186,16 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "g=k=>{const p=E.e.filter(w=>o.startsWith(k+\"=\",w.start)).pop();" \
     "return p?(p.value===null?o.slice(p.start+k.length+1,p.end):p.value.slice(k.length+1)):\"\"}," \
     "qv=v=>/^[\\w.,:=\\/+@%-]*$/.test(v)?v:\"'\"+v.replace(/'/g,\"'\\\\''\")+\"'\"," \
-    /* withEnv writes "env NAME=value %command%", the form that carries a variable without
-       our launch hook re-handing the command to a shell. */ \
+    /* withEnv writes "/usr/bin/env NAME=value %command%", the form that carries a variable
+       without our launch hook re-handing the command to a shell. */ \
     "s=(ps,withEnv)=>{const add=ps.filter(p=>p[1]).map(p=>p[0]+\"=\"+qv(p[1])).join(\" \");" \
-    "const lead=withEnv&&!E.ev?\"env \":\"\";let r;" \
-    "if(!/%command%/i.test(o)){if(!add)return;r=lead+add+\" %command%\"+(o.trim()?\" \"+o:\"\")}" \
-    "else{let at=E.p;r=o.slice(0,at)+(add?lead+add+\" \":\"\");" \
-    "E.e.forEach(w=>{if(ps.some(p=>o.startsWith(p[0]+\"=\",w.start))){" \
+    "const cmd=/%command%/i.test(o),NV=\"/usr/bin/env\"," \
+    "lead=withEnv&&!(E.ev&&cmd)?NV+\" \":\"\";let r;" \
+    "if(!cmd){if(!add)return;r=lead+add+\" %command%\"+(o.trim()?\" \"+o:\"\")}" \
+    "else{let at=E.p;const gone=w=>ps.some(p=>o.startsWith(p[0]+\"=\",w.start));" \
+    "r=o.slice(0,E.w?E.w.start:at)+(E.w&&(add||!E.e.every(gone))?NV+o.slice(E.w.end,at):\"\")" \
+    "+(add?lead+add+\" \":\"\");" \
+    "E.e.forEach(w=>{if(gone(w)){" \
     "r+=o.slice(at,w.start);at=w.end;while(o[at]===\" \"||o[at]===\"\\t\")at++}});r+=o.slice(at)}" \
     "SteamClient.Apps.SetAppLaunchOptions(id,r.trim()===\"%command%\"?\"\":r)};" \
     "return{g,s,k:E.e.map(w=>o.slice(w.start,w.end).split(\"=\")[0]),c:E.c}}"
@@ -1722,7 +1725,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "k=x=>/^(CX_GRAPHICS|D3DM_|DXMT_|DXVK_|MTL_|NOTPROTON_|ROSETTA_|WINE)\\w*=/.test(x)," \
     "e=w.filter(k);" \
     "if(/%command%/i.test(o)||o.replace(T,\"\").trim()||!e.length)return null;" \
-    "return e.map(x=>{const i=x.indexOf(\"=\"),v=x.slice(i+1);" \
+    "return\"/usr/bin/env \"+e.map(x=>{const i=x.indexOf(\"=\"),v=x.slice(i+1);" \
     "return/[\"'\\\\]/.test(x)||/^[\\w.,:=\\/+@%-]*$/.test(v)?x:x.slice(0,i+1)+\"'\"+v+\"'\"})" \
     ".concat(\"%command%\",w.filter(x=>!k(x))).join(\" \")}"
 

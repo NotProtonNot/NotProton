@@ -258,7 +258,7 @@ CONF
     [ -n "$version" ] && printf 'label   = %s\n' "$version" >> "$conf"
     say "wrote $conf"
     say "add this to a game's launch options, with the backend set to dxmt:"
-    say "    NOTPROTON_RUNNER_VARIANT=$name CX_GRAPHICS_BACKEND=dxmt %command%"
+    say "    /usr/bin/env NOTPROTON_RUNNER_VARIANT=$name CX_GRAPHICS_BACKEND=dxmt %command%"
     say "only games carrying that option use it; everything else is untouched"
 }
 
