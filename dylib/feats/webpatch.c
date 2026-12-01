@@ -1102,7 +1102,8 @@ static int out_json_keys(np_out_t *o, const char *js) {
 }
 
 char *np_webpatch_live_json(const char *const *names, const char *const *builds,
-                            const char *const *archs, size_t count) {
+                            const char *const *archs, size_t count,
+                            const char *const *mac_tools, size_t mac_count) {
     const char *home = getenv("HOME");
     var_tools_t *vt = calloc(1, sizeof(*vt));
     char *ready = NULL, *rows = NULL, *vars = NULL, *ret = NULL;
@@ -1115,7 +1116,10 @@ char *np_webpatch_live_json(const char *const *names, const char *const *builds,
         || !out_put(&o, ",\"r\":", 5) || !out_put(&o, ready, strlen(ready))
         || !out_put(&o, ",\"f\":", 5) || !out_json_keys(&o, rows)
         || !out_put(&o, ",\"v\":", 5) || !out_json_keys(&o, vars)
-        || !out_put(&o, "}", 1)) goto done;
+        || !out_put(&o, ",\"m\":[", 6)) goto done;
+    for (size_t i = 0; i < mac_count; i++)
+        if ((i && !out_put(&o, ",", 1)) || !out_jsstr(&o, mac_tools[i])) goto done;
+    if (!out_put(&o, "]}", 2)) goto done;
     ret = out_take(&o);
 done:
     free(o.buf);
@@ -1528,7 +1532,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     /* Without our run script behind it a row can only be what a launch option can carry,
        so one asking for a staged DLL or an override is not offered, and neither is one
        with nothing to deliver. */ \
-    "const npRows=ours?MSCXFeat:MSCXFeat.filter(f=>!f.rn&&(f.ty" \
+    "const npRows=ours?MSCXFeat:(npLv&&npLv.m||[]).indexOf(tool)<0?[]:MSCXFeat.filter(f=>!f.rn&&(f.ty" \
     "?/^NOTPROTON_ENV_/.test(f.k):f.rq||(f.ev||[]).length))," \
     "npBody=[npCx&&head," \
     "npCx&&app>=2147483648&&fex&&(0," RT ".jsx)(" BARREL ".XY,{label:npL(\"Steam Overlay\",\"Steam Overlay\",\"Steam Overlay\")," \

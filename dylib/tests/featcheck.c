@@ -59,7 +59,8 @@ static char *live_json(void) {
     const char *tools[]  = { "notproton", "notproton-26.3", "notproton-fex-rosetta" };
     const char *builds[] = { "27.0-fex", "26.3.0", "27.0-fex" };
     const char *archs[]  = { "aarch64", "x86_64", "x86_64" };
-    return np_webpatch_live_json(tools, builds, archs, 3);
+    const char *mac[] = { "fexmac", "odd\"name" };
+    return np_webpatch_live_json(tools, builds, archs, 3, mac, 2);
 }
 
 static const char *vars_json(void) {
@@ -689,6 +690,7 @@ int main(void) {
         ok(j && strstr(j, ",\"v\":[{\"k\":\"quoted\",\"l\":\"He said \\\"go\\\" \\\\ onwards\"") != NULL,
            "carries the variant rows");
         ok(j && !strstr(j, "{k:") && !strstr(j, ",l:"), "leaves no bare key");
+        ok(j && strstr(j, ",\"m\":[\"fexmac\",\"odd\\\"name\"]}") != NULL, "carries the tool list");
         free(j);
     }
     np_webpatch_set_tool_builds(NULL, NULL, NULL, 0);

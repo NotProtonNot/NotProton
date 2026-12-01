@@ -375,6 +375,33 @@ static void *build_manager(uint32_t count, int named_slot) {
     return manager;
 }
 
+static void mac_tool_cases(void) {
+    static const struct { const char *name, *from, *to; } tool[] = {
+        { "fexmac", "macos", "macos" }, { "winwine", "windows", "macos" },
+        { "both", "windows,macos", "macos" }, { "nolist", NULL, NULL },
+        { "back", "macos", "windows" }, { NULL, "macos", "macos" }, { "native", "macos", "macos" },
+    };
+    const char *names[8];
+    void *saved = g_manager;
+    g_manager = NULL;
+    check(np_compat_mac_tools(names, 8) == 0, "no manager has no tools");
+    for (int shift = 0; shift <= 8; shift += 8) {
+        g_tool_shift = shift;
+        g_manager = build_manager(7, -1);
+        for (size_t i = 0; i < 7; i++) {
+            uint8_t *e = entries + i * np_compat_tool_stride();
+            *(const char **)(e + np_compat_tool_off(COMPAT_TOOL_NAME_OFF)) = tool[i].name;
+            *(const char **)(e + np_compat_tool_off(COMPAT_TOOL_FROM_OSLIST_OFF)) = tool[i].from;
+            *(const char **)(e + np_compat_tool_off(COMPAT_TOOL_TO_OSLIST_OFF)) = tool[i].to;
+        }
+        check(np_compat_mac_tools(names, 8) == 2 && strcmp(names[0], "fexmac") == 0
+              && strcmp(names[1], "native") == 0, "only tools with the expected OS lists are returned");
+        check(np_compat_mac_tools(names, 1) == 1, "returns no more names than requested");
+    }
+    g_tool_shift = 0;
+    g_manager = saved;
+}
+
 static void manager_cases(void) {
     g_tool_shift = 0;
 
@@ -1031,6 +1058,7 @@ int main(void) {
     enabled_cases();
     getter_cases();
     manager_cases();
+    mac_tool_cases();
     registration_cases();
     tool_list_cases();
     adopted_tool_cases();

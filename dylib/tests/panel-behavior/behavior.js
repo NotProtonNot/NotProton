@@ -1,6 +1,6 @@
 // What the panel renders, checked against both forms of the one payload.
 'use strict';
-const { panel, walk, details, runner, FORMS } = require('./harness');
+const { panel, walk, details, runner, liveList, FORMS } = require('./harness');
 
 const emit = process.argv[2];
 if (!emit) { console.error('usage: behavior.js <emit>'); process.exit(2); }
@@ -94,7 +94,7 @@ for (const form of Object.keys(FORMS)) {
     { k: 'NOTPROTON_NOTHING', l: 'Nothing', on: '1', off: '', dep: '', d: '' },
   ]).replace(/"(\w+)":/g, '$1:');
   {
-    const { render: PO, written: owritten } = panel(emit, form, undefined, { feats: PORTABLE });
+    const { render: PO, written: owritten } = panel(emit, form, liveList(PORTABLE, ['fexmac']), { feats: PORTABLE });
     const row = (tool, opts) => walk(PO({ details: details(opts, { strCompatToolName: tool }) }))
       .find(x => x.props && x.props.label === 'Hud');
     const labels = tool => walk(PO({ details: details('', { strCompatToolName: tool }) }))
@@ -105,6 +105,12 @@ for (const form of Object.keys(FORMS)) {
          'one wanting a staged DLL or an override is not, since only our runner does those');
     t.ok(!labels('fexmac').includes('Nothing'), 'and neither is one with nothing to deliver');
     t.ok(!labels('fexmac').includes('Graphics'), 'the CrossOver sections stay behind');
+
+    t.ok(PO({ details: details('', { strCompatToolName: 'winwine' }) }) === null,
+         'an unsupported tool shows no plugins');
+    t.ok(panel(emit, form, undefined, { feats: PORTABLE })
+           .render({ details: details('', { strCompatToolName: 'fexmac' }) }) === null,
+         'no plugins show until the tool list loads');
 
     owritten.length = 0;
     row('fexmac', '').props.onChange(true);
@@ -147,7 +153,7 @@ for (const form of Object.keys(FORMS)) {
       ty: 'choice', ch: [{ v: 'x', l: 'Ex' }] },
   ]).replace(/"(\w+)":/g, '$1:');
   {
-    const { render: PV, written: vwritten, files: vfiles } = panel(emit, form, undefined, { feats: PVALUES });
+    const { render: PV, written: vwritten, files: vfiles } = panel(emit, form, liveList(PVALUES, ['fexmac']), { feats: PVALUES });
     const nodesFor = (tool, opts) =>
       walk(PV({ details: details(opts, { strCompatToolName: tool }) }));
     const labelsFor = (tool, opts) => nodesFor(tool, opts)

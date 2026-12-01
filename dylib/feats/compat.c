@@ -1088,7 +1088,7 @@ const char *np_compat_app_tool_dir(uint32_t appid) {
     return NULL;
 }
 
-static void *find_tool(void *compat_mgr, const char *wanted) {
+static uint8_t *tool_array(void *compat_mgr, uint32_t *out_count) {
     uint8_t *base = (uint8_t *)compat_mgr;
     uint8_t *array = *(uint8_t **)(base + COMPAT_MANAGER_TOOL_ARRAY_OFF);
     uint32_t count = *(uint32_t *)(base + COMPAT_MANAGER_TOOL_COUNT_OFF);
@@ -1102,14 +1102,39 @@ static void *find_tool(void *compat_mgr, const char *wanted) {
         return NULL;
     }
     if (!names_readable(array, count)) return NULL;
+    *out_count = count;
+    return array;
+}
 
-    for (uint32_t i = 0; i < count; i++) {
+static void *find_tool(void *compat_mgr, const char *wanted) {
+    uint32_t count = 0;
+    uint8_t *array = tool_array(compat_mgr, &count);
+    for (uint32_t i = 0; array && i < count; i++) {
         uint8_t *entry = array + (size_t)i * np_compat_tool_stride();
         const char *name = *(const char **)(entry + np_compat_tool_off(COMPAT_TOOL_NAME_OFF));
         if (name && strcmp(name, wanted) == 0)
             return entry;
     }
     return NULL;
+}
+
+static int oslist_is_macos(const uint8_t *entry, uint32_t off) {
+    const char *list = *(const char *const *)(entry + np_compat_tool_off(off));
+    return list && strcmp(list, "macos") == 0;
+}
+
+size_t np_compat_mac_tools(const char **names, size_t max) {
+    uint32_t count = 0;
+    uint8_t *array = g_manager ? tool_array(g_manager, &count) : NULL;
+    size_t n = 0;
+    for (uint32_t i = 0; array && i < count && n < max; i++) {
+        const uint8_t *entry = array + (size_t)i * np_compat_tool_stride();
+        const char *name = np_compat_tool_name(entry);
+        if (name && oslist_is_macos(entry, COMPAT_TOOL_FROM_OSLIST_OFF)
+            && oslist_is_macos(entry, COMPAT_TOOL_TO_OSLIST_OFF))
+            names[n++] = name;
+    }
+    return n;
 }
 
 void np_compat_register_crossover(void *compat_mgr) {

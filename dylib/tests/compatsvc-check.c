@@ -220,8 +220,18 @@ size_t np_compat_tool_builds(const char **names, const char **builds, const char
     archs[0] = "x86_64";
     return 1;
 }
+static size_t live_mac_count;
+static const char *live_mac;
+size_t np_compat_mac_tools(const char **names, size_t max) {
+    if (max < 1) return 0;
+    names[0] = "fexmac";
+    return 1;
+}
 char *np_webpatch_live_json(const char *const *names, const char *const *builds,
-                            const char *const *archs, size_t count) {
+                            const char *const *archs, size_t count,
+                            const char *const *mac_tools, size_t mac_count) {
+    live_mac_count = mac_count;
+    live_mac = mac_count ? mac_tools[0] : NULL;
     live_tool_count = count;
     live_tool = count ? names[0] : NULL;
     live_build = count ? builds[0] : NULL;
@@ -1104,6 +1114,8 @@ static void get_plugins_cases(void) {
     check(live_tool_count == 1 && live_tool && strcmp(live_tool, "notproton-26.1") == 0
           && strcmp(live_build, "26.1") == 0 && strcmp(live_arch, "x86_64") == 0,
           "plugins: variants survive a refresh");
+    check(live_mac_count == 1 && live_mac && strcmp(live_mac, "fexmac") == 0,
+          "plugins: the tool list reaches the panel");
     stub_live_json = NULL;
     check(h(build_request(REQ_HAS_APPID, 0), (uintptr_t)response_buf) == RESULT_FAIL,
           "plugins: a list that cannot be read fails the call");
