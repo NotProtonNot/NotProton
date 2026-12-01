@@ -18,7 +18,7 @@ static const np_conf_spec_t kPlugin[] = {
     { "section", 1, 0 },   { "on", 1, 0 },          { "off", 1, 0 },
     { "depends", 1, 0 },   { "requires", 4, 0 },    { "inject", 1, 0 },
     { "env", 16, 0 },      { "overrides", 1, 0 },   { "stage", 1, 0 },
-    { "tools", 8, 0 },     { "type", 1, 0 },        { "choice", 16, 0 },
+    { "compatible_with", 8, 0 }, { "type", 1, 0 },   { "choice", 16, 0 },
     { "min", 1, 0 },
     { "max", 1, 0 },       { "step", 1, 0 },        { "default", 1, 0 },
     { "suffix", 1, 0 },    { "hide_crossover", 1, 0 }, { "apps", 16, 0 },
@@ -142,11 +142,13 @@ static int conf_choice_has(const np_conf_rec_t *rec, const char *want) {
 
 // A tool name, or one ending in a single "*". Narrow on purpose: the panel matches with
 // startsWith and compat_run.sh with a case pattern, and this is where they still agree.
+// A tool's folder name or its flavor, either one allowed a single trailing *. A bare * is the
+// whole point of the field for a plugin that runs anywhere, so it stands alone.
 static int conf_tool_ok(const char *v) {
     size_t n = strlen(v);
     if (!n) return 0;
     if (v[n - 1] == '*') n--;
-    if (!n) return 0;
+    if (!n) return strcmp(v, "*") == 0;
     for (size_t i = 0; i < n; i++)
         if (!((v[i] >= 'A' && v[i] <= 'Z') || (v[i] >= 'a' && v[i] <= 'z') ||
               (v[i] >= '0' && v[i] <= '9') || v[i] == '.' || v[i] == '_' || v[i] == '-'))
@@ -230,8 +232,8 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
             *detail = "choice";
             return NP_CONF_BAD_VALUE;
         }
-        if (strcmp(n, "tools") == 0 && !conf_tool_ok(v)) {
-            *detail = "tools";
+        if (strcmp(n, "compatible_with") == 0 && !conf_tool_ok(v)) {
+            *detail = "compatible_with";
             return NP_CONF_BAD_VALUE;
         }
         if (strcmp(n, "apps") == 0 && !conf_app_ok(v)) {
@@ -243,8 +245,10 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
             return NP_CONF_BAD_VALUE;
         }
     }
-    if (np_conf_get(rec, "hide_crossover") && !np_conf_get(rec, "tools")) {
-        *detail = "tools";
+    // An absent compatible_with means rosetta, so this asks for one written down: hiding the
+    // CrossOver rows is a claim about a tool, not something to take from a default.
+    if (np_conf_get(rec, "hide_crossover") && !np_conf_get(rec, "compatible_with")) {
+        *detail = "compatible_with";
         return NP_CONF_REQUIRED;
     }
     // A parent is looked up by id at launch, so it has to be one.

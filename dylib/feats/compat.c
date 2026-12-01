@@ -1280,6 +1280,24 @@ size_t np_compat_tool_builds(const char **names, const char **builds, const char
     return n;
 }
 
+size_t np_compat_tool_flavors(const char **names, const char **flavors, size_t max) {
+    load_tool_list_once();
+    size_t n = 0;
+    for (int i = 0; i < g_tool_count + g_adopted_count && n < max; i++) {
+        const tool_entry_t *t = i < g_tool_count ? &g_tools[i] : &g_adopted[i - g_tool_count];
+        if (!*t->flavor) continue;
+        names[n] = t->name;
+        flavors[n] = t->flavor;
+        n++;
+    }
+    if (n < max) {
+        names[n] = NATIVE_TOOL_NAME;
+        flavors[n] = "native";
+        n++;
+    }
+    return n;
+}
+
 size_t np_compat_fex_tools(const char **names, size_t max) {
     load_tool_list_once();
     size_t n = 0;

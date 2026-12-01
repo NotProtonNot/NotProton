@@ -39,8 +39,11 @@ restore() {
 # Output: line 1 WINEDLLOVERRIDES, line 2 the dylibs, then the env lines.
 run() {
   # shellcheck disable=SC2016 # expanded by the inner shell
+  # An installed tool always has a flavor, and a row that names nothing is read as rosetta,
+  # so that is the standing case here; a case that cares passes its own after this one.
   env -i PATH="$PATH" HOME="$work" np_support="$work/Library/Application Support/notproton" \
-    log="$work/log" WINEPREFIX="$work/pfx" WINEDLLOVERRIDES="steamclient=n;lsteamclient=b" "$@" \
+    log="$work/log" WINEPREFIX="$work/pfx" WINEDLLOVERRIDES="steamclient=n;lsteamclient=b" \
+    np_flavor=rosetta "$@" \
     sh -c 'set -e; . "$1/block.sh"; printf "%s\n%s\n%s" "$WINEDLLOVERRIDES" "$np_feat_dylibs" "$np_feat_envs"' \
     sh "$work"
 }
@@ -298,18 +301,19 @@ inject=$(loader_macos="$work" WINELOADER=x loader_root="$work" HOME="$work" \
   sh -c 'eval "$1"; sed -n "/^shim=/,/NOTPROTON_GAME_CWD/p" "$loader_macos/launcher"' sh "$launcher")
 mkdir -p "$work/Library/Application Support/notproton"
 : > "$work/Library/Application Support/notproton/overlay-shim.dylib"
-# A plugin may name the tools it is for, and the launch has to agree with the panel about
+# A plugin names what it is compatible with, and the launch has to agree with the panel about
 # it: a row hidden under one runner must not quietly apply there.
 reset
 conf 10-picky.conf <<EOF
 [NOTPROTON_PICKY]
 label = Picky
-tools = notproton-fex*
+compatible_with = notproton-fex*
 overrides = picky=n
 EOF
 conf 20-any.conf <<EOF
 [NOTPROTON_ANY]
 label = Any
+compatible_with = *
 overrides = any=n
 EOF
 out=$(run np_tool_name=notproton-26.3 NOTPROTON_PICKY=1 NOTPROTON_ANY=1)
@@ -318,6 +322,48 @@ ok "a plugin for other tools does not apply" "$(line "$out" 1)" \
 out=$(run np_tool_name=notproton-fex-rosetta NOTPROTON_PICKY=1 NOTPROTON_ANY=1)
 ok "and does on a tool its pattern matches" "$(line "$out" 1)" \
    "steamclient=n;lsteamclient=b;picky=n;any=n"
+
+# A flavor is matched the same way a folder name is, so a plugin can name the layer rather
+# than every install of it.
+reset
+conf 10-flavour.conf <<EOF
+[NOTPROTON_FEXONLY]
+label = FEX only
+compatible_with = fex
+overrides = fexonly=n
+EOF
+conf 20-quiet.conf <<EOF
+[NOTPROTON_QUIET]
+label = Said nothing
+overrides = quiet=n
+EOF
+out=$(run np_tool_name=notproton-fex-rosetta np_flavor=fex \
+         NOTPROTON_FEXONLY=1 NOTPROTON_QUIET=1)
+ok "a flavor matches, and a row that said nothing is left out" "$(line "$out" 1)" \
+   "steamclient=n;lsteamclient=b;fexonly=n"
+out=$(run np_tool_name=notproton-26.3 NOTPROTON_FEXONLY=1 NOTPROTON_QUIET=1)
+ok "and on rosetta it is the other way round" "$(line "$out" 1)" \
+   "steamclient=n;lsteamclient=b;quiet=n"
+
+# A row says it once for everything underneath it, so a sub-option does not repeat the claim.
+reset
+conf 10-inherit.conf <<EOF
+[NOTPROTON_PARENT]
+label = Parent
+compatible_with = fex
+on = 1
+[NOTPROTON_CHILD]
+label = Child
+depends = NOTPROTON_PARENT
+overrides = child=n
+EOF
+out=$(run np_tool_name=notproton-fex-rosetta np_flavor=fex \
+         NOTPROTON_PARENT=1 NOTPROTON_CHILD=1)
+ok "a child takes its parent's answer" "$(line "$out" 1)" \
+   "steamclient=n;lsteamclient=b;child=n"
+out=$(run np_tool_name=notproton-26.3 NOTPROTON_PARENT=1 NOTPROTON_CHILD=1)
+ok "and loses it where the parent has none" "$(line "$out" 1)" \
+   "steamclient=n;lsteamclient=b"
 
 # shellcheck disable=SC2016 # expanded by the inner shell
 dyld=$(env -i HOME="$work" STEAM_DYLD_INSERT_LIBRARIES=/o.dylib NOTPROTON_FEATURE_DYLIBS=/f.dylib \

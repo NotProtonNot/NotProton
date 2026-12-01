@@ -52,16 +52,18 @@
 #define NP_VARS "\033"
 #define NP_OUR_TOOLS "\034"
 #define NP_SHOW_ALL "\035"
+// Stands for the [name, flavor] pairs set by np_webpatch_set_tool_flavors.
+#define NP_TOOL_FLAVORS "\036"
 
 #define NP_TOOL_NAME_MAX 128
 
 #define NP_UNREAD_DEFAULTS "{rosetta:null,fex:null}"
 
 enum { IN_FALLBACK_TOOL, IN_FEX_TOOLS, IN_DEFAULTS, IN_BUILDS, IN_READY, IN_FEATS, IN_VARS,
-       IN_OUR_TOOLS, IN_SHOW_ALL, IN_COUNT };
+       IN_OUR_TOOLS, IN_SHOW_ALL, IN_TOOL_FLAVORS, IN_COUNT };
 typedef struct { char *text[IN_COUNT]; } np_inputs_t;
 static const char *const g_unset[IN_COUNT] = { "", "[]", NP_UNREAD_DEFAULTS, "[]", "{}", "[]", "[]",
-                                               "[]", "0" };
+                                               "[]", "0", "[]" };
 static pthread_key_t g_inputs_key;
 static pthread_once_t g_inputs_once = PTHREAD_ONCE_INIT;
 
@@ -174,6 +176,32 @@ void np_webpatch_set_fex_tools(const char *const *names, size_t count) {
     }
     js_put(&j, "]", 1);
     set_input(IN_FEX_TOOLS, js_done(&j));
+}
+
+// A tool's flavor is the layer it runs the guest through, which is what a plugin names when it
+// is compatible with a kind of tool rather than one install of it.
+void np_webpatch_set_tool_flavors(const char *const *names, const char *const *flavors,
+                                  size_t count) {
+    if (count > NP_WEBPATCH_BUILDS_MAX) count = NP_WEBPATCH_BUILDS_MAX;
+    size_t size = 3;
+    for (size_t i = 0; names && i < count; i++)
+        size += 8 + (names[i] ? strlen(names[i]) : 0)
+                  + (flavors && flavors[i] ? strlen(flavors[i]) : 0);
+    np_js_t j = js_alloc(size);
+    js_put(&j, "[", 1);
+    for (size_t i = 0; names && i < count; i++) {
+        const char *flavor = flavors ? flavors[i] : NULL;
+        if (!names[i] || !*names[i] || !is_tool_name(names[i])) continue;
+        if (!flavor || !*flavor || !is_tool_name(flavor)) continue;
+        if (j.ok && j.buf[j.len - 1] != '[') js_put(&j, ",", 1);
+        js_put(&j, "[\"", 2);
+        js_puts(&j, names[i]);
+        js_put(&j, "\",\"", 3);
+        js_puts(&j, flavor);
+        js_put(&j, "\"]", 2);
+    }
+    js_put(&j, "]", 1);
+    set_input(IN_TOOL_FLAVORS, js_done(&j));
 }
 
 static int is_setting_key(const char *str, size_t n) {
@@ -322,6 +350,7 @@ static const char *marker_text(char c) {
     if (c == NP_DEFAULTS[0]) return input_text(IN_DEFAULTS);
     if (c == NP_BUILDS[0]) return input_text(IN_BUILDS);
     if (c == NP_OUR_TOOLS[0]) return input_text(IN_OUR_TOOLS);
+    if (c == NP_TOOL_FLAVORS[0]) return input_text(IN_TOOL_FLAVORS);
     if (c == NP_READY[0] || c == NP_FEATS[0] || c == NP_SHOW_ALL[0]) {
         if (!g_feat_ready_done) feat_build();
         return input_text(c == NP_READY[0] ? IN_READY : c == NP_FEATS[0] ? IN_FEATS : IN_SHOW_ALL);
@@ -545,7 +574,7 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out) {
         if (!out_put(&rows, ",d:", 3) || !out_jsstr(&rows, desc ? desc : "")) goto done;
         if (!feat_put_list(&rows, ",dn:[", rec, "description_on")) goto done;
         if (!feat_put_env(&rows, rec, home)) goto done;
-        if (!feat_put_list(&rows, ",tl:[", rec, "tools")) goto done;
+        if (!feat_put_list(&rows, ",cw:[", rec, "compatible_with")) goto done;
         if (!feat_put_list(&rows, ",ap:[", rec, "apps")) goto done;
         // What the run script would have done, for a page that has to do it itself: the
         // dylib to insert, and whether anything here only our own runner can deliver.
@@ -1381,11 +1410,19 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_CX_PANEL(RT, BARREL) \
     "({fex,get:G,saved:readSaved,set:s,clearUnused,head,foot,dflt,dev,tool,app,ours=1,target:X})=>{" \
     "const npZh=" NP_WEB_IS_ZH ",npIt=" NP_WEB_IS_IT ",npL=(en,zh,it)=>npZh?zh:npIt?it:en," \
-    /* A plugin may name the tools it is for. Filtered here rather than at render, so the
+    /* A plugin names what it is compatible with: a tool's folder name, or the flavor of the
+       layer that tool runs the guest through. Filtered here rather than at render, so the
        dependency chain and the indent depth see what the panel shows and nothing else. */ \
     "npTool=tool||\"\"," \
-    "npFor=p=>\"*\"===p.slice(-1)?npTool.startsWith(p.slice(0,-1)):p===npTool," \
-    "npLv=globalThis.MSCXLive,MSCXReady=npLv?npLv.r:" NP_READY ",MSCXFeat=(npLv?npLv.f:" NP_FEATS ").filter(f=>(!f.tl||f.tl.some(npFor))" \
+    "npFlav=(" NP_TOOL_FLAVORS ".find(x=>x[0]===npTool)||[0,\"\"])[1]," \
+    "npFor=p=>\"*\"===p.slice(-1)?npTool.startsWith(p.slice(0,-1))||!!npFlav&&npFlav.startsWith(p.slice(0,-1))" \
+    ":p===npTool||p===npFlav," \
+    "npLv=globalThis.MSCXLive,npFeat0=npLv?npLv.f:" NP_FEATS "," \
+    /* A row that says nothing takes its parent's answer, so a feature declares once for the
+       rows underneath it. With no parent either it means rosetta, the runner a plugin that
+       was never told otherwise was written against. */ \
+    "npCw=(f,n=0)=>f&&f.cw||f&&f.dep&&n<32&&npCw(npFeat0.find(x=>x.k===f.dep),n+1)||[\"rosetta\"]," \
+    "MSCXReady=npLv?npLv.r:" NP_READY ",MSCXFeat=npFeat0.filter(f=>npCw(f).some(npFor)" \
     "&&(!f.ap||!app||" NP_CX_SHOW_ALL "||f.ap.includes(String(app))))," \
     "npCx=ours&&!MSCXFeat.some(f=>f.hc),MSCXVar=npLv?npLv.v:" NP_VARS "," \
     /* A toggle parent is satisfied by its on value; one that holds a value, such as a

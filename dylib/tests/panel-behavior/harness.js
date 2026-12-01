@@ -38,6 +38,8 @@ function panel(emit, form, globals = { document: { documentElement: { lang: 'en'
                  // What an install would carry. The panel renders for these and no others.
                  tools = ['notproton', 'notproton-26.3', 'notproton-fex', 'notproton-fex-rosetta',
                           'notproton-rosetta'],
+                 // Each tool's flavor, as an install reads it from the tool's own folder.
+                 flavors,
                } = {}) {
   // Feature rows are handed over rather than read from disk, so a check reads the same
   // on any machine and says nothing about which features an install carries.
@@ -48,8 +50,11 @@ function panel(emit, form, globals = { document: { documentElement: { lang: 'en'
   if (showAll) env.NP_TEST_SHOW_ALL = '1';
   // A build the page was given is a tool the install carries, as it is in a real one,
   // where the settings page lists a subset of what the compatibility folder holds.
-  env.NP_TEST_TOOLS = [...new Set([...tools, ...(globals.MSCXBuilds || []).map(b => b && b.id),
-                                   ...fexTools])].filter(Boolean).join(',');
+  const all = [...new Set([...tools, ...(globals.MSCXBuilds || []).map(b => b && b.id),
+                           ...fexTools])].filter(Boolean);
+  env.NP_TEST_TOOLS = all.join(',');
+  env.NP_TEST_FLAVORS = (flavors
+    || all.map(n => n + '=' + (fexTools.includes(n) ? 'fex' : 'rosetta'))).join(',');
   const raw = execFileSync(emit, [form + (data ? '-data' : ''), fallback, ...fexTools],
                            { encoding: 'utf8', env }).trim();
   const barrel = barrelFor(emit);

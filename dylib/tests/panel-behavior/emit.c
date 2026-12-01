@@ -56,6 +56,21 @@ int main(int argc, char **argv) {
             ran[nours++] = eq ? eq + 1 : tok;
         }
         np_webpatch_set_tool_builds(ours, ran, ours, nours);
+        // NP_TEST_FLAVORS is name=flavor per tool, which an install reads from each tool dir.
+        const char *fnames[NP_WEBPATCH_BUILDS_MAX], *flavs[NP_WEBPATCH_BUILDS_MAX];
+        char flavors[1024];
+        size_t nflav = 0;
+        snprintf(flavors, sizeof(flavors), "%s",
+                 getenv("NP_TEST_FLAVORS") ? getenv("NP_TEST_FLAVORS") : "");
+        for (char *tok = strtok(flavors, ","); tok && nflav < NP_WEBPATCH_BUILDS_MAX;
+             tok = strtok(NULL, ",")) {
+            char *eq = strchr(tok, '=');
+            if (!eq) continue;
+            *eq = '\0';
+            fnames[nflav] = tok;
+            flavs[nflav++] = eq + 1;
+        }
+        np_webpatch_set_tool_flavors(fnames, flavs, nflav);
         np_webpatch_set_features(getenv("NP_TEST_READY"), getenv("NP_TEST_FEATS"));
         np_webpatch_set_show_all(getenv("NP_TEST_SHOW_ALL") != NULL);
         np_webpatch_set_variants(getenv("NP_TEST_VARS"));

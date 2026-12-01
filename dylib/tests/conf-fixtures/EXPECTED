@@ -53,16 +53,21 @@ NOTPROTON_SPACED	env	PATH_LIKE=a=b=c
 
 # A field before the first header drops the file, so the good record after it is lost
 # too: there is no way to know which record the stray line was meant for.
-== plugins/36-tools.conf
+== plugins/36-compatible-with.conf
 NOTPROTON_PICKY	label	Picky
-NOTPROTON_PICKY	tools	notproton-fex*
-NOTPROTON_PICKY	tools	notproton-26.3
+NOTPROTON_PICKY	compatible_with	notproton-fex*
+NOTPROTON_PICKY	compatible_with	notproton-26.3
+NOTPROTON_BY_FLAVOR	label	By flavor
+NOTPROTON_BY_FLAVOR	compatible_with	fex
+NOTPROTON_BY_FLAVOR	compatible_with	native
+NOTPROTON_ANYWHERE	label	Anywhere
+NOTPROTON_ANYWHERE	compatible_with	*
 
 == plugins/37-hide-crossover.conf
 NOTPROTON_FEXMAC	label	FEXMac
-NOTPROTON_FEXMAC	tools	fexmac*
+NOTPROTON_FEXMAC	compatible_with	fexmac*
 NOTPROTON_FEXMAC	hide_crossover	1
-!	NOTPROTON_HIDE_EVERYWHERE	missing-required:tools
+!	NOTPROTON_HIDE_EVERYWHERE	missing-required:compatible_with
 !	NOTPROTON_HIDE_YES	bad-value:hide_crossover
 
 == plugins/38-apps.conf
@@ -101,7 +106,7 @@ NOTPROTON_AFTER_EMPTY	label	After
 !	NOTPROTON_NOLABEL	missing-required:label
 !	NOTPROTON_BADENV	bad-value:env
 !	NOTPROTON_TABBED	tab-in-value:description
-!	NOTPROTON_BADTOOL	bad-value:tools
+!	NOTPROTON_BADTOOL	bad-value:compatible_with
 
 == plugins/75-value-faults.conf
 !	NOTPROTON_BAD_DEPENDS	bad-value:depends
