@@ -16,9 +16,13 @@ for (const form of Object.keys(FORMS)) {
 
   t.ok(P({ details: details('', { vecPlatforms: ['osx'], strCompatToolName: '' }) }) === null,
        'a mac build with nothing pinned renders no panel');
-  t.ok(P({ details: details('', { unAppID: 3420702832, vecPlatforms: ['osx'],
-                                  strCompatToolName: '' }) }) !== null,
-       'a shortcut renders the panel before a tool name reaches the page');
+  const shortcut = (exe, tool = '') => P({ details: details('', { unAppID: 3420702832,
+    vecPlatforms: ['windows', 'osx', 'linux'], strCompatToolName: tool, strShortcutExe: exe }) });
+  for (const exe of ['"/Games/a.exe"', '/Games/A.EXE'])
+    t.ok(shortcut(exe) !== null, `a shortcut to ${exe} renders the panel before a tool name reaches the page`);
+  for (const exe of ['"/System/Applications/Calculator.app"', '/usr/bin/true', undefined])
+    t.ok(shortcut(exe) === null, `a shortcut to ${exe} with no tool renders no panel`);
+  t.ok(shortcut('/Games/a.bat', 'notproton') !== null, 'a shortcut with a NotProton tool renders the panel');
 
   // Another tool can sit in the same folder -- FEXMac runs macOS on macOS -- and these
   // settings are CrossOver's, so it gets nothing from us rather than the wrong page.

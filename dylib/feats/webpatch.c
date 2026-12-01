@@ -1228,7 +1228,10 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "(r,id)=>{const q=r[0].data;if(id&&q){const k=q.selected_tool_identifier+\"|\"+q.default_tool_identifier," \
     "M=globalThis.MSCXSeen||(globalThis.MSCXSeen=new Map);" \
     "M.has(id)&&M.get(id)!==k&&queueMicrotask(()=>globalThis.dispatchEvent?.(new CustomEvent(\"mscxstate\",{detail:id})));" \
-    "M.set(id,k)}return[r[0],v=>{r[1](v);const d=r[0].data;if(!id||!d)return;" \
+    "M.set(id,k);const a=(q.tools||[]).find(x=>x.is_active)," \
+    "n=a?a.name===\"" NP_COMPAT_TOOL_NONE "\"?\"\":a.name:q.selected_tool_identifier||q.default_tool_identifier?void 0:\"\"," \
+    "A=globalThis.MSCXActive||(globalThis.MSCXActive=new Map);" \
+    "A.has(id)&&A.get(id)===n||(A.set(id,n),queueMicrotask(()=>globalThis.dispatchEvent?.(new CustomEvent(\"mscxtool\"))))}return[r[0],v=>{r[1](v);const d=r[0].data;if(!id||!d)return;" \
     "const n=v||d.default_tool_identifier||\"" NP_FALLBACK_TOOL "\",a=(d.aliases||[]).find(x=>x.alias===n)," \
     "t=globalThis.appDetailsStore?.GetAppDetails(id);t&&MSCXPick(t,a?a.current_tool_name:n)}]}"
 
@@ -1598,7 +1601,9 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 
 #define NP_CX_OPTIONS_BODY(RT, BARREL) \
     "np=>{" \
-    "const t=np.details,o=t.strLaunchOptions||\"\",tn=t.strCompatToolName||\"" NP_FALLBACK_TOOL "\"," \
+    /* For non-Steam games, Steam's details can still show the previous tool. */ \
+    "const t=np.details,o=t.strLaunchOptions||\"\",tc=globalThis.MSCXActive?.get(t.unAppID)?" "?(t.strCompatToolName||\"\")," \
+    "tn=tc||\"" NP_FALLBACK_TOOL "\"," \
     "fex=" NP_FEX_TOOLS ".indexOf(tn)>=0,ot=" NP_OUR_TOOLS ".find(x=>x[0]===tn)," \
     "L=MSCXLaunch(o,t.unAppID),g=L.g,has=k=>L.k.includes(k)," \
     "lost=globalThis.MSCXDefaultsLost,DF=lost||!(tn===\"" NP_FALLBACK_TOOL "\"||ot)?{}:(" NP_CX_BUILDS ".find(x=>x.id===tn)" \
@@ -1609,8 +1614,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "dfe=(DF[\"DXMT_CONFIG\"]||\"\").split(\";\").filter(e=>e.trim())," \
     "mergedDxmt=[own.filter(fk).pop()||dfe.filter(fk).pop(),own.filter(fpk).pop()||dfe.filter(fpk).pop()].concat(own.filter(e=>!fk(e)&&!fpk(e))).filter(Boolean).join(\";\")," \
     "G=k=>\"DXMT_CONFIG\"===k?mergedDxmt:has(k)?g(k):DF[k]||\"\";" \
-    "if(t.unAppID<2147483648&&(t.vecPlatforms||[]).indexOf(\"osx\")>=0" \
-    "&&!t.strCompatToolName)return null;" \
+    "if(!tc&&(t.unAppID<2147483648?(t.vecPlatforms||[]).indexOf(\"osx\")>=0" \
+    ":!/\\.exe\"?$/i.test(t.strShortcutExe||\"\")))return null;" \
     "return MSCXPanel({fex,get:G,saved:g,set:L.s,clearUnused:1,dev:1,tool:tn,app:t.unAppID," \
     "ours:tn===\"" NP_FALLBACK_TOOL "\"||!!ot," \
     "dflt:lost?null:k=>DF[k],target:(" NP_CX_TARGET ")(o,t.unAppID,t.strInstallFolder||\"\"),head:" \
@@ -1680,7 +1685,9 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_CX_LIVE_WRAP(RT, C) \
     "((npR,C)=>{const W=p=>{const[,b]=globalThis.MSCXUseState(0);" \
     "globalThis.MSCXUseEffect(()=>{const on=()=>b(x=>x+1);globalThis.addEventListener?.(\"mscxplugins\",on);" \
-    NP_CX_LIVE_FETCH "();return()=>globalThis.removeEventListener?.(\"mscxplugins\",on)},[]);return C(p)};" \
+    "globalThis.addEventListener?.(\"mscxtool\",on);" \
+    NP_CX_LIVE_FETCH "();return()=>{globalThis.removeEventListener?.(\"mscxplugins\",on);" \
+    "globalThis.removeEventListener?.(\"mscxtool\",on)}},[]);return C(p)};" \
     "return p=>typeof globalThis.MSCXUseState===\"function\"&&typeof globalThis.MSCXUseEffect===\"function\"" \
     "?(0,npR().jsx)(W,p):C(p)})(()=>" RT "," C ")"
 
