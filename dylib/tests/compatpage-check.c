@@ -31,6 +31,9 @@ size_t np_compat_tool_builds(const char **names, const char **builds, const char
 }
 void np_webpatch_set_tool_builds(const char *const *names, const char *const *builds,
                                  const char *const *archs, size_t count) {}
+size_t np_compat_tool_flavors(const char **names, const char **flavors, size_t max) { return 0; }
+void np_webpatch_set_tool_flavors(const char *const *names, const char *const *flavors,
+                                  size_t count) {}
 
 static int g_shape;
 int np_webpatch_has_shape(const uint8_t *src, size_t len) { return g_shape; }

@@ -373,19 +373,34 @@ int main(void) {
     write_desc("10-dep.conf", "[NOTPROTON_DEP]\nlabel = Dep\ndepends = == x.conf\n");
     ok(strcmp(feats_json(), "[]") == 0, "a depends that is not a plugin id is refused");
 
-    puts("== the tools a plugin is for");
+    puts("== what a plugin is compatible with");
     clear_descs();
-    write_desc("10-tl.conf",
+    write_desc("10-cw.conf",
                "[NOTPROTON_PICKY]\nlabel = Picky\nsection = dev\n"
-               "tools = notproton-fex*\ntools = notproton-26.3\n");
-    ok(strstr(feats_json(), ",tl:[\"notproton-fex*\",\"notproton-26.3\"]") != NULL,
+               "compatible_with = notproton-fex*\ncompatible_with = notproton-26.3\n");
+    ok(strstr(feats_json(), ",cw:[\"notproton-fex*\",\"notproton-26.3\"]") != NULL,
        "each one is carried, in the order it was read");
     clear_descs();
-    write_desc("10-tl.conf", "[NOTPROTON_ALL]\nlabel = All\nsection = dev\n");
-    ok(strstr(feats_json(), "tl:") == NULL, "naming none carries none, which means all");
+    write_desc("10-cw.conf",
+               "[NOTPROTON_FLAV]\nlabel = Flavoured\nsection = dev\n"
+               "compatible_with = fex\ncompatible_with = native\n");
+    ok(strstr(feats_json(), ",cw:[\"fex\",\"native\"]") != NULL,
+       "a flavor is carried the same way as a tool's own name");
+    clear_descs();
+    write_desc("10-cw.conf", "[NOTPROTON_ANY]\nlabel = Any\nsection = dev\n"
+                             "compatible_with = *\n");
+    ok(strstr(feats_json(), ",cw:[\"*\"]") != NULL, "a bare star stands alone and is carried");
+    clear_descs();
+    write_desc("10-cw.conf", "[NOTPROTON_ALL]\nlabel = All\nsection = dev\n");
+    ok(strstr(feats_json(), "cw:") == NULL, "saying nothing carries nothing");
+    clear_descs();
+    write_desc("10-cw.conf", "[NOTPROTON_OLD]\nlabel = Old\nsection = dev\n"
+                             "tools = notproton-26.3\ncompatible_with = fex\n");
+    ok(strstr(feats_json(), ",cw:[\"notproton-26.3\",\"fex\"]") != NULL,
+       "tools is read as compatible_with");
     clear_descs();
     write_desc("10-star.conf", "[NOTPROTON_STAR]\nlabel = Star\nsection = dev\n"
-                               "tools = not*proton\n");
+                               "compatible_with = not*proton\n");
     ok(strcmp(feats_json(), "[]") == 0,
        "a star anywhere but the end is refused, since the two readers would disagree");
 

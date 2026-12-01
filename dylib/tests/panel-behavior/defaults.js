@@ -341,7 +341,7 @@ for (const form of Object.keys(FORMS)) {
 
   {
     const HUD = JSON.stringify([{ k: 'NOTPROTON_HUD', l: 'Hud', on: '1', off: '', dep: '', d: '',
-                                  ev: ['MTL_HUD_ENABLED=1'] }]).replace(/"(\w+)":/g, '$1:');
+                                  cw: ['*'], ev: ['MTL_HUD_ENABLED=1'] }]).replace(/"(\w+)":/g, '$1:');
     const { render: PF } = panel(emit, form,
       Object.assign(globalsWith(SAVED), liveList(HUD, ['fexmac'])), { fexTools: FEX_TOOLS, feats: HUD });
     const hud = walk(PF({ details: details('', { strCompatToolName: 'fexmac' }) }))

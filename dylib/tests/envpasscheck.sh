@@ -6,7 +6,7 @@ SRC="${1:-$(dirname "$0")/../feats/compat_run.sh}"
 [ -f "$SRC" ] || { echo "envpasscheck: $SRC not present, skipped"; exit 0; }
 
 # The reserved names are shared with the plugin loop, so that comes along with it.
-block=$(sed -n '/^np_conf_has() {/,/^}$/p; /^np_conf_values() {/,/^}$/p; /^np_feat_for_tool() {/,/^}$/p; /^np_env_reserved() {/,/^}$/p; /^np_env_passed=/,/^done$/p' "$SRC")
+block=$(sed -n '/^np_conf_has() {/,/^}$/p; /^np_conf_value() {/,/^}$/p; /^np_conf_values() {/,/^}$/p; /^np_feat_first() {/,/^}$/p; /^np_feat_cw_of() {/,/^}$/p; /^np_feat_for_tool() {/,/^}$/p; /^np_env_reserved() {/,/^}$/p; /^np_env_passed=/,/^done$/p' "$SRC")
 case "$block" in
   *np_env_reserved*NOTPROTON_ENV_*) ;;
   *) echo "FAIL: the passthrough loop was not found in $SRC"; exit 1 ;;
@@ -51,11 +51,23 @@ ok "a name the script uses itself reaches the game as given" \
 ok "a refusal does not stop the rest" \
   "$(forwarded NOTPROTON_ENV_CX_ROOT=x NOTPROTON_ENV_KEEP=yes)" "KEEP=yes "
 
-scoped="$(printf 'NOTPROTON_ENV_SCOPED\tlabel\tS\nNOTPROTON_ENV_SCOPED\ttools\tnotproton-fex*')"
+scoped="$(printf 'NOTPROTON_ENV_SCOPED\tlabel\tS\nNOTPROTON_ENV_SCOPED\tcompatible_with\tnotproton-fex*')"
 ok "a row for another tool stays out" \
-  "$(forwarded np_conf_feat_table="$scoped" np_tool_name=notproton-26.3 NOTPROTON_ENV_SCOPED=1 NOTPROTON_ENV_KEEP=yes)" "KEEP=yes "
+  "$(forwarded np_conf_feat_table="$scoped" np_tool_name=notproton-26.3 np_flavor=rosetta NOTPROTON_ENV_SCOPED=1 NOTPROTON_ENV_KEEP=yes)" "KEEP=yes "
 ok "a row for this tool goes through" \
-  "$(forwarded np_conf_feat_table="$scoped" np_tool_name=notproton-fex NOTPROTON_ENV_SCOPED=1)" "SCOPED=1 "
+  "$(forwarded np_conf_feat_table="$scoped" np_tool_name=notproton-fex np_flavor=fex NOTPROTON_ENV_SCOPED=1)" "SCOPED=1 "
+
+flav="$(printf 'NOTPROTON_ENV_FEXONLY\tlabel\tF\nNOTPROTON_ENV_FEXONLY\tcompatible_with\tfex\nNOTPROTON_ENV_QUIET\tlabel\tQ')"
+ok "a flavor matches the layer, not one install of it" \
+  "$(forwarded np_conf_feat_table="$flav" np_tool_name=notproton-fex-rosetta np_flavor=fex NOTPROTON_ENV_FEXONLY=1 NOTPROTON_ENV_QUIET=1)" "FEXONLY=1 QUIET=1 "
+ok "and only the row that said nothing goes through on rosetta" \
+  "$(forwarded np_conf_feat_table="$flav" np_tool_name=notproton-26.3 np_flavor=rosetta NOTPROTON_ENV_FEXONLY=1 NOTPROTON_ENV_QUIET=1)" "QUIET=1 "
+
+chain="$(printf 'NOTPROTON_ROOT\tlabel\tR\nNOTPROTON_ROOT\tcompatible_with\tfex\nNOTPROTON_ENV_KID\tlabel\tK\nNOTPROTON_ENV_KID\tdepends\tNOTPROTON_ROOT')"
+ok "a value row inherits its parent's answer" \
+  "$(forwarded np_conf_feat_table="$chain" np_tool_name=notproton-fex np_flavor=fex NOTPROTON_ENV_KID=1)" "KID=1 "
+ok "and loses it where the parent has none" \
+  "$(forwarded np_conf_feat_table="$chain" np_tool_name=notproton-26.3 np_flavor=rosetta NOTPROTON_ENV_KID=1)" ""
 
 # The name comes out of a sed capture, so anything that is not a C identifier never
 # reaches the eval below it.
