@@ -20,6 +20,8 @@ void np_webpatch_set_fex_tools(const char *const *names, size_t count);
 // at, used to work out which runner variants can be offered for a game.
 void np_webpatch_set_tool_builds(const char *const *names, const char *const *builds,
                                  const char *const *archs, size_t count);
+void np_webpatch_set_tool_flavors(const char *const *names, const char *const *flavors,
+                                  size_t count);
 
 // NULL for a runner whose file couldn't be read, which hides the page.
 void np_webpatch_set_defaults(const char *rosetta, const char *fex);

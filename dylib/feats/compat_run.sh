@@ -343,7 +343,6 @@ np_flavor=""
 np_build=""
 CDPATH=''
 np_tool_dir=$(cd -- "$(dirname -- "$0")" 2>/dev/null && pwd) || np_tool_dir=""
-# The folder's name is the tool's name, which is what a plugin's "tools" is matched against.
 np_tool_name=$(basename -- "${np_tool_dir:-.}")
 if [ -n "$np_tool_dir" ] && [ -r "$np_tool_dir/flavor" ]; then
   read -r np_flavor < "$np_tool_dir/flavor" || np_flavor=""
@@ -418,7 +417,7 @@ NP_CONF_NAMES
     eq = index(s, "=")
     return eq ? trim(substr(s, 1, eq - 1)) : s
   }
-  function toolok(s) { sub(/\*$/, "", s); return s ~ /^[A-Za-z0-9._-]+$/ }
+  function toolok(s) { if (s == "*") return 1; sub(/\*$/, "", s); return s ~ /^[A-Za-z0-9._-]+$/ }
   function appok(s) { return s ~ /^[1-9][0-9]*$/ && length(s) <= 10 && s + 0 <= 4294967295 }
   function forapp(s,   sp) { sp = index(s, " "); return sp ? substr(s, 1, sp - 1) : s }
   function forok(s,   t) {
@@ -482,6 +481,7 @@ NP_CONF_NAMES
     for (i = 1; i <= nkv; i++) {
       if (names[i] == "env" && !envok(vals[i])) { detail = "env"; return "bad-value" }
       if (names[i] == "choice" && choiceval(vals[i]) == "") { detail = "choice"; return "bad-value" }
+      if (names[i] == "compatible_with" && !toolok(vals[i])) { detail = "compatible_with"; return "bad-value" }
       if (names[i] == "tools" && !toolok(vals[i])) { detail = "tools"; return "bad-value" }
       if (names[i] == "apps" && !appok(vals[i])) { detail = "apps"; return "bad-value" }
       if (names[i] == "improves" && (!forok(vals[i]) || ("type" in cnt))) { detail = "improves"; return "bad-value" }
@@ -496,7 +496,7 @@ NP_CONF_NAMES
     }
     for (i = 1; i <= nkv; i++)
       if (names[i] == "needed_for" && (forapp(vals[i]) in rcs)) { detail = "needed_for"; return "bad-value" }
-    if (("hide_crossover" in cnt) && !("tools" in cnt)) { detail = "tools"; return "missing-required" }
+    if (("hide_crossover" in cnt) && !("tools" in cnt) && !("compatible_with" in cnt)) { detail = "compatible_with"; return "missing-required" }
     if (("depends" in cnt) && !idok(first["depends"])) { detail = "depends"; return "bad-value" }
     if (("section" in cnt) && first["section"] != "dev") { detail = "section"; return "bad-value" }
     if (!("type" in cnt)) return ""
@@ -551,8 +551,8 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
-      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1 1", m, " ")
+      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with", f, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1 1 8", m, " ")
       split("label", req, " "); nreq = 1
     } else {
       split("label variant src dst build remove apps", f, " ")
@@ -1295,17 +1295,34 @@ np_feat_switched() {
   np_feat_son=$(np_feat_first "$1" on)
   [ "$np_feat_sv" = "${np_feat_son:-1}" ]
 }
+np_feat_cw_of() {
+  np_conf_values "$np_conf_feat_table" "$1" compatible_with
+  np_conf_values "$np_conf_feat_table" "$1" tools
+}
 np_feat_for_tool() {
-  np_feat_tl=$(np_conf_values "$np_conf_feat_table" "$1" tools)
-  [ -n "$np_feat_tl" ] || return 0
+  np_feat_cw=$(np_feat_cw_of "$1")
+  np_feat_cwid=$1
+  np_feat_cwn=0
+  while [ -z "$np_feat_cw" ] && [ "$np_feat_cwn" -lt 32 ]; do
+    np_feat_cwid=$(np_feat_first "$np_feat_cwid" depends)
+    [ -n "$np_feat_cwid" ] || break
+    np_feat_cw=$(np_feat_cw_of "$np_feat_cwid")
+    np_feat_cwn=$((np_feat_cwn + 1))
+  done
+  [ -n "$np_feat_cw" ] || np_feat_cw="rosetta
+fex"
   while IFS= read -r np_feat_pat; do
     [ -n "$np_feat_pat" ] || continue
     # shellcheck disable=SC2254 # the pattern is a glob on purpose, and conf.c keeps it to one *
     case "$np_tool_name" in
       ($np_feat_pat) return 0 ;;
     esac
+    # shellcheck disable=SC2254
+    case "$np_flavor" in
+      ($np_feat_pat) return 0 ;;
+    esac
   done <<NP_FEAT_TOOLS
-$np_feat_tl
+$np_feat_cw
 NP_FEAT_TOOLS
   return 1
 }

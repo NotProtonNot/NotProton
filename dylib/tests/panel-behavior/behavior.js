@@ -47,7 +47,7 @@ for (const form of Object.keys(FORMS)) {
   }
   {
     const HIDE = JSON.stringify([
-      { k: 'NOTPROTON_FEXMAC', l: 'FEXMac', on: '1', off: '', dep: '', d: '', tl: ['fexmac*'], hc: 1 },
+      { k: 'NOTPROTON_FEXMAC', l: 'FEXMac', on: '1', off: '', dep: '', d: '', cw: ['fexmac*'], hc: 1 },
     ]).replace(/"(\w+)":/g, '$1:');
     const { render: PH, written: hwritten } = panel(emit, form, undefined,
       { feats: HIDE, tools: ['notproton-26.3', 'fexmac-cx=26.3.0.39832'] });
@@ -111,11 +111,11 @@ for (const form of Object.keys(FORMS)) {
   // panel writes what that script would have exported: the dylib on the insert list and
   // the plugin's own env, in the form that carries a variable without our launch hook.
   const PORTABLE = JSON.stringify([
-    { k: 'NOTPROTON_HUD', l: 'Hud', on: '1', off: '', dep: '', d: '',
+    { k: 'NOTPROTON_HUD', l: 'Hud', on: '1', off: '', dep: '', d: '', cw: ['*'],
       rq: '/lib/libhud.dylib', ev: ['HUD=1'] },
-    { k: 'NOTPROTON_WINEY', l: 'Winey', on: '1', off: '', dep: '', d: '',
+    { k: 'NOTPROTON_WINEY', l: 'Winey', on: '1', off: '', dep: '', d: '', cw: ['*'],
       rq: '/lib/libwine.dylib', rn: 1 },
-    { k: 'NOTPROTON_NOTHING', l: 'Nothing', on: '1', off: '', dep: '', d: '' },
+    { k: 'NOTPROTON_NOTHING', l: 'Nothing', on: '1', off: '', dep: '', d: '', cw: ['*'] },
   ]).replace(/"(\w+)":/g, '$1:');
   {
     const { render: PO, written: owritten } = panel(emit, form, liveList(PORTABLE, ['fexmac']), { feats: PORTABLE });
@@ -169,11 +169,11 @@ for (const form of Object.keys(FORMS)) {
   // the launch the panel writes the stripped name itself, and the rows that hang off a
   // toggle have to read that toggle the same way the toggle is written.
   const PVALUES = JSON.stringify([
-    { k: 'NOTPROTON_HUD', l: 'Hud', on: '1', off: '', dep: '', d: '',
+    { k: 'NOTPROTON_HUD', l: 'Hud', on: '1', off: '', dep: '', d: '', cw: ['*'],
       rq: '/lib/libhud.dylib', ev: ['HUD=1'] },
     { k: 'NOTPROTON_ENV_HUD_POS', l: 'HUD position', on: '1', off: '', d: '',
       dep: 'NOTPROTON_HUD', ty: 'choice', ch: [{ v: 'tl', l: 'Top left' }] },
-    { k: 'NOTPROTON_PRIVATE', l: 'Private', on: '1', off: '', dep: '', d: '',
+    { k: 'NOTPROTON_PRIVATE', l: 'Private', on: '1', off: '', dep: '', d: '', cw: ['*'],
       ty: 'choice', ch: [{ v: 'x', l: 'Ex' }] },
   ]).replace(/"(\w+)":/g, '$1:');
   {
@@ -405,19 +405,19 @@ for (const form of Object.keys(FORMS)) {
   t.ok(!hasZero(P({ details: details('') })),
        'no plugins renders nothing rather than a literal 0');
 
-  // A plugin can name the tools it is for, which is how one meant for an arm64 runner
-  // stays off a Rosetta one. The filter runs before anything else reads the rows, so a
-  // sub-option of a row that was filtered out goes with it.
   const PICKY = JSON.stringify([
     { k: 'NOTPROTON_FEXONLY', l: 'FEX only', on: '1', off: '', dep: '', d: '',
-      tl: ['notproton-fex*'] },
+      cw: ['notproton-fex*'] },
     { k: 'NOTPROTON_FEXSUB', l: 'FEX sub', on: '1', off: '', dep: 'NOTPROTON_FEXONLY', d: '' },
-    { k: 'NOTPROTON_EITHER', l: 'Either', on: '1', off: '', dep: '', d: '' },
+    { k: 'NOTPROTON_QUIET', l: 'Said nothing', on: '1', off: '', dep: '', d: '' },
+    { k: 'NOTPROTON_ANY', l: 'Anywhere', on: '1', off: '', dep: '', d: '', cw: ['*'] },
     { k: 'NOTPROTON_NAMED', l: 'Named', on: '1', off: '', dep: '', d: '',
-      tl: ['notproton-26.3'] },
+      cw: ['notproton-26.3'] },
+    { k: 'NOTPROTON_BYFLAV', l: 'By flavor', on: '1', off: '', dep: '', d: '', cw: ['fex'] },
   ]).replace(/"(\w+)":/g, '$1:');
   const labelsFor = (tool, opts) => {
-    const { render: PP } = panel(emit, form, undefined, { feats: PICKY });
+    const { render: PP } = panel(emit, form, undefined,
+                                 { feats: PICKY, fexTools: ['notproton-fex'] });
     return walk(PP({ details: details(opts, { strCompatToolName: tool }) }))
       .filter(x => x.props && x.props.label).map(x => x.props.label);
   };
@@ -426,10 +426,31 @@ for (const form of Object.keys(FORMS)) {
   t.ok(labelsFor('notproton-fex-rosetta', '').includes('FEX only'),
        'and is shown on one its pattern matches');
   t.ok(labelsFor('notproton-26.3', '').includes('Named'), 'an exact name matches too');
-  t.ok(labelsFor('notproton-fex-rosetta', '').includes('Either'),
-       'a row naming no tools is shown everywhere');
+  t.ok(labelsFor('notproton-fex', '').includes('By flavor')
+       && !labelsFor('notproton-26.3', '').includes('By flavor'),
+       'a flavor matches the tools that run that layer and no others');
+  t.ok(labelsFor('notproton-fex', '').includes('Anywhere')
+       && labelsFor('notproton-26.3', '').includes('Anywhere'),
+       'a bare star is shown on every tool');
+  t.ok(labelsFor('notproton-26.3', '').includes('Said nothing')
+       && labelsFor('notproton-fex', '').includes('Said nothing'),
+       'a row that says nothing shows on Rosetta and FEX');
   t.ok(!labelsFor('notproton-26.3', 'NOTPROTON_FEXONLY=1 %command%').includes('FEX sub'),
        'a sub-option of a filtered row goes with it, whatever the launch options say');
+  {
+    const CHAIN = JSON.stringify([
+      { k: 'NOTPROTON_ROOT', l: 'Root', on: '1', off: '', dep: '', d: '', cw: ['fex'] },
+      { k: 'NOTPROTON_KID', l: 'Kid', on: '1', off: '', dep: 'NOTPROTON_ROOT', d: '' },
+    ]).replace(/"(\w+)":/g, '$1:');
+    const { render: PC } = panel(emit, form, undefined,
+                                 { feats: CHAIN, fexTools: ['notproton-fex'] });
+    const shown = tool => walk(PC({ details: details('NOTPROTON_ROOT=1 %command%',
+                                                     { strCompatToolName: tool }) }))
+      .filter(x => x.props && x.props.label).map(x => x.props.label);
+    t.ok(shown('notproton-fex').includes('Kid'), 'a child takes its parent\'s answer');
+    t.ok(!shown('notproton-26.3').includes('Kid'),
+         'and is gone where the parent is, rather than defaulting on its own');
+  }
 
   // Lines that only appear once the row is on.
   const KEYS = JSON.stringify([

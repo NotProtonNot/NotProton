@@ -41,5 +41,8 @@ void np_compatpage_publish(const uint8_t *src, size_t len) {
     const char *archs[NP_WEBPATCH_BUILDS_MAX];
     np_webpatch_set_tool_builds(tools, builds, archs,
         np_compat_tool_builds(tools, builds, archs, NP_WEBPATCH_BUILDS_MAX));
+    const char *flavors[NP_WEBPATCH_BUILDS_MAX];
+    np_webpatch_set_tool_flavors(tools, flavors,
+        np_compat_tool_flavors(tools, flavors, NP_WEBPATCH_BUILDS_MAX));
     if (np_webpatch_has_shape(src, len)) publish_defaults();
 }

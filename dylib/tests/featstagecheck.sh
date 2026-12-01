@@ -44,7 +44,7 @@ run() {
   # shellcheck disable=SC2016 # expanded by the inner shell
   env -i PATH="$PATH" HOME="$work" np_support="$work/Library/Application Support/notproton" \
     log="$work/log" WINEPREFIX="$work/pfx" WINEDLLOVERRIDES="steamclient=n;lsteamclient=b" \
-    wine_unix="$work/x86_64-unix" "$@" \
+    wine_unix="$work/x86_64-unix" np_flavor=rosetta "$@" \
     sh -c 'set -e; . "$1/block.sh"; printf "%s\n%s\n%s" "$WINEDLLOVERRIDES" "$np_feat_dylibs" "$np_feat_envs"' \
     sh "$work"
 }
@@ -323,18 +323,19 @@ inject=$(loader_macos="$work" WINELOADER=x loader_root="$work" HOME="$work" \
   sh -c 'eval "$1"; sed -n "/^shim=/,/NOTPROTON_GAME_CWD/p" "$loader_macos/launcher"' sh "$launcher")
 mkdir -p "$work/Library/Application Support/notproton"
 : > "$work/Library/Application Support/notproton/overlay-shim.dylib"
-# A plugin may name the tools it is for, and the launch has to agree with the panel about
+# A plugin names what it is compatible with, and the launch has to agree with the panel about
 # it: a row hidden under one runner must not quietly apply there.
 reset
 conf 10-picky.conf <<EOF
 [NOTPROTON_PICKY]
 label = Picky
-tools = notproton-fex*
+compatible_with = notproton-fex*
 overrides = picky=n
 EOF
 conf 20-any.conf <<EOF
 [NOTPROTON_ANY]
 label = Any
+compatible_with = *
 overrides = any=n
 EOF
 out=$(run np_tool_name=notproton-26.3 NOTPROTON_PICKY=1 NOTPROTON_ANY=1)
@@ -347,7 +348,7 @@ ok "and does on a tool its pattern matches" "$(line "$out" 1)" \
 launcher() {
   # shellcheck disable=SC2016 # expanded by the inner shell
   env -i PATH="$PATH" HOME="$work" np_support="$work/Library/Application Support/notproton" \
-    log="$work/log" WINEPREFIX="$work/pfx" verb=waitforexitandrun "$@" \
+    log="$work/log" WINEPREFIX="$work/pfx" np_flavor=rosetta verb=waitforexitandrun "$@" \
     sh -c 'set -e; . "$1/block.sh"; printf "%s" "$np_feat_launcher"' sh "$work"
 }
 printf 'exe\n' > "$work/lib/first.exe"
@@ -378,7 +379,7 @@ ok "a launcher is only used to start the game" "$(launcher NOTPROTON_FIRST=1 ver
 present() {
   # shellcheck disable=SC2016 # expanded by the inner shell
   env -i PATH="$PATH" HOME="$work" np_support="$work/Library/Application Support/notproton" \
-    log="$work/log" WINEPREFIX="$work/pfx" NOTPROTON_HERE=1 SteamGameId="$1" \
+    log="$work/log" WINEPREFIX="$work/pfx" np_flavor=rosetta NOTPROTON_HERE=1 SteamGameId="$1" \
     sh -c 'set -e; b=$1; shift; . "$b/block.sh"; printf "%s" "$np_feat_envs"' sh "$work" "$2"
 }
 mkdir -p "$work/hub/games/A Game"
@@ -398,6 +399,58 @@ ok "a shortcut without it doesn't" \
   "$(present "$shortcut" "$work/lib/first.exe" | grep -c '^HERE=1$')" 0
 ok "neither does a Steam game, file or not" \
   "$(present 220240 "$work/hub/launcher.exe" | grep -c '^HERE=1$')" 0
+
+reset
+conf 10-flavour.conf <<EOF
+[NOTPROTON_FEXONLY]
+label = FEX only
+compatible_with = fex
+overrides = fexonly=n
+EOF
+conf 20-quiet.conf <<EOF
+[NOTPROTON_QUIET]
+label = Said nothing
+overrides = quiet=n
+EOF
+out=$(run np_tool_name=notproton-fex-rosetta np_flavor=fex \
+         NOTPROTON_FEXONLY=1 NOTPROTON_QUIET=1)
+ok "a flavor matches, and a row that said nothing runs on FEX too" "$(line "$out" 1)" \
+   "steamclient=n;lsteamclient=b;fexonly=n;quiet=n"
+out=$(run np_tool_name=notproton-26.3 NOTPROTON_FEXONLY=1 NOTPROTON_QUIET=1)
+ok "and on rosetta only the row that said nothing" "$(line "$out" 1)" \
+   "steamclient=n;lsteamclient=b;quiet=n"
+
+reset
+conf 10-inherit.conf <<EOF
+[NOTPROTON_PARENT]
+label = Parent
+compatible_with = fex
+on = 1
+[NOTPROTON_CHILD]
+label = Child
+depends = NOTPROTON_PARENT
+overrides = child=n
+EOF
+out=$(run np_tool_name=notproton-fex-rosetta np_flavor=fex \
+         NOTPROTON_PARENT=1 NOTPROTON_CHILD=1)
+ok "a child takes its parent's answer" "$(line "$out" 1)" \
+   "steamclient=n;lsteamclient=b;child=n"
+out=$(run np_tool_name=notproton-26.3 NOTPROTON_PARENT=1 NOTPROTON_CHILD=1)
+ok "and loses it where the parent has none" "$(line "$out" 1)" \
+   "steamclient=n;lsteamclient=b"
+
+reset
+conf 10-old.conf <<EOF
+[NOTPROTON_OLD]
+label = Old
+tools = notproton-26.3
+overrides = old=n
+EOF
+ok "tools still names a tool" "$(line "$(run np_tool_name=notproton-26.3 NOTPROTON_OLD=1)" 1)" \
+   "steamclient=n;lsteamclient=b;old=n"
+ok "and leaves the others out" \
+   "$(line "$(run np_tool_name=notproton-fex-rosetta np_flavor=fex NOTPROTON_OLD=1)" 1)" \
+   "steamclient=n;lsteamclient=b"
 
 # shellcheck disable=SC2016 # expanded by the inner shell
 dyld=$(env -i HOME="$work" STEAM_DYLD_INSERT_LIBRARIES=/o.dylib NOTPROTON_FEATURE_DYLIBS=/f.dylib \
@@ -528,7 +581,7 @@ hooks() {
   # shellcheck disable=SC2016 # expanded by the inner shell
   env -i PATH="$PATH" HOME="$work" np_support="$work/Library/Application Support/notproton" \
     log="$work/log" WINEPREFIX="$work/pfx" WINEDLLOVERRIDES="steamclient=n;lsteamclient=b" \
-    wine_unix="$work/x86_64-unix" verb=waitforexitandrun "$@" \
+    wine_unix="$work/x86_64-unix" np_flavor=rosetta verb=waitforexitandrun "$@" \
     sh -c 'set -e; kill_wine_prefix() { echo killed >> "$HOME/hook-calls"; }
            . "$1/early.sh"; . "$1/block.sh"; eval "$2"' sh "$work" "$then" > /dev/null 2>&1 || true
 }

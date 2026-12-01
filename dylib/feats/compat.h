@@ -143,6 +143,7 @@ const char *np_compat_fallback_tool_name(void);
 size_t np_compat_fex_tools(const char **names, size_t max);
 size_t np_compat_tool_builds(const char **names, const char **builds, const char **archs,
                              size_t max);
+size_t np_compat_tool_flavors(const char **names, const char **flavors, size_t max);
 
 size_t np_compat_mac_tools(const char **names, size_t max);
 
