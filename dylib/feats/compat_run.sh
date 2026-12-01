@@ -486,6 +486,7 @@ NP_CONF_NAMES
       if (names[i] == "variants" && !varidok(vals[i])) { detail = "variants"; return "bad-value" }
       if (names[i] == "group" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/)) { detail = "group"; return "bad-value" }
       if (names[i] == "steam_client" && vals[i] != "wine") { detail = "steam_client"; return "bad-value" }
+      if (names[i] == "steam_exe" && vals[i] != "system32") { detail = "steam_exe"; return "bad-value" }
     }
     for (i = 1; i <= nkv; i++)
       if (names[i] == "needed_for" && (forapp(vals[i]) in rcs)) { detail = "needed_for"; return "bad-value" }
@@ -544,8 +545,8 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
-      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present steam_client", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1", m, " ")
+      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present steam_client steam_exe", f, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1 1", m, " ")
       split("label", req, " "); nreq = 1
     } else {
       split("label variant src dst build remove apps", f, " ")
@@ -3634,6 +3635,20 @@ while IFS= read -r np_feat_key; do
   if [ "$(np_feat_first "$np_feat_key" steam_client)" = wine ] && [ "$verb" = waitforexitandrun ]; then
     np_steam_shim=""
     np_feat_log "$np_feat_key runs the game through a Windows Steam, so it starts without steam.exe"
+  fi
+
+  # Proton starts games from system32's steam.exe, and a few games check where it runs from.
+  if [ "$(np_feat_first "$np_feat_key" steam_exe)" = system32 ] && [ "$verb" = waitforexitandrun ] \
+     && [ -n "$np_steam_shim" ]; then
+    np_feat_sys32="$WINEPREFIX/drive_c/windows/system32"
+    if [ -f "$prefix_steam/steam.exe" ] && [ -d "$np_feat_sys32" ] \
+       && { cmp -s "$prefix_steam/steam.exe" "$np_feat_sys32/steam.exe" \
+            || cp -f "$prefix_steam/steam.exe" "$np_feat_sys32/steam.exe"; }; then
+      np_steam_shim="C:\\windows\\system32\\steam.exe"
+      np_feat_log "$np_feat_key starts the game through system32's steam.exe"
+    else
+      np_feat_log "$np_feat_key leaves steam.exe where it is as it couldn't be copied into system32"
+    fi
   fi
 
   np_feat_exe=$(np_feat_first "$np_feat_key" launcher)

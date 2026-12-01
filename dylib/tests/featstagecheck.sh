@@ -541,5 +541,22 @@ out=$(run NOTPROTON_VARFEAT=1 NP_TEST_VARIANTS=headset)
 ok "usable variant stages" "$(cat "$sys32/d3d11.dll")|$(line "$out" 1)" \
    "ours|steamclient=n;lsteamclient=b;d3d11=n"
 
+reset
+mkdir -p "$work/steamdir"
+printf 'shim\n' > "$work/steamdir/steam.exe"
+conf 50-sys32.conf <<EOF
+[NOTPROTON_SYS32]
+label = System32 Steam
+on = 1
+steam_exe = system32
+EOF
+: > "$work/log"
+run verb=waitforexitandrun shim_exe="C:\\Program Files (x86)\\Steam\\steam.exe" prefix_steam="$work/steamdir" NOTPROTON_SYS32=1 > /dev/null
+ok "steam_exe = system32 copies steam.exe into system32" "$(cat "$sys32/steam.exe" 2>/dev/null)" "shim"
+ok "and says so in the log" "$(grep -c "NOTPROTON_SYS32 starts the game through system32's steam.exe" "$work/log")" "1"
+rm -f "$sys32/steam.exe"
+run verb=waitforexitandrun shim_exe="C:\\Program Files (x86)\\Steam\\steam.exe" prefix_steam="$work/steamdir" NOTPROTON_SYS32=0 > /dev/null
+ok "switched off, nothing is copied" "$([ -e "$sys32/steam.exe" ] && echo present || echo absent)" "absent"
+
 [ "$fail" -eq 0 ] || exit 1
 echo "==> featstagecheck: plugins stage into the prefix and extend the overrides"
