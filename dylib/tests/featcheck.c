@@ -91,6 +91,15 @@ static void make_asset(const char *rel) {
     fclose(f);
 }
 
+static void make_bytes(const char *rel, const unsigned char *b, size_t n) {
+    char path[2048];
+    FILE *f;
+    make_asset(rel);
+    snprintf(path, sizeof(path), "%s/%s", g_home, rel);
+    if (!(f = fopen(path, "w")) || fwrite(b, 1, n, f) != n) { shout("cannot write %s", path); g_failed++; }
+    if (f) fclose(f);
+}
+
 static void rebuild(void) {
     g_feat_ready_done = 0;
     feat_build();
@@ -98,6 +107,17 @@ static void rebuild(void) {
 
 static const char *ready_json(void) { rebuild(); return input_text(IN_READY); }
 static const char *feats_json(void) { rebuild(); return input_text(IN_FEATS); }
+
+static const char *arch_of(const unsigned char *b, size_t n) {
+    static char row[256];
+    clear_descs();
+    make_bytes("assets/arch.dylib", b, n);
+    write_desc("10-arch.conf", "[NOTPROTON_ARCH]\nlabel = Arch\ninject = 1\nrequires = assets/arch.dylib\n");
+    const char *j = feats_json(), *at = strstr(j, ",ar:");
+    snprintf(row, sizeof row, "%.5s", at ? at + 4 : "none");
+    row[strcspn(row, ",}")] = 0;
+    return row;
+}
 
 int main(void) {
     char tmpl[] = "/tmp/np-featcheck.XXXXXX";
@@ -146,6 +166,20 @@ int main(void) {
     ok(strcmp(ready_json(), "{\"NOTPROTON_C\":1}") == 0,
        "is always offerable, having nothing that can be missing");
     ok(strstr(feats_json(), "on:\"1\"") != NULL, "defaults its on value to 1");
+
+    puts("== an injected dylib carries the architectures it has");
+    {
+        static const unsigned char x86[] = { 0xcf, 0xfa, 0xed, 0xfe, 0x07, 0, 0, 0x01 };
+        static const unsigned char arm[] = { 0xcf, 0xfa, 0xed, 0xfe, 0x0c, 0, 0, 0x01 };
+        static const unsigned char fat[] = { 0xca, 0xfe, 0xba, 0xbe, 0, 0, 0, 2,
+            0x01, 0, 0, 0x07, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0x01, 0, 0, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
+        static const unsigned char txt[] = "dylib\n";
+        ok(strcmp(arch_of(x86, sizeof x86), "1") == 0, "x86_64");
+        ok(strcmp(arch_of(arm, sizeof arm), "2") == 0, "arm64");
+        ok(strcmp(arch_of(fat, sizeof fat), "3") == 0, "both, from a universal header");
+        ok(strcmp(arch_of(txt, sizeof txt - 1), "0") == 0, "none from a file that is no Mach-O");
+    }
 
     puts("== env paths are filled in as the run script fills them");
     clear_descs();
