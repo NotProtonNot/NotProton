@@ -104,8 +104,8 @@ for (const form of Object.keys(FORMS)) {
   hud('env FOO=1 %command%').props.onChange(true);
   // env is not a wrapper like the one above: it is what carries the assignment, so ours
   // goes inside it. In front it would be an argument to env rather than a variable.
-  t.ok(last() === 'env MTL_HUD_ENABLED=1 FOO=1 %command%',
-       'an assignment goes inside env, not before it');
+  t.ok(last() === '/usr/bin/env MTL_HUD_ENABLED=1 FOO=1 %command%',
+       'an assignment goes inside env, not before it, and env is named in full');
 
   for (const odd of ['WINEDEBUG="unfinished', "--title 'unfinished", '--title trailing\\',
                      'WINEDEBUG=1; %command%', 'WINEDEBUG=1 %command% | tee log',
@@ -136,11 +136,27 @@ for (const form of Object.keys(FORMS)) {
   t.ok(hud('/usr/bin/env MTL_HUD_ENABLED=1 %command%').props.checked,
        'and one carried by env named in full');
   written.length = 0;
-  hud('env MTL_HUD_ENABLED=1 %command%').props.onChange(false);
-  t.ok(last() === 'env %command%', 'removes it from inside the env call');
+  hud('/usr/bin/env MTL_HUD_ENABLED=1 %command%').props.onChange(false);
+  t.ok(last() === '', 'takes env out with the last assignment in it');
+  for (const [from, to] of [
+    ['env MTL_HUD_ENABLED=1 %command% -dx11', '%command% -dx11'],
+    ['/usr/bin/env MTL_HUD_ENABLED=1 gamemoderun %command%', 'gamemoderun %command%'],
+    ['cd /x; env MTL_HUD_ENABLED=1 %command%', 'cd /x; %command%'],
+    ['env MTL_HUD_ENABLED=1 A=2 %command%', '/usr/bin/env A=2 %command%'],
+    ['MTL_HUD_ENABLED=1 A=2 %command%', 'A=2 %command%'],
+  ]) {
+    written.length = 0;
+    hud(from).props.onChange(false);
+    t.ok(last() === to, 'turning off ' + from + ' leaves ' + (to || 'nothing'));
+  }
   written.length = 0;
   hud('env %command%').props.onChange(true);
-  t.ok(last() === 'env MTL_HUD_ENABLED=1 %command%', 'including when env carries nothing yet');
+  t.ok(last() === '/usr/bin/env MTL_HUD_ENABLED=1 %command%',
+       'including when env carries nothing yet');
+  written.length = 0;
+  hud('/usr/bin/env %command%').props.onChange(true);
+  t.ok(last() === '/usr/bin/env MTL_HUD_ENABLED=1 %command%',
+       'and one already named in full is left as it is');
   // env with options of its own is not modelled, so it keeps the behaviour it had.
   t.ok(!hud('env -i MTL_HUD_ENABLED=1 %command%').props.checked,
        'an env clearing the environment is left to itself');

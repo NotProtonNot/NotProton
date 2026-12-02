@@ -137,6 +137,7 @@ lsappinfo=/usr/bin/lsappinfo
 osascript=/usr/bin/osascript
 games_arg="  <key>LSApplicationCategoryType</key><string>public.app-category.games</string>"
 # display name, bundle ID, executable, extra keys
+# UIDesignRequiresCompatibility: Wine's title bar is transparent when built with the macOS 26 SDK
 bundle_plist() {
   cat <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -150,6 +151,7 @@ bundle_plist() {
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>UIDesignRequiresCompatibility</key><true/>
   <key>NSPrincipalClass</key><string>NSApplication</string>
   <key>NSMicrophoneUsageDescription</key><string>This game would like to access your microphone.</string>
   <key>NSCameraUsageDescription</key><string>This game would like to access your camera.</string>
@@ -681,14 +683,20 @@ np_variant_norm() {
 # Whether a tree has anything this runner can use, read from the top of the tree the way
 # var_fits in webpatch.c reads it: files there land in dst, and each folder lands where dst
 # has one of the same name. A folder named for an architecture only counts for the runner
-# that runs it, and a tree naming any architecture has to land one this runner runs, or
-# arm64 Wine would be handed x86_64 files and never read them.
+# that runs it, or for FEX if it is i386 and dst has no arm64 folder, and a tree naming any
+# architecture has to land one that counts, or arm64 Wine would never read its files.
 np_variant_fits() {
   np_v_lands=0
   np_v_named=0
   np_v_fits=0
   np_v_want_arch=$(np_variant_arch)
   np_v_into="$np_support/runners/crossover-$np_build/CrossOver/$2"
+  # CrossOver's lib/dxvk has no arm64 folder, FEX only loads its i386 DLLs
+  np_v_native=0
+  for np_v_e in "$np_v_into"/*; do
+    [ -d "$np_v_e" ] || continue
+    [ "$(np_variant_dir_arch "${np_v_e##*/}")" != "$np_v_want_arch" ] || np_v_native=1
+  done
   for np_v_e in "$1"/*; do
     # The overlay copies regular files only, so a link never lands.
     [ ! -L "$np_v_e" ] || continue
@@ -706,7 +714,11 @@ np_variant_fits() {
     np_v_d_arch=$(np_variant_dir_arch "${np_v_e##*/}")
     [ -n "$np_v_d_arch" ] || continue
     np_v_named=1
-    if [ "$np_v_here" = 1 ] && [ "$np_v_d_arch" = "$np_v_want_arch" ]; then
+    case "$np_v_d_arch,$np_v_want_arch,$np_v_native" in
+      ("$np_v_want_arch",*|i386,aarch64,0) np_v_runs=1 ;;
+      (*) np_v_runs=0 ;;
+    esac
+    if [ "$np_v_here" = 1 ] && [ "$np_v_runs" = 1 ]; then
       np_v_fits=1
     fi
   done
@@ -1515,6 +1527,8 @@ if [ "$verb" = waitforexitandrun ] && [ -f "$np_defaults_file" ] && [ -r "$np_de
   done < "$np_defaults_file"
 fi
 [ "${CX_GRAPHICS_BACKEND-}" != auto ] || unset -v CX_GRAPHICS_BACKEND
+# The panel saves this for other tools.
+unset -v NOTPROTON_PLUGIN_LIBS
 
 np_dropped=""
 if [ "${wine_unix##*/}" = aarch64-unix ]; then
@@ -3219,6 +3233,13 @@ if [ -d "$bridge_src" ] && [ -n "$WINEPREFIX" ]; then
   done
   # Needed for CEG 'platform survey'.
   mkdir -p "$WINEPREFIX/drive_c/windows/system32/config" 2>/dev/null || true
+  sys32_steam="$WINEPREFIX/drive_c/windows/system32/steam.exe"
+  if [ -f "$bridge_src/steam.exe" ] && ! cmp -s "$bridge_src/steam.exe" "$sys32_steam" \
+    && ! place_bridge_file steam.exe "$sys32_steam"; then
+    echo "=== could not copy steam.exe to $sys32_steam ===" >> "$log" 2>&1 || true
+    show_alert "Steam files could not be copied" "NotProton could not copy a file into this game's prefix. Open this prefix's notproton-run.log for details."
+    exit 1
+  fi
   verify_runner
   if ! install_lsteamclient_trigger; then
     show_alert "Steam files could not be copied" "NotProton could not copy a file into this game's prefix. Open this prefix's notproton-run.log for details."
@@ -3254,7 +3275,11 @@ case "$verb" in
   *) foreground=0 ;;
 esac
 
-shim_exe="C:\\Program Files (x86)\\Steam\\steam.exe"
+# Proton starts games from system32 except for these.
+case "${SteamGameId-}" in
+  311210|1985810|1549250) shim_exe="c:\\Program Files (x86)\\Steam\\steam.exe" ;;
+  *) shim_exe="c:\\windows\\system32\\steam.exe" ;;
+esac
 
 if [ "$foreground" = 0 ]; then
   trap - EXIT

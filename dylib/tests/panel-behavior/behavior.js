@@ -1,6 +1,6 @@
 // What the panel renders, checked against both forms of the one payload.
 'use strict';
-const { panel, walk, details, runner, FORMS } = require('./harness');
+const { panel, walk, details, runner, liveList, FORMS } = require('./harness');
 
 const emit = process.argv[2];
 if (!emit) { console.error('usage: behavior.js <emit>'); process.exit(2); }
@@ -16,9 +16,13 @@ for (const form of Object.keys(FORMS)) {
 
   t.ok(P({ details: details('', { vecPlatforms: ['osx'], strCompatToolName: '' }) }) === null,
        'a mac build with nothing pinned renders no panel');
-  t.ok(P({ details: details('', { unAppID: 3420702832, vecPlatforms: ['osx'],
-                                  strCompatToolName: '' }) }) !== null,
-       'a shortcut renders the panel before a tool name reaches the page');
+  const shortcut = (exe, tool = '') => P({ details: details('', { unAppID: 3420702832,
+    vecPlatforms: ['windows', 'osx', 'linux'], strCompatToolName: tool, strShortcutExe: exe }) });
+  for (const exe of ['"/Games/a.exe"', '/Games/A.EXE'])
+    t.ok(shortcut(exe) !== null, `a shortcut to ${exe} renders the panel before a tool name reaches the page`);
+  for (const exe of ['"/System/Applications/Calculator.app"', '/usr/bin/true', undefined])
+    t.ok(shortcut(exe) === null, `a shortcut to ${exe} with no tool renders no panel`);
+  t.ok(shortcut('/Games/a.bat', 'notproton') !== null, 'a shortcut with a NotProton tool renders the panel');
 
   // Another tool can sit in the same folder -- FEXMac runs macOS on macOS -- and these
   // settings are CrossOver's, so it gets nothing from us rather than the wrong page.
@@ -114,7 +118,7 @@ for (const form of Object.keys(FORMS)) {
     { k: 'NOTPROTON_NOTHING', l: 'Nothing', on: '1', off: '', dep: '', d: '' },
   ]).replace(/"(\w+)":/g, '$1:');
   {
-    const { render: PO, written: owritten } = panel(emit, form, undefined, { feats: PORTABLE });
+    const { render: PO, written: owritten } = panel(emit, form, liveList(PORTABLE, ['fexmac']), { feats: PORTABLE });
     const row = (tool, opts) => walk(PO({ details: details(opts, { strCompatToolName: tool }) }))
       .find(x => x.props && x.props.label === 'Hud');
     const labels = tool => walk(PO({ details: details('', { strCompatToolName: tool }) }))
@@ -126,19 +130,33 @@ for (const form of Object.keys(FORMS)) {
     t.ok(!labels('fexmac').includes('Nothing'), 'and neither is one with nothing to deliver');
     t.ok(!labels('fexmac').includes('Graphics'), 'the CrossOver sections stay behind');
 
+    t.ok(PO({ details: details('', { strCompatToolName: 'winwine' }) }) === null,
+         'an unsupported tool shows no plugins');
+    t.ok(panel(emit, form, undefined, { feats: PORTABLE })
+           .render({ details: details('', { strCompatToolName: 'fexmac' }) }) === null,
+         'no plugins show until the tool list loads');
+
     owritten.length = 0;
     row('fexmac', '').props.onChange(true);
     t.ok(owritten[0].opts ===
-         'env DYLD_INSERT_LIBRARIES=/lib/libhud.dylib HUD=1 %command%',
-         'switching it on writes the dylib and the env through env');
+         '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 %command%',
+         'switching it on writes the dylib and the env through env, named in full');
     t.ok(!row('fexmac', '').props.checked, 'it reads as off before any of that is there');
-    t.ok(row('fexmac', 'env DYLD_INSERT_LIBRARIES=/lib/libhud.dylib HUD=1 %command%').props.checked,
+    t.ok(row('fexmac', '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 %command%').props.checked,
          'and as on once it is');
+    t.ok(row('fexmac', 'env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 %command%').props.checked,
+         'including from a hand-typed bare env');
     owritten.length = 0;
-    row('fexmac', 'env DYLD_INSERT_LIBRARIES=/lib/libhud.dylib:/other.dylib HUD=1 %command%')
+    row('fexmac', '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib:/other.dylib HUD=1 %command%')
       .props.onChange(false);
-    t.ok(owritten[0].opts === 'env DYLD_INSERT_LIBRARIES=/other.dylib %command%',
+    t.ok(owritten[0].opts === '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/other.dylib %command%',
          'switching it off takes its own entry out and leaves the rest');
+    owritten.length = 0;
+    row('fexmac', '/usr/bin/env DYLD_INSERT_LIBRARIES=/their.dylib %command%')
+      .props.onChange(true);
+    t.ok(owritten[0].opts ===
+         '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 DYLD_INSERT_LIBRARIES=/their.dylib %command%',
+         'a DYLD_INSERT_LIBRARIES typed by hand is left alone');
     t.ok(row('notproton-26.3', '').props.checked === false,
          'and under one of ours the row is the toggle it always was');
     owritten.length = 0;
@@ -159,12 +177,13 @@ for (const form of Object.keys(FORMS)) {
       ty: 'choice', ch: [{ v: 'x', l: 'Ex' }] },
   ]).replace(/"(\w+)":/g, '$1:');
   {
-    const { render: PV, written: vwritten, files: vfiles } = panel(emit, form, undefined, { feats: PVALUES });
+    const { render: PV, written: vwritten, files: vfiles } = panel(emit, form, liveList(PVALUES, ['fexmac']), { feats: PVALUES });
     const nodesFor = (tool, opts) =>
       walk(PV({ details: details(opts, { strCompatToolName: tool }) }));
     const labelsFor = (tool, opts) => nodesFor(tool, opts)
       .filter(x => x.props && x.props.label).map(x => x.props.label);
-    const on = 'env DYLD_INSERT_LIBRARIES=/lib/libhud.dylib HUD=1 %command%';
+    const on = '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 %command%';
+    const withPos = on.replace('/usr/bin/env ', '/usr/bin/env HUD_POS=tl ');
 
     t.ok(!labelsFor('fexmac', '').includes('HUD position'),
          'a row under a toggle stays hidden while the toggle is off');
@@ -176,9 +195,9 @@ for (const form of Object.keys(FORMS)) {
     nodesFor('fexmac', on).find(x => x.props.label === 'HUD position')
       .props.onChange({ data: 'tl' });
     // A new assignment goes at the front of the run, as it does for every other row.
-    t.ok(vwritten[0].opts === on.replace('env ', 'env HUD_POS=tl '),
+    t.ok(vwritten[0].opts === withPos,
          'picking a value writes the stripped name inside the env call');
-    t.ok(nodesFor('fexmac', on.replace('env ', 'env HUD_POS=tl '))
+    t.ok(nodesFor('fexmac', withPos)
            .find(x => x.props.label === 'HUD position').props.selectedOption === 'tl',
          'and reads it back from there');
     t.ok(nodesFor('notproton-26.3', 'NOTPROTON_HUD=1 NOTPROTON_ENV_HUD_POS=tl %command%')
@@ -849,6 +868,8 @@ for (const form of Object.keys(FORMS)) {
        'other group, no note');
   t.ok(!vfnote('NOTPROTON_RUNNER_VARIANT=two %command%').includes('Not used'), 'plugin off, no note');
 
+  t.ok(/\.DesktopUI \.MSCXPanel button\[role=combobox\]\.DialogButton\{[^}]*font-size:13px/.test(css[0].props.children),
+       'a variant dropdown is sized like the other controls');
   t.ok(!css[0].props.children.includes('MSCXRowPick'),
        'no hand-rolled picker row styling survives');
   // layout:"inline" does not reach this field in the compat page -- without MSCXRow's

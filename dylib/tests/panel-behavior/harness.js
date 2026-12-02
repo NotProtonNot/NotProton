@@ -90,6 +90,11 @@ function walk(node, out = []) {
   return out;
 }
 
+function liveList(feats, mac) {
+  return { document: { documentElement: { lang: 'en' } },
+           MSCXLive: { s: 0, r: {}, f: new Function('return ' + feats)(), v: [], m: mac } };
+}
+
 function details(launchOptions, over) {
   return Object.assign({
     unAppID: 287700,
@@ -110,4 +115,4 @@ function runner(name) {
   };
 }
 
-module.exports = { panel, walk, details, runner, expand, FORMS };
+module.exports = { panel, walk, details, runner, expand, liveList, FORMS };

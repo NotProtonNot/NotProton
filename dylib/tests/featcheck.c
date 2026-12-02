@@ -59,7 +59,8 @@ static char *live_json(void) {
     const char *tools[]  = { "notproton", "notproton-26.3", "notproton-fex-rosetta" };
     const char *builds[] = { "27.0-fex", "26.3.0", "27.0-fex" };
     const char *archs[]  = { "aarch64", "x86_64", "x86_64" };
-    return np_webpatch_live_json(tools, builds, archs, 3);
+    const char *mac[] = { "fexmac", "odd\"name" };
+    return np_webpatch_live_json(tools, builds, archs, 3, mac, 2);
 }
 
 static const char *vars_json(void) {
@@ -495,6 +496,60 @@ int main(void) {
     ok(strstr(vars_json(), "t:[\"notproton\",\"notproton-26.3\",\"notproton-fex-rosetta\"]")
        != NULL, "is offered everywhere, each runner taking the slot it has");
 
+    puts("== an i386 slot the FEX runner loads itself");
+    clear_vars();
+    make_dir("mkdir -p '%s/Library/Application Support/notproton/runners/"
+             "crossover-27.0-fex/CrossOver/lib/dxvk/'{i386,x86_64}'-windows'%s", g_home, "");
+    make_dir("mkdir -p '%s/trees/dxvk/'{i386,x86_64}'-windows'%s", g_home, "");
+    make_asset("trees/dxvk/i386-windows/d3d9.dll");
+    make_asset("trees/dxvk/x86_64-windows/d3d9.dll");
+    write_var("dxvkmac.conf",
+               "[dxvkmac]\nlabel = Dxvk\nvariant = DXVK\n"
+               "src = trees/dxvk\ndst = lib/dxvk\n");
+    ok(strstr(vars_json(), "t:[\"notproton\",\"notproton-fex-rosetta\"]") != NULL,
+       "a tree with i386 is offered to the FEX tool where its runner has no arm64 slot");
+    clear_vars();
+    make_dir("mkdir -p '%s/trees/sixtyfour/x86_64-windows'%s", g_home, "");
+    make_asset("trees/sixtyfour/x86_64-windows/d3d9.dll");
+    write_var("sixtyfour.conf",
+               "[sixtyfour]\nlabel = Sixtyfour\nvariant = DXVK\n"
+               "src = trees/sixtyfour\ndst = lib/dxvk\n");
+    ok(strstr(vars_json(), "t:[\"notproton-fex-rosetta\"]") != NULL,
+       "and one with only x86_64 is not");
+    clear_vars();
+    make_dir("mkdir -p '%s/trees/old/'{i386,x86_64}'-windows'%s", g_home, "");
+    make_asset("trees/old/i386-windows/d3d11.dll");
+    make_asset("trees/old/x86_64-windows/d3d11.dll");
+    make_dir("mkdir -p '%s/Library/Application Support/notproton/runners/"
+             "crossover-27.0-fex/CrossOver/lib/dxmt/i386-windows'%s", g_home, "");
+    write_var("oldx86.conf",
+               "[oldx86]\nlabel = Old\nvariant = Backend\n"
+               "src = trees/old\ndst = lib/dxmt\n");
+    ok(strstr(vars_json(), "t:[\"notproton-26.3\",\"notproton-fex-rosetta\"]") != NULL,
+       "an x86 tree with i386 in it is not offered to the FEX tool beside an arm64 slot");
+    make_dir("rmdir '%s/Library/Application Support/notproton/runners/"
+             "crossover-27.0-fex/CrossOver/lib/dxmt/i386-windows'%s", g_home, "");
+    clear_vars();
+    make_dir("mkdir -p '%s/Library/Application Support/notproton/runners/"
+             "crossover-27.0-fex/CrossOver/lib/armonly/aarch64-windows'%s", g_home, "");
+    make_dir("mkdir -p '%s/trees/armonly/aarch64-windows'%s", g_home, "");
+    make_asset("trees/armonly/aarch64-windows/d3d11.dll");
+    write_var("armonly.conf",
+               "[armonly]\nlabel = Arm\nvariant = Backend\n"
+               "src = trees/armonly\ndst = lib/armonly\n");
+    ok(strstr(vars_json(), "t:[\"notproton\"]") != NULL,
+       "an arm64 tree is not offered to the Rosetta tool, even with no x86_64 slot");
+    clear_vars();
+    make_dir("mkdir -p '%s/Library/Application Support/notproton/runners/"
+             "crossover-27.0-fex/CrossOver/lib/thirtytwo/i386-windows'%s", g_home, "");
+    make_dir("mkdir -p '%s/trees/thirtytwo/i386-windows'%s", g_home, "");
+    make_asset("trees/thirtytwo/i386-windows/d3d9.dll");
+    write_var("thirtytwo.conf",
+               "[thirtytwo]\nlabel = Thirtytwo\nvariant = DXVK\n"
+               "src = trees/thirtytwo\ndst = lib/thirtytwo\n");
+    ok(strstr(vars_json(), "t:[\"notproton\"]") != NULL,
+       "an i386 tree is offered to the FEX tool and not the Rosetta tool");
+
     puts("== rejections");
     clear_vars();
     write_var("ok-one.conf",
@@ -647,6 +702,14 @@ int main(void) {
         ok(j && strstr(j, ",\"v\":[{\"k\":\"quoted\",\"l\":\"He said \\\"go\\\" \\\\ onwards\"") != NULL,
            "carries the variant rows");
         ok(j && !strstr(j, "{k:") && !strstr(j, ",l:"), "leaves no bare key");
+        ok(j && strstr(j, ",\"m\":[\"fexmac\",\"odd\\\"name\"]}") != NULL, "carries the tool list");
+        free(j);
+    }
+    np_webpatch_set_tool_builds(NULL, NULL, NULL, 0);
+    {
+        char *j = live_json();
+        ok(j && strstr(j, "\"t\":[\"notproton-26.3\",\"notproton-fex-rosetta\"]") != NULL,
+           "variants survive a refresh");
         free(j);
     }
     np_webpatch_set_tool_builds(NULL, NULL, NULL, 0);
@@ -679,12 +742,12 @@ int main(void) {
         char *j = live_json();
         ok(j && strstr(j, "\"im\":[\"631510\"]") != NULL, "carries the games a plugin improves");
         ok(j && strstr(j, "\"nf\":[\"287700 It crashes.\"]") != NULL, "carries the games a plugin is needed for, with what it fixes");
-        ok(j && strstr(j, ",\"x\":{\"287700\":[\"NOTPROTON_C\"],\"631510\":[\"NOTPROTON_A\",\"NOTPROTON_B\"]}}") != NULL,
+        ok(j && strstr(j, ",\"x\":{\"287700\":[\"NOTPROTON_C\"],\"631510\":[\"NOTPROTON_A\",\"NOTPROTON_B\"]},\"m\":") != NULL,
            "carries what each game dismissed, once each, and nothing malformed");
         free(j);
         unlink(path);
         j = live_json();
-        ok(j && strstr(j, ",\"x\":{}}") != NULL, "an empty dismissal list without the file");
+        ok(j && strstr(j, ",\"x\":{},\"m\":") != NULL, "an empty dismissal list without the file");
         free(j);
     }
     write_desc("51-late.conf", "[NOTPROTON_LATE]\nlabel = Late\n");

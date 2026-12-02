@@ -128,6 +128,17 @@ is "other backends stay" "CX_GRAPHICS_BACKEND DXMT_CONFIG " "$(seen)"
 is "nothing to ignore logs nothing" "" "$np_dropped"
 unset -v CX_GRAPHICS_BACKEND DXMT_CONFIG
 
+echo "== plugin libraries saved for another tool =="
+export NOTPROTON_PLUGIN_LIBS=/stale.dylib
+eval "$defaults"
+is "a saved plugin list does not reach Wine" "unset" "$(sh -c 'printf %s "${NOTPROTON_PLUGIN_LIBS-unset}"')"
+unset -v NOTPROTON_PLUGIN_LIBS
+clear_at=$(grep -n '^unset -v NOTPROTON_PLUGIN_LIBS$' "$SRC" | cut -d: -f1)
+# shellcheck disable=SC2016
+wine_at=$(grep -nE '"\$(WINELOADER|WINESERVER)" ' "$SRC" | grep -v '\[ ' | head -1 | cut -d: -f1)
+[ "${clear_at:-999999}" -lt "$wine_at" ] ||
+  bad "the saved list is cleared before Wine can start" "< $wine_at" "${clear_at:-missing}"
+
 echo "== Rosetta AVX =="
 wine_unix="/R R/lib/wine/x86_64-unix"
 eval "$drop"

@@ -76,5 +76,54 @@ function page(form, reply) {
       assert(!p.g.MSCXLiveBusy, `${form}: and can ask again`);
     }
   }
+  for (const form of ['statement', 'statement-ui']) {
+    const h = hooks(), events = new EventTarget(), id = 3420702832;
+    let redraws = 0;
+    const g = {
+      document: { documentElement: { lang: 'en' } },
+      MSCXUseState: init => { const [v, set] = h.use(init); return [v, n => { redraws++; set(n); }]; },
+      MSCXUseEffect: h.effect,
+      addEventListener: events.addEventListener.bind(events),
+      removeEventListener: events.removeEventListener.bind(events),
+      dispatchEvent: events.dispatchEvent.bind(events),
+    };
+    const { render, toolQuery } = panel(emit, form, g, { fexTools: ['notproton-fex'] });
+    let stale = '', exe = '"/System/Applications/Calculator.app"';
+    const show = () => h.render(() => render({ details: details('', { unAppID: id, strCompatToolName: stale,
+      strShortcutExe: exe }) }));
+    const pick = async (active, selected = active, dflt = 'notproton') => {
+      redraws = 0;
+      toolQuery([{ data: { selected_tool_identifier: selected, default_tool_identifier: dflt, aliases: [],
+        tools: ['notproton', 'notproton-fex', 'notproton.none', 'fexmac']
+          .map(name => ({ name, is_active: name === active })) } }, () => {}], id);
+      await settle();
+    };
+    const fex = ns => labels(ns).includes('FEX');
+    const shown = ns => labels(ns).includes('MSync');
+    assert(!shown(show()), `${form}: no tool, no panel`);
+    await pick('notproton-fex');
+    assert.equal(redraws, 1, `${form}: the picker's first answer redraws the panel`);
+    assert(fex(show()), `${form}: the panel shows the picked tool even if Steam's details are old`);
+    await pick('notproton-fex');
+    assert.equal(redraws, 0, `${form}: the same answer does not redraw it`);
+    stale = 'notproton-fex';
+    await pick('notproton');
+    assert.equal(redraws, 1, `${form}: another tool redraws it`);
+    assert(shown(show()) && !fex(show()), `${form}: and shows that tool's settings`);
+    await pick('fexmac');
+    assert(!shown(show()), `${form}: a tool from someone else shows no settings`);
+    await pick('notproton.none');
+    assert(!shown(show()), `${form}: turning the tool off hides the panel`);
+    const app = exe;
+    exe = '"/Games/a.exe"';
+    assert(shown(show()), `${form}: but not for a Windows program`);
+    exe = app;
+    await pick('notproton-fex', '');
+    assert(fex(show()), `${form}: the default entry shows the tool it runs under`);
+    await pick('', '', '');
+    assert(!shown(show()), `${form}: a default of nothing hides the panel`);
+    await pick('', 'not-listed');
+    assert(fex(show()), `${form}: with no active tool, Steam's details are used`);
+  }
   console.log('PASS: the panel refetches plugins when it opens and re-renders with the answer');
 })().catch(e => { console.error(e); process.exit(1); });

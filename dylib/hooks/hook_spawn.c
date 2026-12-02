@@ -2,6 +2,7 @@
 #include "hooks.h"
 #include "../util/log.h"
 
+#include <mach/machine.h>
 #include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -137,6 +138,14 @@ static int np_drop_ours(const char *value, char *out) {
     return dropped;
 }
 
+static int np_is_compat_launch(char *const envp[]) {
+    for (; envp && *envp; envp++) {
+        if (strncmp(*envp, "STEAM_COMPAT_DATA_PATH=", 23) == 0)
+            return 1;
+    }
+    return 0;
+}
+
 // Steam hands native games its own overlay insert, that part has to get through
 static char **np_without_insert(char *const envp[]) {
     if (!envp || (!np_insert_entry && !np_block_entry))
@@ -144,13 +153,11 @@ static char **np_without_insert(char *const envp[]) {
 
     size_t count = 0;
     size_t room = 0;
-    int compat = 0;
+    // The run script rebuilds the overlay from STEAM_DYLD_INSERT_LIBRARIES, its shell gets no insert
+    int compat = np_is_compat_launch(envp);
     for (; envp[count]; count++) {
         if (np_is_insert(envp[count]))
             room += strlen(envp[count]) + 1;
-        // The run script rebuilds the overlay from STEAM_DYLD_INSERT_LIBRARIES, its shell gets no insert
-        if (strncmp(envp[count], "STEAM_COMPAT_DATA_PATH=", 23) == 0)
-            compat = 1;
     }
 
     char **clean = malloc(sizeof(char *) * (count + 1) + room);
@@ -208,11 +215,27 @@ static int np_hook_execve(const char *path, char *const argv[], char *const envp
     return rc;
 }
 
+static const char *np_rosetta_runtime = "/Library/Apple/usr/libexec/oah/libRosettaRuntime";
+
+// Steam asks for x86_64 first, which fails without Rosetta
+static void np_prefer_native(const posix_spawnattr_t *attr, const char *path) {
+    if (!attr || access(np_rosetta_runtime, F_OK) == 0)
+        return;
+
+    cpu_type_t order[] = { CPU_TYPE_ARM64, CPU_TYPE_X86_64 };
+    size_t     set     = 0;
+    if (posix_spawnattr_setbinpref_np((posix_spawnattr_t *)attr, 2, order, &set) != 0 || set != 2)
+        NP_WARN("[spawn] '%s': cannot put arm64 first", path ? path : "?");
+}
+
 static int np_spawn_filtered(fn_posix_spawn orig, const char *api,
                                    pid_t *pid, const char *path,
                                    const posix_spawn_file_actions_t *fa,
                                    const posix_spawnattr_t *attr,
                                    char *const argv[], char *const envp[]) {
+    if (np_is_compat_launch(envp))
+        np_prefer_native(attr, path);
+
     int keep = np_target_keeps_insert(path);
     char **clean = keep ? np_with_insert(envp) : np_without_insert(envp);
     if (!clean)

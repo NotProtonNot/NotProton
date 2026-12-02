@@ -41,13 +41,13 @@ const app = (id, o, over) => Object.assign(
   const t = runner('migration');
 
   const rule = [
-    ['MTL_HUD_ENABLED=1 -dx11', 'MTL_HUD_ENABLED=1 %command% -dx11'],
-    ['-dx11 WINEMSYNC=1', 'WINEMSYNC=1 %command% -dx11'],
+    ['MTL_HUD_ENABLED=1 -dx11', '/usr/bin/env MTL_HUD_ENABLED=1 %command% -dx11'],
+    ['-dx11 WINEMSYNC=1', '/usr/bin/env WINEMSYNC=1 %command% -dx11'],
     ['CX_GRAPHICS_BACKEND=dxmt DXMT_CONFIG=d3d11.metalSpatialUpscaleFactor=2',
-     'CX_GRAPHICS_BACKEND=dxmt DXMT_CONFIG=d3d11.metalSpatialUpscaleFactor=2 %command%'],
-    ['WINEDLLOVERRIDES=d3d11=n;dxgi=n -novid', "WINEDLLOVERRIDES='d3d11=n;dxgi=n' %command% -novid"],
-    ['WINEDEBUG="a b" -x "two words"', 'WINEDEBUG="a b" %command% -x "two words"'],
-    ['  MTL_HUD_ENABLED=1   -a  ', 'MTL_HUD_ENABLED=1 %command% -a'],
+     '/usr/bin/env CX_GRAPHICS_BACKEND=dxmt DXMT_CONFIG=d3d11.metalSpatialUpscaleFactor=2 %command%'],
+    ['WINEDLLOVERRIDES=d3d11=n;dxgi=n -novid', "/usr/bin/env WINEDLLOVERRIDES='d3d11=n;dxgi=n' %command% -novid"],
+    ['WINEDEBUG="a b" -x "two words"', '/usr/bin/env WINEDEBUG="a b" %command% -x "two words"'],
+    ['  MTL_HUD_ENABLED=1   -a  ', '/usr/bin/env MTL_HUD_ENABLED=1 %command% -a'],
   ];
   const kept = ['-novid', '', 'MTL_HUD_ENABLED=1 %command%', 'mtl_hud_enabled=1 %COMMAND%',
                 'MTL_HUD_ENABLED=1 "unclosed', 'FOO=1 -x', '"WINEDEBUG=x" -y'];

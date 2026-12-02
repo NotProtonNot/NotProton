@@ -227,6 +227,44 @@ struct PrefixToolsTests {
         #expect(!PrefixStore.isClaimed(prefix))
     }
 
+    @Test("Wine does not start in a prefix that only holds Steam's cloud saves")
+    func toolsRefuseAPrefixNotSetUp() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appending(path: "np-cloudonly-\(UUID().uuidString)")
+        defer { try? fm.removeItem(at: dir) }
+        let prefix = WinePrefix(
+            appID: "1574480", name: "Game", library: SteamLibrary(root: dir.appending(path: "library")), lastUsed: nil)
+        let runner = dir.appending(path: "runner")
+        let unix = runner.appending(path: "lib/wine/x86_64-unix")
+        for folder in [prefix.pfx.appending(path: "drive_c/users/steamuser/Documents"), unix] {
+            try fm.createDirectory(at: folder, withIntermediateDirectories: true)
+        }
+        let wine = unix.appending(path: "wine")
+        let script = dir.appending(path: "winetricks")
+        for file in [wine, script] {
+            try Data("#!/bin/sh\nexit 0\n".utf8).write(to: file)
+            try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: file.path(percentEncoded: false))
+        }
+        let exe = dir.appending(path: "setup.exe")
+        try Data("MZ".utf8).write(to: exe)
+
+        let starts: [() throws -> Void] = WineTool.allCases.map { tool in
+            { try PrefixTools.launch(tool, in: prefix, runner: runner) }
+        } + [
+            { try PrefixTools.run(exe, in: prefix, runner: runner) },
+            { _ = try PrefixTools.winetricks(["corefonts"], in: prefix, script: script, runner: runner) },
+        ]
+        for start in starts {
+            #expect { try start() } throws: { error in
+                (error as? StepFailure)?.detail == "Game has not been set up yet. Launch the game from Steam first."
+            }
+        }
+        #expect(!PrefixStore.isClaimed(prefix))
+
+        try Data().write(to: prefix.pfx.appending(path: "system.reg"))
+        for start in starts { #expect(throws: Never.self) { try start() } }
+    }
+
     @Test("Winetricks refuses before it runs when it cannot work or would leave the prefix")
     func winetricksRefusesEarly() throws {
         let dir = FileManager.default.temporaryDirectory.appending(path: "np-winetricks-\(UUID().uuidString)")
@@ -269,6 +307,7 @@ struct PrefixToolsTests {
             try Data(body.utf8).write(to: url)
             try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path(percentEncoded: false))
         }
+        try Data().write(to: prefix.pfx.appending(path: "system.reg"))
         // Wine passes on only the low byte of 1638 (ERROR_PRODUCT_VERSION).
         try executable(unix.appending(path: "wine"), "#!/bin/sh\ncase \"$1\" in *.exe) exit 102 ;; esac\nexit 102\n")
         let script = dir.appending(path: "cache/winetricks")
