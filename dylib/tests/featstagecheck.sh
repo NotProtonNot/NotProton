@@ -21,9 +21,14 @@ trap 'rm -rf "$work"' EXIT
 feats="$work/Library/Application Support/notproton/plugins"
 sys32="$work/pfx/drive_c/windows/system32"
 mkdir -p "$work/stage" "$sys32" "$feats" "$work/lib"
+fat_dylib() {
+  printf '\312\376\272\276\000\000\000\002' > "$1"
+  printf '\001\000\000\007\000\000\000\003\000\000\000\000\000\000\000\000\000\000\000\000' >> "$1"
+  printf '\001\000\000\014\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000' >> "$1"
+}
 printf 'ours\n' > "$work/stage/d3d11.dll"
 printf 'ours\n' > "$work/stage/dxgi.dll"
-printf 'dylib\n' > "$work/lib/feat.dylib"
+fat_dylib "$work/lib/feat.dylib"
 # shellcheck disable=SC2016 # expanded by the inner shell
 stub='np_variant_read() { case " ${NP_TEST_VARIANTS:-} " in (*" $1 "*) return 0 ;; esac; return 1; }'
 printf '%s\n%s\n%s\n' "$stub" "$conf" "$block" > "$work/block.sh"
@@ -197,7 +202,7 @@ ok "a child of a choice parent on Default does not" "$(line "$out" 1)" "steamcli
 rm -f "$work/lib/feat.dylib"
 out=$(run NOTPROTON_PARENT=1 NOTPROTON_CHILD=1)
 ok "nor does a child of a parent not installed" "$(line "$out" 1)|$(line "$out" 2)" "steamclient=n;lsteamclient=b|"
-printf 'dylib\n' > "$work/lib/feat.dylib"
+fat_dylib "$work/lib/feat.dylib"
 
 reset
 # A value is as long as a line allows now; only the line and the caps still bind.
@@ -239,7 +244,7 @@ ok "files sort by byte, as in webpatch.c" "$(line "$out" 1)" "steamclient=n;lste
 
 reset
 mkdir -p "$work/co:lon"
-printf 'dylib\n' > "$work/co:lon/feat.dylib"
+fat_dylib "$work/co:lon/feat.dylib"
 conf 10-colon.conf <<EOF
 [NOTPROTON_COLON]
 label = Colon
@@ -248,6 +253,54 @@ inject = 1
 EOF
 out=$(run NOTPROTON_COLON=1)
 ok "a dylib path with a colon is not loaded" "$(line "$out" 2)" ""
+
+reset
+printf '\317\372\355\376\007\000\000\001' > "$work/lib/x86.dylib"
+printf 'text\n' > "$work/lib/text.dylib"
+conf 10-arch.conf <<EOF
+[NOTPROTON_X86]
+label = X86
+requires = $work/lib/x86.dylib
+inject = 1
+[NOTPROTON_TEXT]
+label = Text
+requires = $work/lib/text.dylib
+inject = 1
+EOF
+: > "$work/log"
+out=$(run NOTPROTON_X86=1 NOTPROTON_TEXT=1)
+ok "an x86_64 dylib loads into Rosetta's Wine" "$(line "$out" 2)" "$work/lib/x86.dylib"
+out=$(run wine_unix="$work/aarch64-unix" NOTPROTON_X86=1)
+ok "and is skipped on arm64 Wine rather than aborting the game" "$(line "$out" 2)" ""
+ok "which is logged" "$(grep -c 'X86 is skipped as .* has no arm64 code' "$work/log")" "1"
+ok "a file that is no Mach-O is skipped" "$(grep -c 'TEXT is skipped as .* has no x86_64 code' "$work/log")" "1"
+
+reset
+conf 10-shared.conf <<EOF
+[NOTPROTON_SHARED]
+label = Shared
+requires = $work/lib/feat.dylib
+inject = 1
+env = SHARED_HUD=1
+env = SHARED_PATH=~/hud
+[NOTPROTON_ENVONLY]
+label = Env only
+env = ENVONLY=2
+[NOTPROTON_STAGED]
+label = Staged
+env = STAGED=1
+overrides = staged=n
+EOF
+out=$(run NOTPROTON_PLUGIN_LIBS="$work/lib/feat.dylib" SHARED_HUD=1 SHARED_PATH="/a:$work/hud")
+ok "the shared form turns a plugin on" "$(line "$out" 2)" "$work/lib/feat.dylib"
+out=$(run NOTPROTON_PLUGIN_LIBS="$work/lib/feat.dylib" SHARED_HUD=0 SHARED_PATH="$work/hud")
+ok "but only with its variables as the plugin sets them" "$(line "$out" 2)" ""
+out=$(run NOTPROTON_PLUGIN_LIBS="$work/other.dylib" SHARED_HUD=1 SHARED_PATH="$work/hud")
+ok "a saved dylib no plugin names is not loaded" "$(line "$out" 2)" ""
+out=$(run ENVONLY=2)
+ok "an env-only plugin is on when its variable is" "$(line "$out" 3 | grep -c '^ENVONLY=2$')" "1"
+out=$(run STAGED=1)
+ok "a plugin that stages files needs its own switch" "$(line "$out" 1)" "steamclient=n;lsteamclient=b"
 
 reset
 conf 10-reserved.conf <<EOF

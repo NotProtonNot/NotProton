@@ -300,6 +300,30 @@ static int has_suffix(const char *s, const char *suf);
 // read by conf.c and applied at launch by compat_run.sh.
 #define NP_FEAT_DIR  "Library/Application Support/notproton/plugins"
 
+// 1 = x86_64, 2 = arm64.
+static int feat_archs(const char *path) {
+    unsigned char h[8 + 16 * 32];
+    int fd = open(path, O_RDONLY | O_CLOEXEC), bits = 0;
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, h, sizeof h);
+    close(fd);
+    if (n < 8) return 0;
+    uint32_t be = (uint32_t)h[0] << 24 | (uint32_t)h[1] << 16 | (uint32_t)h[2] << 8 | h[3];
+    uint32_t le_cpu = (uint32_t)h[7] << 24 | (uint32_t)h[6] << 16 | (uint32_t)h[5] << 8 | h[4];
+    if (be == 0xcffaedfeu) return le_cpu == 0x01000007u ? 1 : le_cpu == 0x0100000cu ? 2 : 0;
+    if (be != 0xcafebabeu && be != 0xcafebabfu) return 0;
+    size_t step = be == 0xcafebabeu ? 20 : 32;
+    uint32_t count = (uint32_t)h[4] << 24 | (uint32_t)h[5] << 16 | (uint32_t)h[6] << 8 | h[7];
+    if (count > 16) count = 16;
+    for (uint32_t i = 0; i < count && 8 + (i + 1) * step <= (size_t)n; i++) {
+        const unsigned char *e = h + 8 + i * step;
+        uint32_t cpu = (uint32_t)e[0] << 24 | (uint32_t)e[1] << 16 | (uint32_t)e[2] << 8 | e[3];
+        if (cpu == 0x01000007u) bits |= 1;
+        if (cpu == 0x0100000cu) bits |= 2;
+    }
+    return bits;
+}
+
 static int feat_exists(const char *home, const char *rel) {
     char path[2048];
     struct stat st;
@@ -661,10 +685,14 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out) {
         // What the run script would have done, for a page that has to do it itself: the
         // dylib to insert, and whether anything here only our own runner can deliver.
         if (*resolved && inj && strcmp(inj, "1") == 0) {
-            if (!out_put(&rows, ",rq:", 4) || !out_jsstr(&rows, resolved)) goto done;
+            char ar[16];
+            int al = snprintf(ar, sizeof ar, ",ar:%d", feat_archs(resolved));
+            if (!out_put(&rows, ",rq:", 4) || !out_jsstr(&rows, resolved)
+                || !out_put(&rows, ar, (size_t)al)) goto done;
         }
         if ((np_conf_get(rec, "stage") || np_conf_get(rec, "overrides") || np_conf_get(rec, "patch")
-             || np_conf_get(rec, "variants") || np_conf_get(rec, "launcher"))
+             || np_conf_get(rec, "variants") || np_conf_get(rec, "launcher")
+             || np_conf_get(rec, "prelaunch") || np_conf_get(rec, "postexit"))
             && !out_put(&rows, ",rn:1", 5)) goto done;
         if (np_conf_get(rec, "hide_crossover") && !out_put(&rows, ",hc:1", 5)) goto done;
         if (np_conf_count(rec, "present") && !out_put(&rows, ",pr:1", 5)) goto done;
@@ -1351,12 +1379,22 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_CX_PICK \
     "(t,n)=>{const o=t.strLaunchOptions||\"\",mac=(globalThis.MSCXLive?.m||[]).indexOf(n)>=0;" \
     "if(!mac&&" NP_FEX_TOOLS ".indexOf(n)<0||/[<>\\n]|\\$'/.test(o))return;" \
-    "const L=MSCXLaunch(o,t.unAppID)," \
-    "ks=L.k.filter(k=>mac?/^(NOTPROTON_(?!PLUGIN_LIBS$)\\w+|CX_GRAPHICS_BACKEND|MTL_HUD_ENABLED|D3DM_ENABLE_METALFX" \
+    "const L=MSCXLaunch(o,t.unAppID),F=globalThis.MSCXLive?.f||[]," \
+    "fl=(" NP_TOOL_FLAVORS ".find(x=>x[0]===n)||[0,\"\"])[1]," \
+    "fr=p=>\"*\"===p.slice(-1)?n.startsWith(p.slice(0,-1))||!!fl&&fl.startsWith(p.slice(0,-1)):p===n||p===fl," \
+    "cw=(f,d=0)=>f&&f.cw||f&&f.dep&&d<32&&cw(F.find(x=>x.k===f.dep),d+1)||[\"rosetta\",\"fex\"]," \
+    "M=new Map,gt=k=>M.has(k)?M.get(k):L.g(k)," \
+    "put=(k,x)=>{const c=gt(k).split(\":\").filter(y=>y&&y!==x);c.push(x);M.set(k,c.join(\":\"))};" \
+    "mac&&F.forEach(f=>{if(f.rn||!cw(f).some(fr))return;const v=L.g(f.k);if(!v)return;" \
+    "if(f.ty){const k=f.k.replace(/^NOTPROTON_ENV_/,\"\");k!==f.k&&!L.g(k)&&M.set(k,v);return}" \
+    "if(v!==f.on||!(f.rq||(f.ev||[]).length)||f.rq&&f.ar===0)return;f.rq&&put(\"NOTPROTON_PLUGIN_LIBS\",f.rq);" \
+    "(f.ev||[]).forEach(e=>{const k=e.slice(0,e.indexOf(\"=\")),x=e.slice(e.indexOf(\"=\")+1);" \
+    "/_PATH$/.test(k)?put(k,x):M.set(k,x)})});" \
+    "const ks=L.k.filter(k=>mac?/^(NOTPROTON_(?!PLUGIN_LIBS$)\\w+|CX_GRAPHICS_BACKEND|MTL_HUD_ENABLED|D3DM_ENABLE_METALFX" \
     "|DXMT_ENABLE_NVEXT|ROSETTA_ADVERTISE_AVX|WINEMSYNC|DXMT_METALFX_SPATIAL_SWAPCHAIN|DXMT_CONFIG" \
     "|FEX_X87REDUCEDPRECISION)$/.test(k):/^D3DM_[A-Z0-9_]*$/.test(k)||k===\"ROSETTA_ADVERTISE_AVX\"" \
     "||k===\"CX_GRAPHICS_BACKEND\"&&L.g(k)===\"d3dmetal\");" \
-    "ks.length&&L.s(ks.map(k=>[k,\"\"]))}"
+    "(ks.length||M.size)&&L.s(ks.map(k=>[k,\"\"]).concat([...M]),mac?1:0)}"
 
 // The picker refetches after the client's state notification, by which point the mapping
 // has changed, so a new selection here is when the prefix row asks again.
@@ -1515,7 +1553,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_CX_PANEL(RT, BARREL) \
     "({fex,get:G,saved:readSaved,set:s,clearUnused,head,foot,dflt,dev,tool,app,ours=1,target:X})=>{" \
     "const npZh=" NP_WEB_IS_ZH ",npIt=" NP_WEB_IS_IT ",npL=(en,zh,it)=>npZh?zh:npIt?it:en," \
-    "npTool=tool||\"\"," \
+    "npTool=tool||\"\",npArch=ours?(fex?2:1):3," \
     "npFlav=(" NP_TOOL_FLAVORS ".find(x=>x[0]===npTool)||[0,\"\"])[1]," \
     "npFor=p=>\"*\"===p.slice(-1)?npTool.startsWith(p.slice(0,-1))||!!npFlav&&npFlav.startsWith(p.slice(0,-1))" \
     ":p===npTool||p===npFlav," \
@@ -1525,13 +1563,14 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "&&(!f.ap||!app||" NP_CX_SHOW_ALL "||f.ap.includes(String(app)))" \
     "&&(!f.pr||" NP_CX_SHOW_ALL "||(app&&" NP_CX_PRESENT "(app).includes(f.k))))," \
     "npCx=ours&&!MSCXFeat.some(f=>f.hc),MSCXVar=npLv?npLv.v:" NP_VARS "," \
-    "npRd=k=>{const f=MSCXFeat.find(x=>x.k===k);" \
-    "return MSCXReady[k]!==0&&!(f&&f.va&&f.va.some(x=>!MSCXVar.some(v=>v.k===x&&v.t.indexOf(npTool)>=0)))}," \
+    "npRd=k=>{const f=MSCXFeat.find(x=>x.k===k||x.ty&&x.k===\"NOTPROTON_ENV_\"+k);" \
+    "return MSCXReady[f?f.k:k]!==0&&!(f&&f.rq&&f.ar!==undefined&&!(f.ar&npArch))" \
+    "&&!(f&&f.va&&f.va.some(x=>!MSCXVar.some(v=>v.k===x&&v.t.indexOf(npTool)>=0)))}," \
     /* A toggle parent is satisfied by its on value; one that holds a value, such as a
        dropdown or a slider, by holding one at all rather than sitting on Default. */ \
     "on1=(k,n=0)=>{const p=MSCXFeat.find(x=>x.k===k);" \
     "return!!p&&n<32&&npRd(k)" \
-    "&&(p.ty?\"\"!==G(npKey(p)):ours?G(k)===p.on:npHas(p))" \
+    "&&(p.ty?\"\"!==Gv(npK(p)):ours&&!npPt(p)?G(k)===p.on:npOn(p))" \
     "&&(!p.dep||on1(p.dep,n+1))}," \
     /* How deep the chain of parents runs, so a sub-option of a sub-option indents twice. */ \
     "dl=(k,n)=>{const p=MSCXFeat.find(x=>x.k===k);" \
@@ -1562,15 +1601,31 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "r=c.filter(x=>x!==p);on&&r.push(p);return r.join(\":\")}," \
     /* Without our run script a plugin's own launch option means nothing, so the row reads
        and writes what the script would have done: the insert list and the variables. */ \
-    "npKey=f=>ours?f.k:f.k.replace(/^NOTPROTON_ENV_/,\"\")," \
+    "npKey=f=>ours&&!f.ty?f.k:f.k.replace(/^NOTPROTON_ENV_/,\"\")," \
+    /* Same list as np_env_reserved in compat_run.sh. */ \
+    "npRes=n=>/^(DYLD_\\w*|PATH|HOME|CX_ROOT|CX_HOME|CX_APPLEGPTK_LIBD3DSHARED_PATH|STEAM_COMPAT_\\w*" \
+    "|STEAM_DYLD_INSERT_LIBRARIES|WINEPREFIX|WINELOADER|WINESERVER|WINEDLLPATH|WINEDLLOVERRIDES|WINEMSYNC" \
+    "|NOTPROTON_\\w*|UID|EUID|PPID|SHELLOPTS|BASHOPTS)$/.test(n)," \
+    "npEk=k=>\"NOTPROTON_ENV_\"+k,npOld=k=>ours&&!npRes(k)&&MSCXFeat.some(f=>f.ty&&f.k===npEk(k))," \
+    "Gv=k=>G(k)||(npOld(k)?G(npEk(k)):\"\")," \
+    "sv=(ps,pe)=>s(ps.concat(ps.filter(p=>npOld(p[0])).map(p=>[npEk(p[0]),\"\"])),pe)," \
+    "npK=f=>f.ty&&npOld(npKey(f))||!ours?npKey(f):f.k," \
+    "npPt=f=>!f.rn&&!f.ty&&!!(f.rq||(f.ev||[]).length)" \
+    "&&(f.ev||[]).every(e=>!npRes(e.slice(0,e.indexOf(\"=\"))))," \
+    "npEq=(n,x)=>/_PATH$/.test(n)?G(n).split(\":\").indexOf(x)>=0:G(n)===x," \
     "npHas=f=>(!f.rq||G(npLibs).split(\":\").indexOf(f.rq)>=0)" \
-    "&&(f.ev||[]).every(e=>G(e.slice(0,e.indexOf(\"=\")))===e.slice(e.indexOf(\"=\")+1))," \
-    "npSet=(f,v)=>s((f.rq?[[npLibs,npIns(f.rq,v)]]:[])" \
-    ".concat((f.ev||[]).map(e=>[e.slice(0,e.indexOf(\"=\")),v?e.slice(e.indexOf(\"=\")+1):\"\"])),1)," \
+    "&&(f.ev||[]).every(e=>npEq(e.slice(0,e.indexOf(\"=\")),e.slice(e.indexOf(\"=\")+1)))," \
+    "npOn=f=>npHas(f)||ours&&G(f.k)===f.on," \
+    "npPairs=(fs,v)=>{const m=new Map,gt=k=>m.has(k)?m.get(k):G(k)," \
+    "put=(n,x)=>{const c=gt(n).split(\":\").filter(y=>y&&y!==x);v&&c.push(x);m.set(n,c.join(\":\"))};" \
+    "fs.forEach(f=>{f.rq&&put(npLibs,f.rq);(f.ev||[]).forEach(e=>{const n=e.slice(0,e.indexOf(\"=\"))," \
+    "x=e.slice(e.indexOf(\"=\")+1);/_PATH$/.test(n)?put(n,x):m.set(n,v?x:\"\")});ours&&m.set(f.k,\"\")});" \
+    "return[...m]}," \
+    "npSet=(f,v)=>s(npPairs([f],v),ours?0:1)," \
     "TP=(f,d,lv)=>{const rd=npRd(f.k);" \
     "return(0," RT ".jsx)(" BARREL ".y4," \
     "{label:rd?f.l:f.l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
-    "description:d||undefined,checked:rd&&npHas(f)," \
+    "description:d||undefined,checked:rd&&npOn(f)," \
     "indentLevel:lv||undefined," \
     "onChange:v=>npSet(f,v)},f.k)}," \
     "TD=(k,l,on,off,d,lv)=>{const rd=npRd(k);" \
@@ -1580,17 +1635,17 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "indentLevel:lv||undefined," \
     "onChange:v=>s([[k,v?on:(off||\"\")]])},k)}," \
     /* A row that holds one of its declared values, with Default for none of them. */ \
-    "TC=(k,l,d,lv,ch,pe)=>{const rd=npRd(k),v=G(k);" \
+    "TC=(k,l,d,lv,ch,pe)=>{const rd=npRd(k),v=Gv(k);" \
     "return(0," RT ".jsx)(" BARREL ".m," \
     "{label:rd?l:l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
     "description:d||undefined,layout:\"inline\"," \
     "indentLevel:lv||undefined," \
     "rgOptions:[{data:\"\",label:npL(\"Default\",\"默认\",\"Default\")}]" \
     ".concat(ch.map(c=>({data:c.v,label:c.l})))," \
-    "selectedOption:rd&&ch.some(c=>c.v===v)?v:\"\",onChange:x=>s([[k,x.data]],pe)},k)}," \
+    "selectedOption:rd&&ch.some(c=>c.v===v)?v:\"\",onChange:x=>sv([[k,x.data]],pe)},k)}," \
     /* The handle follows the drag on its own; only the finished value is written, and
        the declared default is written as no value at all so launch options stay clean. */ \
-    "TS=(k,l,d,lv,mn,mx,st,df,sf,pe)=>{const rd=npRd(k),v=G(k)," \
+    "TS=(k,l,d,lv,mn,mx,st,df,sf,pe)=>{const rd=npRd(k),v=Gv(k)," \
     "n=!rd||\"\"===v.trim()||!isFinite(+v)?(undefined===df?mn:df):+v;" \
     "return(0," RT ".jsx)(" BARREL ".d3," \
     "{label:rd?l:l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
@@ -1599,11 +1654,11 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "value:n,min:mn,max:mx,step:st||undefined,showValue:true," \
     "valueSuffix:sf||undefined," \
     "onChangeComplete:x=>{const r=+(+x).toFixed(4);" \
-    "s([[k,r===df?\"\":String(r)]],pe)}},k)}," \
+    "sv([[k,r===df?\"\":String(r)]],pe)}},k)}," \
     /* The same slider snapped to declared values: the control steps by notch and hands
        back the value itself, so a key holding none of them starts at the default. Its
        own notches are two unlabelled bookends, and ours are spread after them. */ \
-    "TL=(k,l,d,lv,ch,df,pe)=>{const rd=npRd(k),V=ch.map(c=>c.v),v=G(k)," \
+    "TL=(k,l,d,lv,ch,df,pe)=>{const rd=npRd(k),V=ch.map(c=>c.v),v=Gv(k)," \
     "n=rd&&V.indexOf(v)>=0?v:(undefined===df?V[0]:df);" \
     "return(0," RT ".jsx)(" BARREL ".gz," \
     "{label:rd?l:l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
@@ -1613,7 +1668,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "notchCount:V.length,notchTicksVisible:true," \
     "notchLabels:ch.map((c,i)=>({notchIndex:i,label:c.l}))," \
     "renderValue:x=>{const c=ch.find(y=>y.v===x);return c?c.l:String(x)}," \
-    "onChangeComplete:x=>s([[k,x===df?\"\":x]],pe)},k)}," \
+    "onChangeComplete:x=>sv([[k,x===df?\"\":x]],pe)},k)}," \
     "w=(k,v,none)=>dflt&&v===(dflt(k)||none)?\"\":v," \
     "T=(k,l)=>(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:l," \
     "checked:\"1\"===G(k),onChange:v=>s([[k,w(k,v?\"1\":\"0\",\"0\")]])},k)," \
@@ -1693,8 +1748,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "d=ln.length?(0," RT ".jsxs)(\"div\",{children:(f.d?[f.d]:[])" \
     ".concat(ln.map((x,i)=>(0," RT ".jsx)(\"div\"," \
     "{className:\"MSCXKeys\",children:x},i)))}):f.d;" \
-    "const kk=npKey(f),pe=ours?0:1;" \
-    "return!ours&&!f.ty?TP(f,d,lv)" \
+    "const kk=npK(f),pe=ours?0:1;" \
+    "return!f.ty&&(!ours||npPt(f))?TP(f,d,lv)" \
     ":\"choice\"===f.ty?TC(kk,f.l,d,lv,f.ch,pe)" \
     ":\"slider\"===f.ty?(f.ch?TL(kk,f.l,d,lv,f.ch,f.df,pe)" \
     ":TS(kk,f.l,d,lv,f.mn,f.mx,f.st,f.df,f.sf,pe))" \
@@ -1735,7 +1790,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     ".concat(npItems(npImp,f=>f.im)):[]]})," \
     "childrenContainerWidth:\"min\",children:(0," RT ".jsxs)(\"div\",{className:\"MSCXBtns\",children:[" \
     "(0," RT ".jsx)(" BARREL ".$n,{className:\"MSCXSetBtn MSCXApply\"," \
-    "onClick:()=>s(npRec.flatMap(f=>npChain(f)).filter((f,i,a)=>a.indexOf(f)===i).map(f=>[f.k,f.on]))," \
+    "onClick:()=>{const a=npRec.flatMap(f=>npChain(f)).filter((f,i,a)=>a.indexOf(f)===i);" \
+    "s(npPairs(a.filter(npPt),1).concat(a.filter(f=>!npPt(f)).map(f=>[f.k,f.on])))}," \
     "children:npL(\"Apply\",\"Apply\",\"Apply\")},\"apply\")," \
     "typeof globalThis.MSCXSpecifyRoute==\"function\"&&(0," RT ".jsx)(" BARREL ".$n,{className:\"MSCXSetBtn\"," \
     "onClick:npDismiss,children:npL(\"Dismiss\",\"Dismiss\",\"Dismiss\")},\"dismiss\")]})},\"rec\")},\"recs\"):null," \

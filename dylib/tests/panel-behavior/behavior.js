@@ -161,8 +161,37 @@ for (const form of Object.keys(FORMS)) {
          'and under one of ours the row is the toggle it always was');
     owritten.length = 0;
     row('notproton-26.3', '').props.onChange(true);
-    t.ok(owritten[0].opts === 'NOTPROTON_HUD=1 %command%',
-         'writing the key our own run script reads');
+    t.ok(owritten[0].opts === 'NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 %command%',
+         'under one of ours it writes the same form');
+    t.ok(row('notproton-26.3', 'NOTPROTON_HUD=1 %command%').props.checked,
+         'an old save of its switch still reads as on');
+    owritten.length = 0;
+    row('notproton-26.3', 'NOTPROTON_HUD=1 %command%').props.onChange(false);
+    t.ok(owritten[0].opts === '', 'and switching it off clears the old switch');
+    owritten.length = 0;
+    row('notproton-26.3', 'NOTPROTON_HUD=1 %command%').props.onChange(true);
+    t.ok(owritten[0].opts === 'NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 %command%',
+         'and switching it on replaces it with the shared form');
+  }
+
+  {
+    const ARCH = JSON.stringify([
+      { k: 'NOTPROTON_ARM', l: 'Arm', on: '1', off: '', dep: '', d: '', cw: ['*'], rq: '/lib/arm.dylib', ar: 2 },
+      { k: 'NOTPROTON_INTEL', l: 'Intel', on: '1', off: '', dep: '', d: '', cw: ['*'], rq: '/lib/x.dylib', ar: 1 },
+      { k: 'NOTPROTON_TEXT', l: 'Text', on: '1', off: '', dep: '', d: '', cw: ['*'], rq: '/lib/t.dylib', ar: 0 },
+    ]).replace(/"(\w+)":/g, '$1:');
+    const { render: PA } = panel(emit, form, liveList(ARCH, ['fexmac']), { feats: ARCH });
+    const st = (tool, l) => {
+      const r = walk(PA({ details: details('', { strCompatToolName: tool }) }))
+        .find(x => x.props && typeof x.props.label === 'string' && x.props.label.startsWith(l));
+      return r ? (r.props.disabled ? 'off' : 'on') : 'gone';
+    };
+    t.ok(st('notproton-26.3', 'Intel') === 'on' && st('notproton-26.3', 'Arm') === 'off',
+         'under Rosetta only an x86_64 dylib can be switched on');
+    t.ok(st('fexmac', 'Arm') === 'on' && st('fexmac', 'Intel') === 'on',
+         'another tool takes either');
+    t.ok(st('fexmac', 'Text') === 'off' && st('notproton-26.3', 'Text') === 'off',
+         'a file that is no Mach-O is not installed anywhere');
   }
 
   // A value row's key is what our run script strips the prefix off. With no run script in
@@ -500,7 +529,11 @@ for (const form of Object.keys(FORMS)) {
        'each tick carries its own label, matched by notch index');
   lwritten.length = 0;
   snap('').props.onChangeComplete('30');
-  t.ok(lwritten[0].opts === 'NOTPROTON_ENV_HZ=30 %command%', 'moving it writes the value');
+  t.ok(lwritten[0].opts === 'HZ=30 %command%', 'moving it writes the value under its own name');
+  t.ok(snap('HZ=60 %command%').props.value === '60', 'which reads back');
+  lwritten.length = 0;
+  snap('NOTPROTON_ENV_HZ=60 %command%').props.onChangeComplete('30');
+  t.ok(lwritten[0].opts === 'HZ=30 %command%', 'and replaces an old NOTPROTON_ENV_ save');
   lwritten.length = 0;
   snap('NOTPROTON_ENV_HZ=30 %command%').props.onChangeComplete('off');
   t.ok(lwritten[0].opts === '', 'and sliding back to the default clears the key');

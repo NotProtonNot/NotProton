@@ -172,6 +172,54 @@ for (const form of Object.keys(FORMS)) {
   failed += t.failed;
 }
 
+for (const form of Object.keys(FORMS)) {
+  const f = [
+    { k: 'NOTPROTON_HUD', l: 'Hud', on: '1', cw: ['*'], rq: '/lib/libhud.dylib', ar: 3,
+      ev: ['HUD=1', 'HUD_PATH=/a'] },
+    { k: 'NOTPROTON_ENV_HUD_POS', l: 'Pos', on: '1', cw: ['*'], ty: 'choice' },
+    { k: 'NOTPROTON_CXONLY', l: 'Cx', on: '1', rq: '/lib/cx.dylib', ar: 3, ev: ['CX=1'] },
+    { k: 'NOTPROTON_BAD', l: 'Bad', on: '1', cw: ['*'], rq: '/lib/bad.dylib', ar: 0 },
+    { k: 'NOTPROTON_STAGED', l: 'Staged', on: '1', cw: ['*'], ev: ['ST=1'], rn: 1 },
+  ];
+  const globals = { document: { documentElement: { lang: 'en' } },
+                    MSCXLive: { s: 0, r: {}, f, v: [], m: ['fexmac'] } };
+  const { pick, written } = panel(emit, form, globals, { fexTools: FEX_TOOLS });
+  const t = runner(`${form}, carrying plugins to a macOS tool`);
+  const choose = (opts, tool = 'fexmac') => {
+    written.length = 0;
+    pick(details(opts), tool);
+    return written.length ? written[written.length - 1].opts : null;
+  };
+  t.ok(choose('NOTPROTON_HUD=1 NOTPROTON_ENV_HUD_POS=tl %command%')
+       === '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 HUD_PATH=/a HUD_POS=tl %command%',
+       'a plugin saved for CrossOver is carried over in the shared form');
+  t.ok(choose('NOTPROTON_CXONLY=1 %command%') === '', 'one that is not for the tool is dropped');
+  t.ok(choose('NOTPROTON_BAD=1 %command%') === '', 'and so is one whose dylib is not a Mach-O');
+  t.ok(choose('NOTPROTON_STAGED=1 %command%') === '', 'and one only our runner can deliver');
+  t.ok(choose('/usr/bin/env HUD_PATH=/b NOTPROTON_HUD=1 %command%')
+       === '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 HUD_PATH=/b:/a %command%',
+       'a *_PATH variable gets the plugin\'s entry added to it');
+  t.ok(choose('NOTPROTON_HUD=0 %command%') === '', 'a plugin switched off is not carried');
+  t.ok(choose('HUD_POS=br NOTPROTON_ENV_HUD_POS=tl %command%') === 'HUD_POS=br %command%',
+       'a value already saved under its own name wins');
+  failed += t.failed;
+}
+
+{
+  const t = runner('reserved names');
+  const run = fs.readFileSync(path.join(__dirname, '../../feats/compat_run.sh'), 'utf8');
+  const web = fs.readFileSync(path.join(__dirname, '../../feats/webpatch.c'), 'utf8');
+  const sh = /np_env_reserved\(\) \{\n  case "\$1" in\n([\s\S]*?\)\n)/.exec(run);
+  const js = /"npRes=n=>\/\^\(([\s\S]*?)\)\$\/\.test\(n\),"/.exec(web);
+  const norm = l => [...new Set(l.split('|').map(x => x.replace(/\\\\w\*|\*/, '*').trim()))].sort().join(' ');
+  t.ok(sh && js, 'both lists are found');
+  if (sh && js)
+    t.ok(norm(sh[1].replace(/[()\\\n]/g, ' ').replace(/\s+/g, ' ').replace(/ \| /g, '|').replace(/\|\s*$/, ''))
+         === norm(js[1].replace(/"\s*\\\s*"/g, '')),
+         'the panel refuses the same names the run script does');
+  failed += t.failed;
+}
+
 {
   const opts = 'CX_GRAPHICS_BACKEND=d3dmetal MTL_HUD_ENABLED=1 %command%';
   const globals = { document: { documentElement: { lang: 'en' } },
