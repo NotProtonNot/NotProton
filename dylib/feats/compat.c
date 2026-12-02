@@ -774,29 +774,21 @@ const char *np_compat_tool_dir(void) {
     return g_tool_dir[0] ? g_tool_dir : NULL;
 }
 
-static int adopted(const char *name, size_t n) {
-    for (int i = 0; i < g_adopted_count; i++)
-        if (strlen(g_adopted[i].name) == n && memcmp(g_adopted[i].name, name, n) == 0) return 1;
-    return 0;
-}
-
 int np_compat_runs_tool(const char *cmd) {
-    static const char lead[]    = "/compatibilitytools.d/";
-    static const char run[]     = "'" TOOL_RUN " ";
-    static const char run_dot[] = "/.'" TOOL_RUN " ";
+    static const char lead[] = "/compatibilitytools.d/";
     if (!cmd) return 0;
 
     for (const char *at = strstr(cmd, lead); at; at = strstr(at + 1, lead)) {
-        const char *name = at + sizeof(lead) - 1;
-        const char *p = name;
+        const char *p = at + sizeof(lead) - 1, *name = p;
         while (is_name_char(*p, "._-"))
             p++;
-        if (strncmp(p, run, sizeof(run) - 1) != 0 && strncmp(p, run_dot, sizeof(run_dot) - 1) != 0)
-            continue;
-        size_t n = (size_t)(p - name);
-        if ((n >= strlen(TOOL_DIR_NAME) && strncmp(name, TOOL_DIR_NAME, strlen(TOOL_DIR_NAME)) == 0)
-            || adopted(name, n))
-            return 1;
+        if (p == name || *name == '.') continue;
+        if (strncmp(p, "/.", 2) == 0) p += 2;
+        if (strncmp(p, "'/", 2) != 0) continue;
+        const char *exe = p += 2;
+        while (*p && *p != ' ' && *p != '/' && *p != '\'' && *p != '"')
+            p++;
+        if (p > exe && (!*p || *p == ' ')) return 1;
     }
     return 0;
 }
