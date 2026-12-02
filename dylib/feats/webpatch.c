@@ -1547,7 +1547,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "return n<32&&p&&p.dep?dl(p.dep,n+1):n}," \
     "vcur=G(\"NOTPROTON_RUNNER_VARIANT\").split(\"+\").filter(x=>x)," \
     "vav=dev&&npCx?MSCXVar.filter(v=>v.t.indexOf(tool)>=0&&(!v.ap||!app||" NP_CX_SHOW_ALL \
-    "||v.ap.includes(String(app))||vcur.indexOf(v.k)>=0)):[]," \
+    "||v.ap.includes(String(app))||vcur.indexOf(v.k)>=0)" \
+    "&&(vcur.indexOf(v.k)>=0||!npFeat0.some(f=>(f.va||[]).indexOf(v.k)>=0))):[]," \
     "npClash=f=>(f.va||[]).map(x=>{const g=(MSCXVar.find(v=>v.k===x)||{}).v," \
     "y=MSCXVar.find(v=>v.k!==x&&v.v===g&&vcur.indexOf(v.k)>=0);" \
     "return y&&\"Not used while \"+g+\" is set to \"+y.l}).find(Boolean)," \

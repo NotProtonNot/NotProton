@@ -920,6 +920,21 @@ for (const form of Object.keys(FORMS)) {
   t.ok(!vfnote('NOTPROTON_HEADSET=1 NOTPROTON_RUNNER_VARIANT=three %command%').includes('Not used'),
        'other group, no note');
   t.ok(!vfnote('NOTPROTON_RUNNER_VARIANT=two %command%').includes('Not used'), 'plugin off, no note');
+  const vfdrop = (opts, id) => walk(PVF({ details: details(opts) }))
+    .find(x => x.type === 'Dropdown' && x.props.label === id);
+  t.ok(vfdrop('', 'Backend').props.rgOptions.map(o => o.data).join(',') === ',two',
+       'claimed variant not offered');
+  t.ok(vfdrop('NOTPROTON_RUNNER_VARIANT=one %command%', 'Backend').props.rgOptions
+         .map(o => o.data).join(',') === ',one,two',
+       'unless already picked');
+  {
+    const CFEATS = JSON.stringify([
+      { k: 'NOTPROTON_LOADER', l: 'Loader', on: '1', off: '', dep: '', d: '', va: ['three'], rn: 1 },
+    ]).replace(/"(\w+)":/g, '$1:');
+    const { render: PC } = panel(emit, form, undefined, { vars: VARS, feats: CFEATS, ready: '{}' });
+    t.ok(!walk(PC({ details: details('') })).some(x => x.type === 'Dropdown' && x.props.label === 'Loader'),
+         'fully claimed group has no dropdown');
+  }
 
   t.ok(/\.DesktopUI \.MSCXPanel button\[role=combobox\]\.DialogButton\{[^}]*font-size:13px/.test(css[0].props.children),
        'a variant dropdown is sized like the other controls');
