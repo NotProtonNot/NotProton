@@ -174,6 +174,22 @@ stage
 is "the next launch stages it" reached "$(cat "$work/out")"
 is "every file is copied" 7 "$(staged)"
 
+echo "== system32 gets steam.exe too"
+sys32="$prefix/drive_c/windows/system32"
+is "it is copied" "bridge steam.exe, newer build" "$(cat "$sys32/steam.exe" 2>/dev/null)"
+printf 'bridge steam.exe, newest build\n' > "$work/bridge/steam.exe"
+stage
+is "and replaced when the bridge changes" "bridge steam.exe, newest build" "$(cat "$sys32/steam.exe" 2>/dev/null)"
+rm "$sys32/steam.exe"
+chmod 500 "$sys32"
+stage
+chmod 700 "$sys32"
+is "a copy that fails stops the launch" "" "$(grep -x reached "$work/out")"
+logged "the failure is logged" "=== could not copy steam.exe to $sys32/steam.exe ==="
+logged "the player is told" "alert: Steam files could not be copied"
+stage
+is "the next launch copies it" "bridge steam.exe, newest build" "$(cat "$sys32/steam.exe" 2>/dev/null)"
+
 echo "== a syswow64 trigger that cannot be installed stops the launch"
 trigger=$(sed -n '/^install_lsteamclient_trigger() {/,/^}/p;/^bridge_origin() {/,/^}/p;/^place_bridge_file() {/,/^}/p' "$SRC")
 mkdir -p "$work/bridge/i386-windows" "$prefix/drive_c/windows/syswow64"

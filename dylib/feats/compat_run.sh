@@ -3003,6 +3003,13 @@ if [ -d "$bridge_src" ] && [ -n "$WINEPREFIX" ]; then
   done
   # Needed for CEG 'platform survey'.
   mkdir -p "$WINEPREFIX/drive_c/windows/system32/config" 2>/dev/null || true
+  sys32_steam="$WINEPREFIX/drive_c/windows/system32/steam.exe"
+  if [ -f "$bridge_src/steam.exe" ] && ! cmp -s "$bridge_src/steam.exe" "$sys32_steam" \
+    && ! place_bridge_file steam.exe "$sys32_steam"; then
+    echo "=== could not copy steam.exe to $sys32_steam ===" >> "$log" 2>&1 || true
+    show_alert "Steam files could not be copied" "NotProton could not copy a file into this game's prefix. Open this prefix's notproton-run.log for details."
+    exit 1
+  fi
   verify_runner
   if ! install_lsteamclient_trigger; then
     show_alert "Steam files could not be copied" "NotProton could not copy a file into this game's prefix. Open this prefix's notproton-run.log for details."
@@ -3038,7 +3045,11 @@ case "$verb" in
   *) foreground=0 ;;
 esac
 
-shim_exe="C:\\Program Files (x86)\\Steam\\steam.exe"
+# Proton starts games from system32 except for these.
+case "${SteamGameId-}" in
+  311210|1985810|1549250) shim_exe="c:\\Program Files (x86)\\Steam\\steam.exe" ;;
+  *) shim_exe="c:\\windows\\system32\\steam.exe" ;;
+esac
 
 if [ "$foreground" = 0 ]; then
   trap - EXIT

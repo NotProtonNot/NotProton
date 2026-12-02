@@ -99,6 +99,19 @@ static void set_active_process_pid(void)
     RegSetKeyValueA(HKEY_CURRENT_USER, "Software\\Valve\\Steam\\ActiveProcess", "pid", REG_DWORD, &pid, sizeof(pid));
 }
 
+/* Proton's steam helper sets both for the game. */
+static void set_platform_env(void)
+{
+    WCHAR path[MAX_PATH], *p;
+
+    SetEnvironmentVariableW(L"SteamPath", L"C:\\Program Files (x86)\\Steam");
+    *path = 0;
+    GetModuleFileNameW(NULL, path, ARRAY_SIZE(path));
+    for (p = path; *p; ++p)
+        if (*p == '\\') *p = '/';
+    SetEnvironmentVariableW(L"ValvePlatformMutex", path);
+}
+
 static void set_client_dll_paths(void)
 {
     static const char steam_dir[] = "C:\\Program Files (x86)\\Steam\\";
@@ -171,7 +184,8 @@ static bool steam_client_init(void)
 {
     create_interface_func create_interface;
 
-    steamclient_module = LoadLibraryA("steamclient64.dll");
+    steamclient_module = LoadLibraryExA("C:\\Program Files (x86)\\Steam\\steamclient64.dll", NULL,
+                                        LOAD_WITH_ALTERED_SEARCH_PATH);
     if (!steamclient_module)
     {
         WINE_ERR("steam_client_init: no steamclient64.dll, error %u\n", GetLastError());
@@ -1808,6 +1822,7 @@ int main(int argc, char *argv[])
         CreateThread(NULL, 0, create_steam_window, NULL, 0, NULL);
 
         set_active_process_pid();
+        set_platform_env();
         set_client_dll_paths();
         set_install_paths();
 
