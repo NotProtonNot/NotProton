@@ -1,6 +1,8 @@
 // On the FEX build the panel drops the controls that cannot take effect there, and
 // the Rosetta build keeps every one of them.
 'use strict';
+const fs = require('fs');
+const path = require('path');
 const { panel, walk, details, runner, FORMS } = require('./harness');
 
 const emit = process.argv[2];
@@ -135,6 +137,38 @@ for (const form of Object.keys(FORMS)) {
        'another backend is not a reason to write');
   t.ok(choose('-novid CX_GRAPHICS_BACKEND=d3dmetal', 'notproton-fex') === null,
        'text after the game, not set before %command%, is left alone');
+  failed += t.failed;
+}
+
+for (const form of Object.keys(FORMS)) {
+  const globals = { document: { documentElement: { lang: 'en' } },
+                    MSCXLive: { s: 0, r: {}, f: [], v: [], m: ['fexmac'] } };
+  const { pick, written } = panel(emit, form, globals, { fexTools: FEX_TOOLS });
+  const t = runner(`${form}, picking a macOS tool`);
+  const choose = (opts, tool = 'fexmac') => {
+    written.length = 0;
+    pick(details(opts), tool);
+    return written.length ? written[written.length - 1].opts : null;
+  };
+  const keys = [...fs.readFileSync(path.join(__dirname, '../../feats/defaults.c'), 'utf8')
+    .matchAll(/^\s*\{ "([A-Z0-9_]+)",\s+(?:ROSETTA|FEX)/gm)].map(m => m[1]);
+  t.ok(keys.length > 10, `the default settings are found (${keys.length})`);
+  for (const k of keys)
+    t.ok(choose(`${k}=1 %command%`) === '', `${k} is removed`);
+  t.ok(choose('WINEMSYNC=1 ROSETTA_ADVERTISE_AVX=1 D3DM_ENABLE_METALFX=1 MTL_HUD_ENABLED=1 %command%') === '',
+       'Half-Life 2\'s options are cleared');
+  t.ok(choose('NOTPROTON_FEX_OVERLAY=1 NOTPROTON_ENV_FOO=1 NOTPROTON_HUD=1 %command%') === '',
+       'NotProton\'s own variables and plugin rows are removed');
+  t.ok(choose('WINEMSYNC=1 %command% -novid +map x') === '%command% -novid +map x',
+       'the game\'s arguments stay');
+  t.ok(choose('WINEMSYNC=1 MY_VAR=1 %command%') === 'MY_VAR=1 %command%', 'other variables stay');
+  t.ok(choose("/usr/bin/env NOTPROTON_PLUGIN_LIBS='/a b.dylib' WINEMSYNC=1 %command%")
+       === "/usr/bin/env NOTPROTON_PLUGIN_LIBS='/a b.dylib' %command%",
+       'the plugin list for the macOS tool stays');
+  t.ok(choose('/usr/bin/env WINEMSYNC=1 %command%') === '', 'an env call left with nothing goes too');
+  t.ok(choose('MY_VAR=1 %command%') === null, 'nothing to remove writes nothing');
+  t.ok(choose('WINEMSYNC=1 %command%', 'fexmac-elf') === null, 'a tool not in the list is left alone');
+  t.ok(choose('-novid WINEMSYNC=1') === null, 'text after the game is left alone');
   failed += t.failed;
 }
 
