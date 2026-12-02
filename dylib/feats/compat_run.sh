@@ -845,6 +845,14 @@ np_variant_read() {
   return 0
 }
 
+np_variant_for_tool() {
+  np_v_fb=$(np_conf_values "$np_conf_var_table" "$1" build)
+  if [ -n "$np_v_fb" ] && ! printf '%s\n' "$np_v_fb" | grep -qxF "$np_build"; then return 1; fi
+  np_v_fs=$(np_home_path "$(np_conf_value "$np_conf_var_table" "$1" src)")
+  np_v_fd=$(np_conf_value "$np_conf_var_table" "$1" dst)
+  [ ! -d "$np_v_fs" ] || [ -z "$np_v_fd" ] || np_variant_fits "$np_v_fs" "$np_v_fd"
+}
+
 # What the variant should be made of. Rebuilding is decided by comparing this against the
 # copy recorded in the built runner, which is a handful of stat calls. The base runner's
 # patched files are in it too, or re-patching the runner would leave variants on the old ntdll.
@@ -1283,6 +1291,10 @@ np_feat_bad_variant() {
     case "$np_feat_vgood" in (*" $np_feat_bv "*) continue ;; esac
     case "$np_feat_vbad" in (*" $np_feat_bv "*) return 0 ;; esac
     np_v_quiet=1
+    if ! np_variant_for_tool "$np_feat_bv"; then
+      np_v_quiet=""
+      continue
+    fi
     if np_variant_read "$np_feat_bv"; then
       np_feat_vgood="$np_feat_vgood$np_feat_bv "
     else
@@ -1489,7 +1501,13 @@ np_feat_pick_variants() {
   done
   for np_feat_vk in $np_feat_vkeys; do
     np_feat_active "$np_feat_vk" 0 || continue
-    np_feat_vwant=$(np_conf_values "$np_conf_feat_table" "$np_feat_vk" variants)
+    np_feat_vwant=$(for np_feat_v in $(np_conf_values "$np_conf_feat_table" "$np_feat_vk" variants); do
+      if np_variant_for_tool "$np_feat_v"; then printf '%s\n' "$np_feat_v"; fi
+    done)
+    if [ -z "$np_feat_vwant" ]; then
+      np_feat_log "$np_feat_vk has no variant for this tool, runs without one"
+      continue
+    fi
     np_feat_vmine=""
     np_feat_vwhy=""
     for np_feat_v in $np_feat_vwant; do
