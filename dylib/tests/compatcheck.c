@@ -650,13 +650,6 @@ static void adopted_tool_cases(void) {
     check(np_compat_load_tool_list(list, root) == 2, "the adopted tool list loads");
     check(np_compat_adopt_tools(root) == 4,
           "only a tool with a compatibilitytool.vdf and a build file naming a listed build is adopted");
-    check(np_compat_runs_tool("'/t/compatibilitytools.d/arc/.'/run waitforexitandrun  '/g/game.exe'"),
-          "an adopted tool's launch gets the shell, so its launch options apply");
-    check(!np_compat_runs_tool("'/t/compatibilitytools.d/arcx/.'/run waitforexitandrun  '/g/game.exe'"),
-          "a folder that only starts with an adopted tool's name is not that tool");
-    check(!np_compat_runs_tool("'/t/compatibilitytools.d/stray/.'/run waitforexitandrun  '/g/game.exe'"),
-          "a folder that was not adopted is not a tool launch");
-
     const char *names[8], *builds[8], *archs[8];
     size_t n = np_compat_tool_builds(names, builds, archs, 8);
     check(n == 6 && strcmp(names[0], "notproton") == 0 && strcmp(names[1], "notproton-26.3") == 0,
@@ -703,14 +696,19 @@ static void tool_launch_cases(void) {
         "'/tools/compatibilitytools.d/notproton-fex-rosetta/.'/run run ",
         "'/tools/compatibilitytools.d/notproton'/run waitforexitandrun  '/g/game.exe'",
         "'/Volumes/Ext/Steam/compatibilitytools.d/notproton/.'/run waitforexitandrun '/g/game.exe'",
+        "'/tools/compatibilitytools.d/proton-other/.'/run waitforexitandrun '/g/game.exe'",
+        "WINEMSYNC=1 '/tools/compatibilitytools.d/fexmac/.'/run waitforexitandrun '/g/hl2.sh' -game hl2",
+        "'/tools/compatibilitytools.d/notproton'/other '/g/game.exe'",
+        "'/tools/compatibilitytools.d/native/.'/native_run",
     };
     static const char *native[] = {
         "'/g/Game.app' -windowed",
         "'/g/Game.app/Contents/MacOS/Game'",
-        "'/tools/compatibilitytools.d/proton-other/.'/run waitforexitandrun '/g/game.exe'",
         "'/tools/compatibilitytools.d/notproton/Game' -x",
         "'/tools/compatibilitytools.d/notproton/sub/.'/run waitforexitandrun '/g/game.exe'",
-        "'/tools/compatibilitytools.d/notproton'/other '/g/game.exe'",
+        "'/tools/compatibilitytools.d/.'/run waitforexitandrun '/g/game.exe'",
+        "'/tools/compatibilitytools.d/fexmac/.'/ '/g/game.exe'",
+        "'/g/compatibilitytools.d/Game.app'",
         "",
     };
     for (size_t i = 0; i < sizeof(tool) / sizeof(tool[0]); i++)

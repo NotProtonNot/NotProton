@@ -163,7 +163,7 @@ uint32_t np_compat_manager_tools_max(void);
 // Absolute path to the directory of the first tool in the app's list, or NULL.
 const char *np_compat_tool_dir(void);
 
-// True when the launch command runs a NotProton compatibility tool.
+// True when the launch command runs any compatibility tool.
 int np_compat_runs_tool(const char *cmd);
 
 // True when the app is set to run with a NotProton compatibility tool.
