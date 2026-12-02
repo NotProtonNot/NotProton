@@ -1535,7 +1535,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npCx=ours&&!MSCXFeat.some(f=>f.hc),MSCXVar=npLv?npLv.v:" NP_VARS "," \
     "npRd=k=>{const f=MSCXFeat.find(x=>x.k===k||x.ty&&x.k===\"NOTPROTON_ENV_\"+k);" \
     "return MSCXReady[f?f.k:k]!==0&&!(f&&f.rq&&f.ar!==undefined&&!(f.ar&npArch))" \
-    "&&!(f&&f.va&&f.va.some(x=>!MSCXVar.some(v=>v.k===x&&v.t.indexOf(npTool)>=0)))}," \
+    "&&!(f&&f.va&&f.va.some(x=>!MSCXVar.some(v=>v.k===x)))}," \
     /* A toggle parent is satisfied by its on value; one that holds a value, such as a
        dropdown or a slider, by holding one at all rather than sitting on Default. */ \
     "on1=(k,n=0)=>{const p=MSCXFeat.find(x=>x.k===k);" \

@@ -817,6 +817,12 @@ variant = Loader
 src     = trees/extra
 dst     = lib/wine
 CONF
+desc elsewhere <<CONF
+variant = Loader
+src     = trees/extra
+dst     = lib/wine
+build   = 99.9
+CONF
 cat > "$work/plugins/50-vr.conf" <<CONF
 [NOTPROTON_VR]
 label    = VR
@@ -831,6 +837,9 @@ variants = plain-dxmt
 [NOTPROTON_GONE]
 label    = Gone
 variants = missing
+[NOTPROTON_ELSE]
+label    = Elsewhere
+variants = elsewhere
 [NOTPROTON_BOTH]
 label    = Both
 variants = vr-dxmt
@@ -850,6 +859,9 @@ ok "sub-option, parent off" "$(presolve '' NOTPROTON_VR_MIRROR=1)" "$base"
 ok "sub-option shares parent's variant" \
   "$(presolve '' 'NOTPROTON_VR=1 NOTPROTON_VR_MIRROR=1')" "$(newest vr-dxmt)"
 ok "missing variant" "$(presolve '' NOTPROTON_GONE=1)" "$base"
+: > "$work/log"
+ok "variant for other builds" "$(presolve '' NOTPROTON_ELSE=1)" "$base"
+logged "plugin kept without it" "NOTPROTON_ELSE has no variant for this tool, runs without one"
 ok "launch variant, other group" "$(presolve extra NOTPROTON_VR=1)" \
   "$(newest extra+vr-dxmt)"
 ok "two variants" "$(presolve '' NOTPROTON_BOTH=1)" "$(newest extra+vr-dxmt)"

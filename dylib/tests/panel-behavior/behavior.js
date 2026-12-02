@@ -908,8 +908,8 @@ for (const form of Object.keys(FORMS)) {
   const vfnote = opts => JSON.stringify(vfrow(opts, 'Headset').props.description || '');
 
   t.ok(vfrow('', 'Headset').props.disabled === false, 'variant on this tool');
-  t.ok(vfrow('', 'Elsewhere').props.disabled === true
-         && vfrow('', 'Elsewhere').props.label.endsWith('(Not Installed)'),
+  t.ok(vfrow('', 'Elsewhere').props.disabled === false
+         && vfrow('', 'Elsewhere').props.label === 'Elsewhere',
        'variant on another tool');
   t.ok(vfrow('', 'Gone').props.disabled === true, 'missing variant');
   t.ok(vfnote('NOTPROTON_HEADSET=1 NOTPROTON_RUNNER_VARIANT=two %command%')

@@ -30,7 +30,8 @@ printf 'ours\n' > "$work/stage/d3d11.dll"
 printf 'ours\n' > "$work/stage/dxgi.dll"
 fat_dylib "$work/lib/feat.dylib"
 # shellcheck disable=SC2016 # expanded by the inner shell
-stub='np_variant_read() { case " ${NP_TEST_VARIANTS:-} " in (*" $1 "*) return 0 ;; esac; return 1; }'
+stub='np_variant_read() { case " ${NP_TEST_VARIANTS:-} " in (*" $1 "*) return 0 ;; esac; return 1; }
+np_variant_for_tool() { return 0; }'
 printf '%s\n%s\n%s\n' "$stub" "$conf" "$block" > "$work/block.sh"
 
 conf() {
