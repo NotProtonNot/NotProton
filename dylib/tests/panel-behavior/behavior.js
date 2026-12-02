@@ -638,8 +638,8 @@ for (const form of Object.keys(FORMS)) {
 
   {
     const REC = [
-      { k: 'NOTPROTON_R1', l: 'Fix one', on: '1', off: '', dep: '', d: '', gr: 'MacGameFix', nf: ['287700 It crashes at the title.'] },
-      { k: 'NOTPROTON_R2', l: 'Fix two', on: '1', off: '', dep: '', d: '', gr: 'MacGameFix', nf: ['287700'] },
+      { k: 'NOTPROTON_R1', l: 'Fix one', on: '1', off: '', dep: '', d: 'it crashes at the title', gr: 'MacGameFix', nf: ['287700 It crashes at the title.'] },
+      { k: 'NOTPROTON_R2', l: 'Fix two', on: '1', off: '', dep: '', d: 'Plays the videos.', gr: 'MacGameFix', nf: ['287700'] },
       { k: 'NOTPROTON_R3', l: 'Loose fix', on: '1', off: '', dep: '', d: '', nf: ['287700'] },
       { k: 'NOTPROTON_ELSE', l: 'For another game', on: '1', off: '', dep: '', d: '', nf: ['631510'] },
       { k: 'NOTPROTON_NICE', l: 'Nice to have', on: '1', off: '', dep: '', d: '', gr: 'MacGameFix', im: ['287700 Videos show.'] },
@@ -671,8 +671,29 @@ for (const form of Object.keys(FORMS)) {
     t.ok(need >= 0 && also > need && rtext(rec('')).indexOf('MacGameFix: Nice to have') > also
          && rtext(rec('')).includes('Videos show.'),
          'a fix that only improves the game is listed after the needed ones, under its own sentence');
-    t.ok(!walk(PR({ details: details('') })).some(x => x.props && /MSCXRecTag/.test(x.props.className || '')),
-         'the rows themselves carry no tag');
+    const rrow = (opts, l) => walk(PR({ details: details(opts) }))
+      .find(x => x.type === 'ToggleField' && x.props.label === l);
+    const rtag = (opts, l) => rrow(opts, l).props.className === 'MSCXNeedRow';
+    const rline = (opts, l, s) => walk(rrow(opts, l).props.description)
+      .some(x => x.props && x.props.children === s);
+    const rneed = 'This game may not work correctly without this fix';
+    const rwhy = (opts, l) => rline(opts, l, rneed + ': It crashes at the title.');
+    t.ok(rtag('', 'Fix one') && rwhy('', 'Fix one'),
+         'a needed fix that is off is marked on its own row, in the banner\'s words, with the reason');
+    t.ok(rtag('', 'Fix two') && rline('', 'Fix two', rneed + '.'),
+         'and without a reason when the plugin gives none');
+    t.ok(!rline('', 'Fix one', 'it crashes at the title'),
+         'a description that only repeats the reason is left out');
+    t.ok(walk(rrow('', 'Fix two').props.description)
+           .some(x => x.props && x.props.className === 'MSCXRecGap' && x.props.children === 'Plays the videos.'),
+         'any other description follows on its own line, set apart');
+    t.ok(!rtag('', 'Nice to have') && !rtag('', 'For another game'),
+         'a fix that only improves the game, or is for another game, is not marked');
+    t.ok(rline('', 'Nice to have', "This fix isn't needed to run the game, but may fix issues with it: Videos show."),
+         'a fix that only improves the game says so in the banner\'s words');
+    t.ok(!rline('', 'For another game', rneed + '.'), 'one for another game says nothing');
+    t.ok(!rtag('NOTPROTON_R1=1 %command%', 'Fix one') && !rwhy('NOTPROTON_R1=1 %command%', 'Fix one'),
+         'the mark goes once the fix is on');
     rwritten.length = 0;
     rbtn('', 'Apply').props.onClick();
     t.ok(rwritten.length === 1 && ['NOTPROTON_R1=1', 'NOTPROTON_R2=1', 'NOTPROTON_R3=1', 'NOTPROTON_NICE=1']
@@ -692,6 +713,7 @@ for (const form of Object.keys(FORMS)) {
          && sent[0].x === 'NOTPROTON_R1\nNOTPROTON_R2\nNOTPROTON_R3\nNOTPROTON_NICE',
          'Dismiss saves the fixes it named for this game');
     t.ok(!rec(''), 'and the banner goes');
+    t.ok(rtag('', 'Fix one'), 'but the row keeps its mark');
     live.f = REC.concat([{ k: 'NOTPROTON_R4', l: 'Fix four', on: '1', off: '', dep: '', d: '',
                            gr: 'MacGameFix', nf: ['287700'] }]);
     live.r = { ...ready, NOTPROTON_R4: 1 };

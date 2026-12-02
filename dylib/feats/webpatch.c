@@ -1490,6 +1490,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "font-size:13px!important;line-height:18px!important}" \
     ".MSCXBtns{display:flex;gap:8px}" \
     ".MSCXRecDesc{display:flex;flex-direction:column;gap:4px}.MSCXRecList{color:#dfe3e6}.MSCXRecGap{margin-top:10px}.MSCXRecWhy{padding-left:12px}" \
+    ".MSCXPanel .MSCXNeedRow{box-shadow:inset 3px 0 0 #1a9fff;padding-left:12px}" \
     ".DesktopUI .MSCXSetBtn.MSCXApply,.MSCXSetBtn.MSCXApply.DesktopUI{color:#fff;background-color:#1a9fff}" \
     ".DesktopUI .MSCXSetBtn.MSCXApply:hover,.MSCXSetBtn.MSCXApply.DesktopUI:hover{background-color:#47b4ff}" \
     ".MSCXBtn{background:#3d4450;color:#fff;border:none;border-radius:2px;padding:6px 14px;" \
@@ -1593,15 +1594,15 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "x=e.slice(e.indexOf(\"=\")+1);/_PATH$/.test(n)?put(n,x):m.set(n,v?x:\"\")});ours&&m.set(f.k,\"\")});" \
     "return[...m]}," \
     "npSet=(f,v)=>s(npPairs([f],v),ours?0:1)," \
-    "TP=(f,d,lv)=>{const rd=npRd(f.k);" \
+    "TP=(f,d,lv,cn)=>{const rd=npRd(f.k);" \
     "return(0," RT ".jsx)(" BARREL ".y4," \
-    "{label:rd?f.l:f.l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
+    "{className:cn,label:rd?f.l:f.l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
     "description:d||undefined,checked:rd&&npOn(f)," \
     "indentLevel:lv||undefined," \
     "onChange:v=>npSet(f,v)},f.k)}," \
-    "TD=(k,l,on,off,d,lv)=>{const rd=npRd(k);" \
+    "TD=(k,l,on,off,d,lv,cn)=>{const rd=npRd(k);" \
     "return(0," RT ".jsx)(" BARREL ".y4," \
-    "{label:rd?l:l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
+    "{className:cn,label:rd?l:l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
     "description:d||undefined,checked:rd&&G(k)===on," \
     "indentLevel:lv||undefined," \
     "onChange:v=>s([[k,v?on:(off||\"\")]])},k)}," \
@@ -1719,12 +1720,22 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "d=ln.length?(0," RT ".jsxs)(\"div\",{children:(f.d?[f.d]:[])" \
     ".concat(ln.map((x,i)=>(0," RT ".jsx)(\"div\"," \
     "{className:\"MSCXKeys\",children:x},i)))}):f.d;" \
-    "const kk=npK(f),pe=ours?0:1;" \
-    "return!f.ty&&(!ours||npPt(f))?TP(f,d,lv)" \
+    "const kk=npK(f),pe=ours?0:1,nr=ours&&app&&!f.ty&&npRd(f.k)&&!on1(f.k),nw=nr?npWhy(f.nf):null," \
+    "ni=nr&&nw===null?npWhy(f.im):null," \
+    "cn=nw===null?undefined:\"MSCXNeedRow\"," \
+    "ns=nw!==null?npL(\"This game may not work correctly without this fix\",\"This game may not work correctly without this fix\"," \
+    "\"This game may not work correctly without this fix\")" \
+    ":ni!==null?npL(\"This fix isn't needed to run the game, but may fix issues with it\"," \
+    "\"This fix isn't needed to run the game, but may fix issues with it\"," \
+    "\"This fix isn't needed to run the game, but may fix issues with it\"):null," \
+    "nx=nw||ni,npSame=x=>typeof x===\"string\"?x.trim().replace(/\\.$/,\"\").toLowerCase():x," \
+    "dn=ns===null?d:(0," RT ".jsxs)(\"div\",{children:[(0," RT ".jsx)(\"div\",{children:nx?ns+\": \"+nx:ns+\".\"},\"need\")," \
+    "...d&&npSame(d)!==npSame(nx)?[(0," RT ".jsx)(\"div\",{className:\"MSCXRecGap\",children:d},\"d\")]:[]]});" \
+    "return!f.ty&&(!ours||npPt(f))?TP(f,dn,lv,cn)" \
     ":\"choice\"===f.ty?TC(kk,f.l,d,lv,f.ch,pe)" \
     ":\"slider\"===f.ty?(f.ch?TL(kk,f.l,d,lv,f.ch,f.df,pe)" \
     ":TS(kk,f.l,d,lv,f.mn,f.mx,f.st,f.df,f.sf,pe))" \
-    ":TD(f.k,f.l,f.on,f.off,d,lv)}," \
+    ":TD(f.k,f.l,f.on,f.off,dn,lv,cn)}," \
     "npX=npLv&&npLv.x&&app?npLv.x[String(app)]||[]:null," \
     "npChain=(f,n=0)=>{const p=f.dep&&npRows.find(x=>x.k===f.dep);" \
     "return p&&!p.ty&&n<32&&!on1(p.k)?npChain(p,n+1).concat([f]):[f]}," \
