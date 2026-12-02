@@ -40,10 +40,14 @@ void np_webpatch_set_builds(const np_webpatch_build_t *builds, size_t count);
 
 #define NP_SHOW_ALL_PLUGINS_FILE "show-all-plugins"
 #define NP_DISMISSED_FIXES_FILE "dismissed-fixes"
+#define NP_DISMISSED_MARKS_FILE "dismissed-marks"
+#define NP_HIDE_FIX_ALERTS_FILE "hide-fix-alerts"
+#define NP_HIDE_FIX_MARKS_FILE "hide-fix-marks"
 
 // For tests, so they don't depend on the plugins or variants installed on the machine.
 void np_webpatch_set_features(const char *ready, const char *rows);
 void np_webpatch_set_show_all(int on);
+void np_webpatch_set_fix_notices(int hidden);
 void np_webpatch_set_variants(const char *rows);
 char *np_webpatch_live_json(const char *const *names, const char *const *builds,
                             const char *const *archs, size_t count,
