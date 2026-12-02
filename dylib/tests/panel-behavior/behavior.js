@@ -530,9 +530,33 @@ for (const form of Object.keys(FORMS)) {
   t.ok(pack && walk(pack).filter(x => x.type === 'ToggleField' || /^MSCXSub/.test(x.props.className))
          .map(x => x.props.label || x.props.children).join(',')
          === 'P one,Alpha,A one,Beta,B one,Gamma,G one,Delta,Epsilon,E one',
-       'A / B / C: section A, heading B (once, even with no row of its own), smaller heading C; rows of A first');
+       'A / B / C nests as a section, a heading and a smaller heading');
   t.ok(!walk(PS({ details: details('') })).some(x => x.type === 'Section' && /\//.test(x.props.label)),
        'no section is named after a whole A / B path');
+  const SAME = JSON.stringify([
+    { k: 'NOTPROTON_SAME_A', l: 'One', on: '1', off: '', dep: '', d: '', gr: 'Pack / Beta' },
+    { k: 'NOTPROTON_SAME_B', l: 'Two', on: '1', off: '', dep: '', d: '', gr: 'pack/beta' },
+    { k: 'NOTPROTON_SAME_C', l: 'Three', on: '1', off: '', dep: '', d: '', gr: ' PACK  ' },
+  ]).replace(/"(\w+)":/g, '$1:');
+  const { render: PM } = panel(emit, form, undefined, { feats: SAME });
+  const same = walk(PM({ details: details('') })).filter(x => x.type === 'Section' && /pack/i.test(x.props.label));
+  t.ok(same.length === 1 && same[0].props.label === 'Pack'
+       && walk(same[0]).filter(x => x.type === 'ToggleField' || /^MSCXSub/.test(x.props.className))
+         .map(x => x.props.label || x.props.children).join(',') === 'Three,Beta,One,Two',
+       'group names match regardless of case and spacing, spelled as the first row has it');
+  const HID = JSON.stringify([
+    { k: 'NOTPROTON_HID_P', l: 'Parent', on: '1', off: '', dep: '', d: '', gr: 'Other' },
+    { k: 'NOTPROTON_HID_X', l: 'X', on: '1', off: '', dep: '', d: '', gr: 'Pack' },
+    { k: 'NOTPROTON_HID_K', l: 'Kid', on: '1', off: '', dep: 'NOTPROTON_HID_P', d: '', gr: 'Pack / Beta' },
+    { k: 'NOTPROTON_HID_S', l: 'Solo kid', on: '1', off: '', dep: 'NOTPROTON_HID_P', d: '', gr: 'Solo' },
+  ]).replace(/"(\w+)":/g, '$1:');
+  const { render: PH } = panel(emit, form, undefined, { feats: HID });
+  const hidden = opts => walk(PH({ details: details(opts) }));
+  const subs = opts => hidden(opts).filter(x => /^MSCXSub/.test(x.props.className)).map(x => x.props.children);
+  t.ok(!subs('').includes('Beta'), 'a heading whose rows are all hidden is left out');
+  t.ok(subs('NOTPROTON_HID_P=1 %command%').includes('Beta'), 'and comes back when they show');
+  t.ok(!hidden('').some(x => x.type === 'Section' && x.props.label === 'Solo'),
+       'so is a section whose rows are all hidden');
 
   {
     const REC = [

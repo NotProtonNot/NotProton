@@ -407,6 +407,12 @@ NP_CONF_NAMES
     }
     return varidok(s)
   }
+  function groupok(s,   a, n, j) {
+    if (s == "" || length(s) > 64 || s ~ /[\001-\037\177]/) return 0
+    n = split(s, a, "/")
+    for (j = 1; j <= n; j++) if (a[j] !~ /[^ ]/) return 0
+    return 1
+  }
   function varidok(s) { return length(s) <= 64 && s ~ /^[A-Za-z0-9][A-Za-z0-9._-]*$/ }
   function choiceval(s,   eq) {
     eq = index(s, "=")
@@ -475,7 +481,7 @@ NP_CONF_NAMES
       if (names[i] == "hide_crossover" && vals[i] != "1") { detail = "hide_crossover"; return "bad-value" }
       if (names[i] == "patch" && !patchok(vals[i])) { detail = "patch"; return "bad-value" }
       if (names[i] == "variants" && !varidok(vals[i])) { detail = "variants"; return "bad-value" }
-      if (names[i] == "group" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/)) { detail = "group"; return "bad-value" }
+      if (names[i] == "group" && !groupok(vals[i])) { detail = "group"; return "bad-value" }
     }
     for (i = 1; i <= nkv; i++)
       if (names[i] == "needed_for" && (forapp(vals[i]) in rcs)) { detail = "needed_for"; return "bad-value" }

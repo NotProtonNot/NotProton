@@ -195,10 +195,18 @@ static int conf_has_app(const np_conf_rec_t *rec, const char *field, const char 
 }
 
 static int conf_group_ok(const char *v) {
-    size_t n = strlen(v);
+    size_t n = strlen(v), level = 0;
     if (!n || n > 64) return 0;
-    for (size_t i = 0; i < n; i++)
-        if ((unsigned char)v[i] < 0x20 || v[i] == 0x7f) return 0;
+    for (size_t i = 0; i <= n; i++) {
+        if (i == n || v[i] == '/') {
+            if (!level) return 0;
+            level = 0;
+        } else if ((unsigned char)v[i] < 0x20 || v[i] == 0x7f) {
+            return 0;
+        } else if (v[i] != ' ') {
+            level++;
+        }
+    }
     return 1;
 }
 
