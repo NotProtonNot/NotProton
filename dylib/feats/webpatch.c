@@ -1550,7 +1550,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "||v.ap.includes(String(app))||vcur.indexOf(v.k)>=0)):[]," \
     "npClash=f=>(f.va||[]).map(x=>{const g=(MSCXVar.find(v=>v.k===x)||{}).v," \
     "y=MSCXVar.find(v=>v.k!==x&&v.v===g&&vcur.indexOf(v.k)>=0);" \
-    "return y&&\"Not used while \"+g+\" Variant is set to \"+y.l}).find(Boolean)," \
+    "return y&&\"Not used while \"+g+\" is set to \"+y.l}).find(Boolean)," \
     "vids=vav.map(v=>v.v).filter((d,i,a)=>a.indexOf(d)===i)," \
     "vset=(id,val)=>{const keep=vcur.filter(x=>MSCXVar.some(v=>v.k===x&&v.v!==id))," \
     "all=(val?keep.concat([val]):keep).filter((x,i,a)=>a.indexOf(x)===i).sort();" \
@@ -1558,7 +1558,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "V=id=>{const vd=vav.filter(v=>v.v===id)," \
     "sel=vcur.find(x=>vd.some(v=>v.k===x))||\"\";" \
     "return(0," RT ".jsx)(" BARREL ".m," \
-    "{label:id+npL(\" Variant\",\" 变体\",\" Variant\")," \
+    "{label:id," \
     "layout:\"inline\"," \
     "rgOptions:[{data:\"\",label:npL(\"Default\",\"默认\",\"Default\")}]" \
     ".concat(vd.map(v=>({data:v.k,label:v.l})))," \

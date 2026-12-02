@@ -808,10 +808,9 @@ for (const form of Object.keys(FORMS)) {
   // The picker is the DropDownField itself: it lays out its own label, so there is no
   // wrapper row to look inside.
   const vpicks = opts => vnodes(opts).filter(
-    x => x.type === 'Dropdown' && typeof x.props.label === 'string'
-         && x.props.label.endsWith(' Variant'));
+    x => x.type === 'Dropdown' && ['Backend', 'Loader'].includes(x.props.label));
   const vdrop = (opts, id) =>
-    vpicks(opts).find(x => x.props.label === id + ' Variant');
+    vpicks(opts).find(x => x.props.label === id);
   const vwrite = (opts, id, data) => {
     vwritten.length = 0;
     vdrop(opts, id).props.onChange({ data });
@@ -819,7 +818,7 @@ for (const form of Object.keys(FORMS)) {
   };
 
   t.ok(vpicks('').length === 2, 'one row per variant the tool has builds for');
-  t.ok(vpicks('').map(x => x.props.label).join(',') === 'Backend Variant,Loader Variant',
+  t.ok(vpicks('').map(x => x.props.label).join(',') === 'Backend,Loader',
        'each row is labelled for the variant it chooses');
   // Inside the provider the field lays itself out, so none of the hard spaces or row
   // CSS that stood in for that survives.
@@ -850,7 +849,7 @@ for (const form of Object.keys(FORMS)) {
     ]).replace(/"(\w+)":/g, '$1:');
     const { render: PA } = panel(emit, form, undefined, { vars: AVARS });
     const apick = opts => walk(PA({ details: details(opts) })).find(
-      x => x.type === 'Dropdown' && x.props.label === 'Pack Variant');
+      x => x.type === 'Dropdown' && x.props.label === 'Pack');
     t.ok(apick('').props.rgOptions.map(o => o.data).join(',') === ',here,any',
          'a variant limited to other games is not offered for this one');
     t.ok(apick('NOTPROTON_RUNNER_VARIANT=there %command%').props.rgOptions.map(o => o.data).join(',')
@@ -914,7 +913,7 @@ for (const form of Object.keys(FORMS)) {
        'variant on another tool');
   t.ok(vfrow('', 'Gone').props.disabled === true, 'missing variant');
   t.ok(vfnote('NOTPROTON_HEADSET=1 NOTPROTON_RUNNER_VARIANT=two %command%')
-         .includes('Not used while Backend Variant is set to Build two'),
+         .includes('Not used while Backend is set to Build two'),
        'clash note');
   t.ok(!vfnote('NOTPROTON_HEADSET=1 NOTPROTON_RUNNER_VARIANT=one %command%').includes('Not used'),
        'own variant, no note');
