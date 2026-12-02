@@ -1247,7 +1247,20 @@ np_variant_stage_prefix() {
   done
 }
 
+# What this launch sets itself, which neither a plugin's env nor a NOTPROTON_ENV_ option
+# may replace. One list for both, so the two ways of setting a variable cannot differ.
+np_env_reserved() {
+  case "$1" in
+    (DYLD_* | PATH | HOME | CX_ROOT | CX_HOME | CX_APPLEGPTK_LIBD3DSHARED_PATH | STEAM_COMPAT_* | \
+     STEAM_DYLD_INSERT_LIBRARIES | WINEPREFIX | WINELOADER | WINESERVER | WINEDLLPATH | \
+     WINEDLLOVERRIDES | WINEMSYNC | NOTPROTON_* | UID | EUID | PPID | SHELLOPTS | BASHOPTS)
+      return 0 ;;
+  esac
+  return 1
+}
+
 np_feat_dir="$np_support/plugins"
+np_saved_libs=${NOTPROTON_PLUGIN_LIBS-}
 np_feat_log() {
   echo "=== $* ===" >> "$log" 2>&1 || true
 }
@@ -1285,15 +1298,102 @@ np_feat_installed() {
   { [ -z "$(np_feat_first "$1" requires)" ] || [ -n "$(np_feat_requires "$1")" ]; } &&
     ! np_feat_bad_variant "$1"
 }
+np_feat_env_expand() {
+  np_feat_xr=${1#*=}
+  # shellcheck disable=SC2088 # a literal tilde is what is being matched
+  case "$np_feat_xr" in
+    ("~/"*) np_feat_xr="\$HOME/${np_feat_xr#"~/"}" ;;
+  esac
+  np_feat_xo="${1%%=*}="
+  # shellcheck disable=SC2016 # the literal text $HOME is what is being replaced
+  while :; do
+    case "$np_feat_xr" in
+      (*'$HOME'*)
+        np_feat_xo="$np_feat_xo${np_feat_xr%%'$HOME'*}$HOME"
+        np_feat_xr=${np_feat_xr#*'$HOME'} ;;
+      (*) np_feat_xo="$np_feat_xo$np_feat_xr"; break ;;
+    esac
+  done
+  printf '%s' "$np_feat_xo"
+}
+np_feat_portable() {
+  for np_feat_pf in stage overrides patch variants launcher prelaunch postexit; do
+    [ -z "$(np_feat_first "$1" "$np_feat_pf")" ] || return 1
+  done
+}
+np_feat_shared_on() {
+  np_feat_portable "$1" || return 1
+  np_feat_sh=""
+  if [ "$(np_feat_first "$1" inject)" = 1 ]; then
+    np_feat_shl=$(np_feat_requires "$1")
+    case ":$np_saved_libs:" in
+      (*":${np_feat_shl:-/}:"*) np_feat_sh=1 ;;
+      (*) return 1 ;;
+    esac
+  fi
+  np_feat_shv=$(np_conf_values "$np_conf_feat_table" "$1" env)
+  while IFS= read -r np_feat_she; do
+    [ -n "$np_feat_she" ] || continue
+    np_feat_shn=${np_feat_she%%=*}
+    case "$np_feat_shn" in
+      ("" | [0-9]* | *[!A-Z0-9_]*) return 1 ;;
+    esac
+    ! np_env_reserved "$np_feat_shn" || return 1
+    np_feat_she=$(np_feat_env_expand "$np_feat_she")
+    eval "np_feat_shc=\${$np_feat_shn-}"
+    case "$np_feat_shn" in
+      (*_PATH)
+        # shellcheck disable=SC2154 # eval assigns np_feat_shc above
+        case ":$np_feat_shc:" in
+          (*":${np_feat_she#*=}:"*) ;;
+          (*) return 1 ;;
+        esac ;;
+      (*) [ "$np_feat_shc" = "${np_feat_she#*=}" ] || return 1 ;;
+    esac
+    np_feat_sh=1
+  done <<NP_FEAT_SHARED
+$np_feat_shv
+NP_FEAT_SHARED
+  [ -n "$np_feat_sh" ]
+}
 np_feat_switched() {
   eval "np_feat_sv=\${$1-}"
   if [ -n "$(np_feat_first "$1" type)" ]; then
     # shellcheck disable=SC2154 # eval assigns np_feat_sv above
+    [ -z "$np_feat_sv" ] || return 0
+    case "$1" in
+      (NOTPROTON_ENV_?*) ;;
+      (*) return 1 ;;
+    esac
+    ! np_env_reserved "${1#NOTPROTON_ENV_}" || return 1
+    eval "np_feat_sv=\${${1#NOTPROTON_ENV_}-}"
     [ -n "$np_feat_sv" ]
     return
   fi
   np_feat_son=$(np_feat_first "$1" on)
-  [ "$np_feat_sv" = "${np_feat_son:-1}" ]
+  [ "$np_feat_sv" = "${np_feat_son:-1}" ] || np_feat_shared_on "$1"
+}
+np_macho_has_arch() {
+  case "$2" in
+    (x86_64) np_mh_le=07000001 np_mh_be=01000007 ;;
+    (*) np_mh_le=0c000001 np_mh_be=0100000c ;;
+  esac
+  np_mh=$(od -An -v -tx1 -N8 "$1" 2>/dev/null | tr -d ' \n')
+  case "$np_mh" in
+    (cffaedfe"$np_mh_le") return 0 ;;
+    (cafebabe*) np_mh_size=20 ;;
+    (cafebabf*) np_mh_size=32 ;;
+    (*) return 1 ;;
+  esac
+  np_mh_n=$((0x${np_mh#cafebab?}))
+  [ "$np_mh_n" -le 16 ] || np_mh_n=16
+  np_mh_i=0
+  while [ "$np_mh_i" -lt "$np_mh_n" ]; do
+    [ "$(od -An -v -tx1 -j $((8 + np_mh_i * np_mh_size)) -N4 "$1" 2>/dev/null | tr -d ' \n')" \
+      != "$np_mh_be" ] || return 0
+    np_mh_i=$((np_mh_i + 1))
+  done
+  return 1
 }
 np_feat_cw_of() {
   np_conf_values "$np_conf_feat_table" "$1" compatible_with
@@ -1543,7 +1643,7 @@ if [ "$verb" = waitforexitandrun ] && [ -f "$np_defaults_file" ] && [ -r "$np_de
   done < "$np_defaults_file"
 fi
 [ "${CX_GRAPHICS_BACKEND-}" != auto ] || unset -v CX_GRAPHICS_BACKEND
-# The panel saves this for other tools.
+# Only dylibs an installed plugin names are loaded from the saved list.
 unset -v NOTPROTON_PLUGIN_LIBS
 
 np_dropped=""
@@ -3601,19 +3701,9 @@ terminate() {
 open_pid=""
 trap terminate TERM INT HUP
 
-# What this launch sets itself, which neither a plugin's env nor a NOTPROTON_ENV_ option
-# may replace. One list for both, so the two ways of setting a variable cannot differ.
-np_env_reserved() {
-  case "$1" in
-    (DYLD_* | PATH | HOME | CX_ROOT | CX_HOME | CX_APPLEGPTK_LIBD3DSHARED_PATH | STEAM_COMPAT_* | \
-     STEAM_DYLD_INSERT_LIBRARIES | WINEPREFIX | WINELOADER | WINESERVER | WINEDLLPATH | \
-     WINEDLLOVERRIDES | WINEMSYNC | NOTPROTON_* | UID | EUID | PPID | SHELLOPTS | BASHOPTS)
-      return 0 ;;
-  esac
-  return 1
-}
-
 stage_step="plugins"
+np_feat_arch=arm64
+[ "${wine_unix##*/}" != x86_64-unix ] || np_feat_arch=x86_64
 np_feat_dylibs=""
 np_feat_envs=""
 np_feat_patches=""
@@ -3654,6 +3744,8 @@ while IFS= read -r np_feat_key; do
       np_feat_log "$np_feat_key is skipped as it asks to load a dylib but doesn't name one"
     elif [ "${np_feat_lib#*:}" != "$np_feat_lib" ]; then
       np_feat_log "$np_feat_key is skipped as $np_feat_lib has a colon in it"
+    elif ! np_macho_has_arch "$np_feat_lib" "$np_feat_arch"; then
+      np_feat_log "$np_feat_key is skipped as $np_feat_lib has no $np_feat_arch code"
     else
       case ":$np_feat_dylibs:" in
         (*":$np_feat_lib:"*) ;;
@@ -3749,21 +3841,7 @@ $np_postexit"
       np_feat_log "$np_feat_key skips env ${np_feat_env%%=*} as the compat_run script sets it"
       continue
     fi
-    np_feat_rest=${np_feat_env#*=}
-    # shellcheck disable=SC2088 # a literal tilde is what is being matched
-    case "$np_feat_rest" in
-      ("~/"*) np_feat_rest="\$HOME/${np_feat_rest#"~/"}" ;;
-    esac
-    np_feat_env="${np_feat_env%%=*}="
-    # shellcheck disable=SC2016 # the literal text $HOME is what is being replaced
-    while :; do
-      case "$np_feat_rest" in
-        (*'$HOME'*)
-          np_feat_env="$np_feat_env${np_feat_rest%%'$HOME'*}$HOME"
-          np_feat_rest=${np_feat_rest#*'$HOME'} ;;
-        (*) np_feat_env="$np_feat_env$np_feat_rest"; break ;;
-      esac
-    done
+    np_feat_env=$(np_feat_env_expand "$np_feat_env")
     np_feat_joined=""
     case "${np_feat_env%%=*}" in
       (*_PATH)
