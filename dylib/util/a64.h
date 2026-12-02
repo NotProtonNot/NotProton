@@ -60,39 +60,6 @@ static inline int a64_add_lsl(uint32_t w, uint32_t *rd, uint32_t *rn, uint32_t *
     return 1;
 }
 
-// LDRSW Xt,[Xn,#imm], unsigned offset, scaled to bytes.
-static inline int a64_ldrsw_uimm(uint32_t w, uint32_t *rn, uint32_t *rt, uint32_t *off) {
-    if ((w & 0xFFC00000u) != 0xB9800000u) return 0;
-    *rt  = w & 0x1Fu;
-    *rn  = (w >> 5) & 0x1Fu;
-    *off = ((w >> 10) & 0xFFFu) * 4u;
-    return 1;
-}
-
-// LDR Xt,[Xn,#imm]!, pre-indexed.
-static inline int a64_ldr_pre(uint32_t w, uint32_t *rn, uint32_t *rt, int32_t *off) {
-    if ((w & 0xFFE00C00u) != 0xF8400C00u) return 0;
-    *rt  = w & 0x1Fu;
-    *rn  = (w >> 5) & 0x1Fu;
-    *off = (int32_t)(((w >> 12) & 0x1FFu) ^ 0x100u) - 0x100;
-    return 1;
-}
-
-// MOV Wd,#imm, which assembles as MOVZ Wd,#imm with no shift.
-static inline int a64_movz_w(uint32_t w, uint32_t *rd, uint32_t *imm) {
-    if ((w & 0xFFE00000u) != 0x52800000u) return 0;
-    *rd  = w & 0x1Fu;
-    *imm = (w >> 5) & 0xFFFFu;
-    return 1;
-}
-
-// CBNZ Wt,label.
-static inline int a64_cbnz_w(uint32_t w, uint32_t *rt) {
-    if ((w & 0xFF000000u) != 0x35000000u) return 0;
-    *rt = w & 0x1Fu;
-    return 1;
-}
-
 static inline int a64_bl(uintptr_t pc, uint32_t w, uintptr_t *target) {
     if ((w & 0xFC000000u) != 0x94000000u) return 0;
     // Sign-extend 26 bits without signed left-shift overflow.

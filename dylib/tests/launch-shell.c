@@ -45,14 +45,6 @@ int np_compat_app_runs_tool(uint32_t appid) {
     return app_tool;
 }
 
-const char *np_home_dir(void) {
-    return "/h";
-}
-
-void np_playing_note_launch(uint32_t appid, const char *cmd, const char *plugins_dir) {
-    (void)appid; (void)cmd; (void)plugins_dir;
-}
-
 static const char *picked_args;
 
 char *np_pluginlaunch_take(const char *cmd) {

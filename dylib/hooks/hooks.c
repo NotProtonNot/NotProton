@@ -44,7 +44,6 @@ static const np_hook_group_t np_groups[] = {
     { "webui",  np_hooks_webui_count,  np_hooks_webui_defs  },
     { "launch", np_hooks_launch_count, np_hooks_launch_defs },
     { "ceg",    np_hooks_ceg_count,    np_hooks_ceg_defs    },
-    { "playing", np_hooks_playing_count, np_hooks_playing_defs },
 };
 
 static const np_hook_group_t np_steamservice_groups[] = {
@@ -183,7 +182,6 @@ int np_hooks_install_all(const struct mach_header_64 *mh, intptr_t slide,
         np_lookup_address(resolved, "CUserShortcuts::SetShortcutExe"));
     np_hooks_ceg_probe_job(
         np_lookup_address(resolved, "CClientDRMDownloadJob::ExtractGUIDsFromFile"));
-    np_hooks_playing_probe(np_lookup_address(resolved, "CUser::ReportGamesPlayed"));
 
     uintptr_t register_fn = np_lookup_address(resolved,
                                              "CWebUIJobDispatcher::RegisterHandler");

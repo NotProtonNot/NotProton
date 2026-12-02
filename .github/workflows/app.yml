@@ -186,4 +186,3 @@ jobs:
           make -s seedcheck
           make -s bundlecheck
           make -s ceg-check
-          make -s playing-check

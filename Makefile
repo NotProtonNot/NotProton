@@ -44,7 +44,6 @@ SRCS := \
 	dylib/hooks/hook_activate.c \
 	dylib/hooks/hook_rumble.c \
 	dylib/hooks/hook_ceg.c \
-	dylib/hooks/hook_playing.c \
 	dylib/feats/ceg.c \
 	dylib/feats/compat.c \
 	dylib/feats/webui.c \
@@ -58,7 +57,6 @@ SRCS := \
 	dylib/feats/pluginlaunch.c \
 	dylib/feats/nativeplatform.c \
 	dylib/feats/input_access.c \
-	dylib/feats/playing.c \
 	vendor/cJSON.c
 
 OUT_DIR     := out
@@ -77,7 +75,7 @@ OBJS := $(patsubst %.c,$(OUT_DIR)/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
 
 .PHONY: all clean rebuild dobby deploy dylib dylib-install sigcheck fonts fonts-install app-payload app app-zip \
-        anchorcheck callscheck rumblecheck sigdb-fixtures webpatch-fixtures peicon-fixtures ceg-check playing-check panel-behavior app-tests \
+        anchorcheck callscheck rumblecheck sigdb-fixtures webpatch-fixtures peicon-fixtures ceg-check panel-behavior app-tests \
         featcheck featstagecheck runnervariantcheck conf-fixtures confcheck \
         tests-list overlay-shim overlay-shim-install overlay-shim-tests \
         plugin-host plugin-host-install plugin-host-tests patchcheck npload \
@@ -377,18 +375,6 @@ $(CEG_CHECK): $(CEG_CHECK_SRCS) dylib/feats/ceg.h dylib/util/a64.h dylib/util/pe
 ceg-check:
 	@if [ ! -f dylib/tests/ceg-check.c ]; then $(call SKIP,ceg-check,dylib/tests/ceg-check.c); exit 0; fi; \
 	$(MAKE) -s $(CEG_CHECK) && $(CEG_CHECK)
-
-PLAYING_CHECK := $(OUT_DIR)/playing-check
-
-$(PLAYING_CHECK): dylib/tests/playing-check.c dylib/feats/playing.c dylib/feats/playing.h \
-                  dylib/feats/conf.c dylib/feats/conf.h dylib/util/a64.h
-	@mkdir -p $(dir $@)
-	$(TEST_CC) -O1 -fsanitize=address,undefined -fno-sanitize-recover=all \
-	  -o $@ dylib/tests/playing-check.c dylib/feats/playing.c dylib/feats/conf.c
-
-playing-check:
-	@if [ ! -f dylib/tests/playing-check.c ]; then $(call SKIP,playing-check,dylib/tests/playing-check.c); exit 0; fi; \
-	$(MAKE) -s $(PLAYING_CHECK) && $(PLAYING_CHECK)
 
 GATECHECK         := $(OUT_DIR)/gatecheck
 FEATCHECK         := $(OUT_DIR)/featcheck
