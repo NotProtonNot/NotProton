@@ -106,6 +106,10 @@ NOTPROTON_GROUP_B	label	Group B
 NOTPROTON_GROUP_B	group	Pack of Fixes
 !	NOTPROTON_GROUP_LONG	bad-value:group
 !	NOTPROTON_GROUP_TWICE	duplicate-field:group
+NOTPROTON_GROUP_PATH	label	Path
+NOTPROTON_GROUP_PATH	group	Pack/ Beta
+!	NOTPROTON_GROUP_GAP	bad-value:group
+!	NOTPROTON_GROUP_TRAIL	bad-value:group
 
 == plugins/39-patch.conf
 NOTPROTON_PATCH	label	Patches
