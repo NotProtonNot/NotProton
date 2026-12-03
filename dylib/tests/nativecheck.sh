@@ -98,6 +98,10 @@ printf '#!/bin/sh\n' > "$work/Bare.app/Contents/MacOS/Bare"
 ok "a bundle whose executable is not executable is opened" \
    "$(bundle Bare.app '' '' -novid)" "-n -W -a $work/Bare.app --args -novid"
 
+env -i PATH="$work/bin:$PATH" HOME="$work/home" NP_TEST_OUT="$work/got" \
+  sh "$script" waitforexitandrun /System/Applications/Calculator.app
+ok "an Apple app is opened" "$(cat "$work/got")" "-n -W -a /System/Applications/Calculator.app --args"
+
 ok "getcompatpath answers with the path it was given" \
    "$(env -i PATH="$PATH" HOME="$work/home" sh "$script" getcompatpath "/g/My Game")" "/g/My Game"
 
@@ -118,6 +122,67 @@ env -i PATH="$PATH" HOME="$work/home" \
 ok "an Intel game gets only the plugins with Intel code" \
    "$(grep '^plugins:' "$work/home/Library/Application Support/notproton/notproton-native.log")" \
    "plugins: $L/x86.dylib"
+
+mkdir -p "$work/cs"
+cat > "$work/cs/codesign" <<'CS'
+#!/bin/sh
+echo "CodeDirectory v=20500 size=1 flags=0x10000(runtime) hashes=1+1 location=embedded" >&2
+[ -z "$NP_TEST_ENT" ] || printf '<plist><dict><key>%s</key><true/></dict></plist>' "$NP_TEST_ENT"
+CS
+chmod +x "$work/cs/codesign"
+nlog="$work/home/Library/Application Support/notproton/notproton-native.log"
+hardened() {
+  : > "$nlog"
+  env -i PATH="$work/cs:$PATH" HOME="$work/home" NP_TEST_ENT="$1" \
+    NOTPROTON_PLUGIN_LIBS="$L/x86.dylib" \
+    sh "$script" waitforexitandrun "$work/x86game" 2>/dev/null || true
+  grep -c '^hardened runtime' "$nlog" || true
+}
+ok "a hardened game is logged as not taking plugins" "$(hardened '')" "1"
+ok "unless it allows DYLD_* variables" \
+   "$(hardened com.apple.security.cs.allow-dyld-environment-variables)" "0"
+
+mkdir -p "$work/ab" "$work/Uni.app/Contents/MacOS"
+cat > "$work/ab/arch" <<'ARCH'
+#!/bin/sh
+printf '%s' "$1" > "$NP_TEST_OUT"
+[ "$2" != -e ] || printf ' %s' "$3" >> "$NP_TEST_OUT"
+ARCH
+cat > "$work/ab/sysctl" <<'SYSCTL'
+#!/bin/sh
+echo "${NP_TEST_ARM-1}"
+SYSCTL
+chmod +x "$work/ab/arch" "$work/ab/sysctl"
+uni='\312\376\272\276\000\000\000\002'
+uni="$uni"'\001\000\000\007\000\000\000\003\000\000\000\000\000\000\000\000\000\000\000\000'
+uni="$uni"'\001\000\000\014\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000\000'
+# shellcheck disable=SC2059
+printf "$uni" > "$work/Uni.app/Contents/MacOS/Uni"
+chmod +x "$work/Uni.app/Contents/MacOS/Uni"
+cp "$work/Uni.app/Contents/MacOS/Uni" "$work/unigame"
+up="$work/Uni.app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string Uni" -c "Add :CFBundleIdentifier string com.test.uni" "$up" >/dev/null
+picked() {
+  rm -f "$work/got"
+  env -i PATH="$work/ab:$PATH" HOME="$work/home" NP_TEST_OUT="$work/got" ${2+NP_TEST_ARM="$2"} \
+    STEAM_DYLD_INSERT_LIBRARIES="${3-}" sh "$script" waitforexitandrun "$1"
+  cat "$work/got"
+}
+ok "a universal app runs native, as LaunchServices would" "$(picked "$work/Uni.app")" "-arm64"
+ok "the insert goes through arch's -e" \
+   "$(picked "$work/Uni.app" 1 "$L/o.dylib")" "-arm64 DYLD_INSERT_LIBRARIES=$L/o.dylib"
+ok "a bare universal binary runs x86_64, as Steam spawns one" "$(picked "$work/unigame")" "-x86_64"
+ok "an Intel Mac runs x86_64" "$(picked "$work/Uni.app" 0)" "-x86_64"
+/usr/libexec/PlistBuddy -c "Add :LSArchitecturePriority array" \
+  -c "Add :LSArchitecturePriority:0 string x86_64" -c "Add :LSArchitecturePriority:1 string arm64" "$up" >/dev/null
+ok "LSArchitecturePriority is followed" "$(picked "$work/Uni.app")" "-x86_64"
+/usr/libexec/PlistBuddy -c "Delete :LSArchitecturePriority" "$up" >/dev/null
+lsp="$work/home/Library/Preferences/com.apple.LaunchServices/com.apple.LaunchServices.plist"
+mkdir -p "${lsp%/*}"
+/usr/libexec/PlistBuddy -c "Add :Architectures(arm64):com.test.uni array" \
+  -c "Add :Architectures(arm64):com.test.uni:0 string bookmark" \
+  -c "Add :Architectures(arm64):com.test.uni:1 string x86_64" "$lsp" >/dev/null
+ok "and so is Open using Rosetta" "$(picked "$work/Uni.app")" "-x86_64"
 
 [ "$failures" -eq 0 ] || exit 1
 echo "==> nativecheck: the shim joins the lists, skips plugins it cannot load, and runs a bundle"
