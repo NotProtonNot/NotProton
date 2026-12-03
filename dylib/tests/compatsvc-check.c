@@ -1107,6 +1107,58 @@ static void show_all_cases(void) {
     snprintf(g_support, sizeof g_support, "/nonexistent");
 }
 
+static void fix_notice_cases(void) {
+    char dir[] = "out/compatsvc-notices.XXXXXX";
+    if (!mkdtemp(dir)) { check(0, "a scratch support folder exists"); return; }
+    snprintf(g_support, sizeof g_support, "%s", dir);
+    char alerts[512], marks[512], dismissed[512];
+    snprintf(alerts, sizeof alerts, "%s/%s", dir, NP_HIDE_FIX_ALERTS_FILE);
+    snprintf(marks, sizeof marks, "%s/%s", dir, NP_HIDE_FIX_MARKS_FILE);
+    snprintf(dismissed, sizeof dismissed, "%s/%s", dir, NP_DISMISSED_MARKS_FILE);
+
+    route_count = 0;
+    g_routes = NP_COMPATSVC_UNTRIED;
+    stub_absent_type = NULL;
+    np_compatsvc_register(NULL, 0, 0, 0);
+    int (*set)(uintptr_t, uintptr_t) = NULL, (*mark)(uintptr_t, uintptr_t) = NULL;
+    for (int i = 0; i < route_count; i++) {
+        if (strcmp(routes_seen[i], ROUTE_SET_FIX_NOTICES) == 0) set = route_handlers[i];
+        if (strcmp(routes_seen[i], ROUTE_DISMISS_MARK) == 0) mark = route_handlers[i];
+    }
+    check(set != NULL && mark != NULL, "notices: registered");
+    if (!set || !mark) return;
+
+    uint8_t req[64] = {0};
+    *(uint32_t *)(req + REQ_HAS_BITS_OFF) = SPECIFY_HAS_APPID;
+    *(uint32_t *)(req + SPECIFY_APPID_OFF) = 3;
+    check(set((uintptr_t)req, 0) == RESULT_OK && access(alerts, F_OK) == 0 && access(marks, F_OK) == 0,
+          "notices: both off");
+    *(uint32_t *)(req + SPECIFY_APPID_OFF) = 2;
+    check(set((uintptr_t)req, 0) == RESULT_OK && access(alerts, F_OK) != 0 && access(marks, F_OK) == 0,
+          "notices: alerts back on, marks still off");
+    *(uint32_t *)(req + SPECIFY_APPID_OFF) = 4;
+    check(set((uintptr_t)req, 0) == RESULT_FAIL && access(marks, F_OK) == 0, "notices: refuses an unknown bit");
+    *(uint32_t *)(req + SPECIFY_APPID_OFF) = 0;
+    check(set((uintptr_t)req, 0) == RESULT_OK && access(alerts, F_OK) != 0 && access(marks, F_OK) != 0,
+          "notices: both on");
+
+    static char key[] = "NOTPROTON_ONE";
+    static uint8_t str[24];
+    *(const char **)str = key;
+    str[23] = (uint8_t)0xFF;
+    *(uint32_t *)(req + SPECIFY_APPID_OFF) = 631510;
+    *(uintptr_t *)(req + SPECIFY_TOOL_NAME_OFF) = (uintptr_t)str;
+    check(mark((uintptr_t)req, 0) == RESULT_OK, "mark: saves");
+    char got[64] = "";
+    FILE *f = fopen(dismissed, "r");
+    size_t len = f ? fread(got, 1, sizeof got - 1, f) : 0;
+    if (f) fclose(f);
+    check(len == 21 && strcmp(got, "631510\tNOTPROTON_ONE\n") == 0, "mark: its own file, one line");
+    unlink(dismissed);
+    rmdir(dir);
+    snprintf(g_support, sizeof g_support, "/nonexistent");
+}
+
 static void dismiss_cases(void) {
     char dir[] = "out/compatsvc-dismiss.XXXXXX";
     if (!mkdtemp(dir)) { check(0, "a scratch support folder exists"); return; }
@@ -1203,6 +1255,7 @@ int main(void) {
     rebuild_route_cases();
     show_all_cases();
     dismiss_cases();
+    fix_notice_cases();
     get_plugins_cases();
 
     if (failures) {

@@ -65,7 +65,7 @@ const settingsRow = (ns, re) => ns.find(x => x.type === 'Field' && re.test(x.pro
   x.props.children.props.className === 'MSCXSetBtn');
 const fieldButton = (ns, re) => { const f = settingsRow(ns, re); return f && f.props.children; };
 const field = (ns, label) => ns.find(x => x.type === 'FieldDropdown' && x.props.label === label);
-const row = (ns, label) => ns.find(x => x.type === 'Toggle' && x.props.label === label);
+const row = (ns, label) => ns.find(x => (x.type === 'Toggle' || x.type === 'ToggleField') && x.props.label === label);
 
 function openPage(form, builds, { tool, reply, data, lang } = {}) {
   const g = data ? { document: { documentElement: { lang: 'en' } } } : globalsWith(SAVED);
@@ -130,10 +130,9 @@ async function showAllCases(form) {
   const label = 'Game-Specific Plugins Are Shown as Available for Every Game';
   let { g, sent, r } = openPage(form, BUILDS);
   t.ok(row(r(), label) && row(r(), label).props.checked === false, 'off by default');
-  const sec = r().find(x => x.type === 'Section' && x.props.label === 'NotProton Plugin System');
   const secs = r().filter(x => x.type === 'Section').map(x => x.props.label);
-  t.ok(sec && secs[secs.length - 1] === 'NotProton Plugin System',
-       `in its own section at the bottom (${secs.join(', ')})`);
+  t.ok(secs.indexOf('NotProton') >= 0 && secs.indexOf('NotProton') < secs.indexOf('Default Compatibility Settings'),
+       `in its own section above the defaults (${secs.join(', ')})`);
   row(r(), label).props.onChange(true);
   await settle(); await settle();
   t.ok(sent.length === 1 && sent[0].route === 'NotProton.SetShowAllPlugins#1' && sent[0].appid === 1,
@@ -147,6 +146,34 @@ async function showAllCases(form) {
   row(r(), label).props.onChange(true);
   await settle(); await settle();
   t.ok(g.MSCXShowAllPlugins === false && row(r(), label).props.checked === false, 'refused stays off');
+  return t.failed;
+}
+
+async function fixNoticeCases(form) {
+  const t = runner(form + ' fix notices');
+  if (form === 'component') return t.failed;
+  const alert = 'Hide the \u201cFixes for This Game\u201d Alert', mark = 'Hide Alerts on Individual Plugins';
+  let { g, sent, r } = openPage(form, BUILDS);
+  t.ok(row(r(), alert) && row(r(), alert).props.checked === false
+       && row(r(), mark) && row(r(), mark).props.checked === false, 'both off by default');
+  t.ok(row(r(), mark).props.description.startsWith('By default, a plugin in a game'), 'the plugin alerts setting explains itself');
+  row(r(), mark).props.onChange(true);
+  await settle(); await settle();
+  t.ok(sent.length === 1 && sent[0].route === 'NotProton.SetFixNotices#1' && sent[0].appid === 2,
+       `hiding the marks sends 2 (${JSON.stringify(sent)})`);
+  t.ok(g.MSCXFixNotices === 2 && row(r(), mark).props.checked === true && row(r(), alert).props.checked === false,
+       'and only the marks show as hidden');
+  row(r(), alert).props.onChange(true);
+  await settle(); await settle();
+  t.ok(sent[1] && sent[1].appid === 3 && g.MSCXFixNotices === 3, 'hiding the alert as well sends 3');
+  row(r(), mark).props.onChange(false);
+  await settle(); await settle();
+  t.ok(sent[2] && sent[2].appid === 1 && g.MSCXFixNotices === 1, 'showing the marks again keeps the alert hidden');
+
+  ({ g, sent, r } = openPage(form, BUILDS, { reply: () => REFUSED }));
+  row(r(), alert).props.onChange(true);
+  await settle(); await settle();
+  t.ok(row(r(), alert).props.checked === false, 'refused stays off');
   return t.failed;
 }
 
@@ -538,6 +565,7 @@ for (const form of Object.keys(FORMS)) {
   failed += splicedCases(form);
   failed += await italianCases(form);
   failed += await showAllCases(form);
+  failed += await fixNoticeCases(form);
 }
 return failed;
 }

@@ -743,9 +743,9 @@ int main(void) {
                "type = choice\nchoice = a = A\nchoice = b\napps = 2483190\n");
     {
         char *j = live_json();
-        ok(j && strncmp(j, "{\"s\":0,\"r\":{\"NOTPROTON_LIVE\":1},\"f\":[{\"k\":\"NOTPROTON_LIVE\","
-                         "\"l\":\"Live \\\"one\\\", two: three\"", 87) == 0,
-           "starts with the show-all flag, the readiness and the plugin row, keys quoted");
+        ok(j && strncmp(j, "{\"s\":0,\"h\":0,\"r\":{\"NOTPROTON_LIVE\":1},\"f\":[{\"k\":\"NOTPROTON_LIVE\","
+                         "\"l\":\"Live \\\"one\\\", two: three\"", 93) == 0,
+           "starts with the show-all flag, the notice flags, the readiness and the plugin row, keys quoted");
         ok(j && strstr(j, "\"ap\":[\"2483190\"]") && strstr(j, "\"ch\":[{\"v\":\"a\",\"l\":\"A\"},"),
            "lists and nested rows have their keys quoted too");
         ok(j && strstr(j, ",\"v\":[{\"k\":\"quoted\",\"l\":\"He said \\\"go\\\" \\\\ onwards\"") != NULL,
@@ -791,12 +791,26 @@ int main(void) {
         char *j = live_json();
         ok(j && strstr(j, "\"im\":[\"631510\"]") != NULL, "carries the games a plugin improves");
         ok(j && strstr(j, "\"nf\":[\"287700 It crashes.\"]") != NULL, "carries the games a plugin is needed for, with what it fixes");
-        ok(j && strstr(j, ",\"x\":{\"287700\":[\"NOTPROTON_C\"],\"631510\":[\"NOTPROTON_A\",\"NOTPROTON_B\"]},\"m\":") != NULL,
+        ok(j && strstr(j, ",\"x\":{\"287700\":[\"NOTPROTON_C\"],\"631510\":[\"NOTPROTON_A\",\"NOTPROTON_B\"]},\"y\":{},\"m\":") != NULL,
            "carries what each game dismissed, once each, and nothing malformed");
         free(j);
         unlink(path);
         j = live_json();
-        ok(j && strstr(j, ",\"x\":{},\"m\":") != NULL, "an empty dismissal list without the file");
+        ok(j && strstr(j, ",\"x\":{},\"y\":{},\"m\":") != NULL, "an empty dismissal list without the file");
+        free(j);
+        np_support_path(path, sizeof(path), g_home, NP_DISMISSED_MARKS_FILE);
+        if ((f = fopen(path, "w"))) { fputs("287700\tNOTPROTON_C\n", f); fclose(f); }
+        j = live_json();
+        ok(j && strstr(j, ",\"x\":{},\"y\":{\"287700\":[\"NOTPROTON_C\"]},\"m\":") != NULL,
+           "carries the marks each game dismissed apart from its alerts");
+        unlink(path);
+        free(j);
+        char flag[1100];
+        np_support_path(flag, sizeof(flag), g_home, NP_HIDE_FIX_MARKS_FILE);
+        if ((f = fopen(flag, "w"))) fclose(f);
+        j = live_json();
+        ok(j && strncmp(j, "{\"s\":0,\"h\":2,", 13) == 0, "reports the marks turned off");
+        unlink(flag);
         free(j);
     }
     write_desc("51-late.conf", "[NOTPROTON_LATE]\nlabel = Late\n");

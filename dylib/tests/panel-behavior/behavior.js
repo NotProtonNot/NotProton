@@ -646,7 +646,7 @@ for (const form of Object.keys(FORMS)) {
     ];
     const ready = Object.fromEntries(REC.map(f => [f.k, 1]));
     const sent = [];
-    const live = { s: 0, r: ready, f: REC, v: [], x: {} };
+    const live = { s: 0, h: 0, r: ready, f: REC, v: [], x: {}, y: {} };
     const rglobals = { document: { documentElement: { lang: 'en' } }, MSCXLive: live,
                        MSCXSpecifyRoute: (r, a, x) => { sent.push({ r, a, x }); return Promise.resolve(); } };
     const { render: PR, written: rwritten } = panel(emit, form, rglobals);
@@ -714,6 +714,28 @@ for (const form of Object.keys(FORMS)) {
          'Dismiss saves the fixes it named for this game');
     t.ok(!rec(''), 'and the banner goes');
     t.ok(rtag('', 'Fix one'), 'but the row keeps its mark');
+    const rhide = (opts, l) => walk(rrow(opts, l).props.description)
+      .find(x => x.props && x.props.className === 'MSCXNeedHide');
+    t.ok(rhide('', 'Fix two') && rhide('', 'Fix two').props.children === 'Dismiss'
+         && rhide('', 'Nice to have'),
+         'a marked row has a Dismiss of its own');
+    let stopped = 0;
+    rhide('', 'Fix two').props.onClick({ stopPropagation: () => stopped++, preventDefault: () => {} });
+    t.ok(sent.length === 2 && sent[1].r === 'NotProton.DismissMark#1' && sent[1].a === 287700
+         && sent[1].x === 'NOTPROTON_R2' && stopped === 1,
+         'which saves that row for this game without reaching the toggle');
+    t.ok(!rtag('', 'Fix two') && !rline('', 'Fix two', rneed + '.') && rtag('', 'Fix one'),
+         'and only that row loses its mark');
+    rglobals.MSCXFixNotices = 2;
+    t.ok(!rtag('', 'Fix one') && !rline('', 'Nice to have', "This fix isn't needed to run the game, but may fix issues with it: Videos show."),
+         'marks turned off in Settings show on no row');
+    rglobals.MSCXFixNotices = 0;
+    live.x = {};
+    rglobals.MSCXFixNotices = 1;
+    t.ok(!rec('') && rtag('', 'Fix one'), 'the alert turned off in Settings is gone, the marks stay');
+    rglobals.MSCXFixNotices = 0;
+    t.ok(rec(''), 'and comes back when it is turned on');
+    live.x = { 287700: ['NOTPROTON_R1', 'NOTPROTON_R2', 'NOTPROTON_R3', 'NOTPROTON_NICE'] };
     live.f = REC.concat([{ k: 'NOTPROTON_R4', l: 'Fix four', on: '1', off: '', dep: '', d: '',
                            gr: 'MacGameFix', nf: ['287700'] }]);
     live.r = { ...ready, NOTPROTON_R4: 1 };

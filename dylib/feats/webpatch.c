@@ -53,16 +53,17 @@
 #define NP_OUR_TOOLS "\034"
 #define NP_SHOW_ALL "\035"
 #define NP_TOOL_FLAVORS "\036"
+#define NP_FIX_NOTICES "\037"
 
 #define NP_TOOL_NAME_MAX 128
 
 #define NP_UNREAD_DEFAULTS "{rosetta:null,fex:null}"
 
 enum { IN_FALLBACK_TOOL, IN_FEX_TOOLS, IN_DEFAULTS, IN_BUILDS, IN_READY, IN_FEATS, IN_VARS,
-       IN_OUR_TOOLS, IN_SHOW_ALL, IN_TOOL_FLAVORS, IN_COUNT };
+       IN_OUR_TOOLS, IN_SHOW_ALL, IN_TOOL_FLAVORS, IN_FIX_NOTICES, IN_COUNT };
 typedef struct { char *text[IN_COUNT]; } np_inputs_t;
 static const char *const g_unset[IN_COUNT] = { "", "[]", NP_UNREAD_DEFAULTS, "[]", "{}", "[]", "[]",
-                                               "[]", "0", "[]" };
+                                               "[]", "0", "[]", "0" };
 static pthread_key_t g_inputs_key;
 static pthread_once_t g_inputs_once = PTHREAD_ONCE_INIT;
 
@@ -364,9 +365,10 @@ static const char *marker_text(char c) {
     if (c == NP_BUILDS[0]) return input_text(IN_BUILDS);
     if (c == NP_OUR_TOOLS[0]) return input_text(IN_OUR_TOOLS);
     if (c == NP_TOOL_FLAVORS[0]) return input_text(IN_TOOL_FLAVORS);
-    if (c == NP_READY[0] || c == NP_FEATS[0] || c == NP_SHOW_ALL[0]) {
+    if (c == NP_READY[0] || c == NP_FEATS[0] || c == NP_SHOW_ALL[0] || c == NP_FIX_NOTICES[0]) {
         if (!g_feat_ready_done) feat_build();
-        return input_text(c == NP_READY[0] ? IN_READY : c == NP_FEATS[0] ? IN_FEATS : IN_SHOW_ALL);
+        return input_text(c == NP_READY[0] ? IN_READY : c == NP_FEATS[0] ? IN_FEATS
+                          : c == NP_SHOW_ALL[0] ? IN_SHOW_ALL : IN_FIX_NOTICES);
     }
     if (c == NP_VARS[0]) {
         if (!g_var_done) var_build();
@@ -549,14 +551,14 @@ static int dismissed_cmp(const void *a, const void *b) {
     return c ? c : (x->len > y->len) - (x->len < y->len);
 }
 
-static int dismissed_put(np_out_t *o, const char *home) {
+static int dismissed_put(np_out_t *o, const char *home, const char *file) {
     char path[1024];
     size_t len = 0, n = 0;
     np_dismissed_t *rows = NULL;
     uint8_t *buf;
     int ok = 0;
 
-    np_support_path(path, sizeof(path), home, NP_DISMISSED_FIXES_FILE);
+    np_support_path(path, sizeof(path), home, file);
     buf = np_read_file_max(path, 256 * 1024, NP_FILE_NOFOLLOW, &len);
     if (buf && !(rows = calloc(4096, sizeof(*rows)))) goto done;
     for (char *p = (char *)buf, *end = p + len; buf && p < end && n < 4096;) {
@@ -593,10 +595,18 @@ done:
     return ok;
 }
 
-static int show_all_on(const char *home) {
+static int flag_on(const char *home, const char *file) {
     char flag[1024];
-    np_support_path(flag, sizeof(flag), home, NP_SHOW_ALL_PLUGINS_FILE);
+    np_support_path(flag, sizeof(flag), home, file);
     return access(flag, F_OK) == 0;
+}
+
+static int show_all_on(const char *home) {
+    return flag_on(home, NP_SHOW_ALL_PLUGINS_FILE);
+}
+
+static int fix_notices_hidden(const char *home) {
+    return flag_on(home, NP_HIDE_FIX_ALERTS_FILE) | flag_on(home, NP_HIDE_FIX_MARKS_FILE) << 1;
 }
 
 static int feat_rows(const char *home, char **ready_out, char **rows_out) {
@@ -724,8 +734,11 @@ static void feat_build(void) {
     set_input(IN_READY, NULL);
     set_input(IN_FEATS, NULL);
     set_input(IN_SHOW_ALL, NULL);
+    set_input(IN_FIX_NOTICES, NULL);
     if (!home) return;
     if (show_all_on(home)) set_input(IN_SHOW_ALL, strdup("1"));
+    char hidden[2] = { (char)('0' + fix_notices_hidden(home)), 0 };
+    set_input(IN_FIX_NOTICES, strdup(hidden));
     if (!feat_rows(home, &ready, &rows)) return;
     set_input(IN_READY, ready);
     set_input(IN_FEATS, rows);
@@ -733,6 +746,11 @@ static void feat_build(void) {
 
 void np_webpatch_set_show_all(int on) {
     set_input(IN_SHOW_ALL, strdup(on ? "1" : "0"));
+}
+
+void np_webpatch_set_fix_notices(int hidden) {
+    char text[2] = { (char)('0' + (hidden & 3)), 0 };
+    set_input(IN_FIX_NOTICES, strdup(text));
 }
 
 void np_webpatch_set_features(const char *ready, const char *rows) {
@@ -1236,11 +1254,14 @@ char *np_webpatch_live_json(const char *const *names, const char *const *builds,
     if (!home || !vt) goto done;
     var_tools_fill(vt, names, builds, archs, count);
     if (!feat_rows(home, &ready, &rows) || !(vars = var_rows(home, vt, 1))) goto done;
+    char hidden = (char)('0' + fix_notices_hidden(home));
     if (!out_put(&o, "{\"s\":", 5) || !out_put(&o, show_all_on(home) ? "1" : "0", 1)
+        || !out_put(&o, ",\"h\":", 5) || !out_put(&o, &hidden, 1)
         || !out_put(&o, ",\"r\":", 5) || !out_put(&o, ready, strlen(ready))
         || !out_put(&o, ",\"f\":", 5) || !out_json_keys(&o, rows)
         || !out_put(&o, ",\"v\":", 5) || !out_json_keys(&o, vars)
-        || !out_put(&o, ",\"x\":", 5) || !dismissed_put(&o, home)
+        || !out_put(&o, ",\"x\":", 5) || !dismissed_put(&o, home, NP_DISMISSED_FIXES_FILE)
+        || !out_put(&o, ",\"y\":", 5) || !dismissed_put(&o, home, NP_DISMISSED_MARKS_FILE)
         || !out_put(&o, ",\"m\":[", 6)) goto done;
     for (size_t i = 0; i < mac_count; i++)
         if ((i && !out_put(&o, ",", 1)) || !out_jsstr(&o, mac_tools[i])) goto done;
@@ -1393,6 +1414,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_WEB_TEXT(EN, ZH, IT) \
     "(" NP_WEB_IS_ZH "?\"" ZH "\":" NP_WEB_IS_IT "?\"" IT "\":\"" EN "\")"
 
+#define NP_FIX_MARK_DESC "By default, a plugin in a game's Compatibility pane shows an alert if its author specified that the game needs it to work correctly, or that it fixes issues with the game. This option turns those alerts off."
+
 #define NP_COMPAT_HINT NP_WEB_TEXT( \
     "Enable CrossOver under Properties > Compatibility to install and run the Windows version.", \
     "请在“属性 > 兼容性”中启用 CrossOver，以安装并运行 Windows 版本。", \
@@ -1491,6 +1514,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     ".MSCXBtns{display:flex;gap:8px}" \
     ".MSCXRecDesc{display:flex;flex-direction:column;gap:4px}.MSCXRecList{color:#dfe3e6}.MSCXRecGap{margin-top:10px}.MSCXRecWhy{padding-left:12px}" \
     ".MSCXPanel .MSCXNeedRow{box-shadow:inset 3px 0 0 #1a9fff;padding-left:12px}" \
+    ".MSCXNeedHide{margin-left:8px;color:#1a9fff;cursor:pointer;white-space:nowrap}.MSCXNeedHide:hover{text-decoration:underline}" \
     ".DesktopUI .MSCXSetBtn.MSCXApply,.MSCXSetBtn.MSCXApply.DesktopUI{color:#fff;background-color:#1a9fff}" \
     ".DesktopUI .MSCXSetBtn.MSCXApply:hover,.MSCXSetBtn.MSCXApply.DesktopUI:hover{background-color:#47b4ff}" \
     ".MSCXBtn{background:#3d4450;color:#fff;border:none;border-radius:2px;padding:6px 14px;" \
@@ -1519,6 +1543,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_CX_DEFAULTS "(globalThis.MSCXDefaultsData||(globalThis.MSCXDefaultsData=" NP_DEFAULTS "))"
 #define NP_CX_BUILDS "(globalThis.MSCXBuilds||(globalThis.MSCXBuilds=" NP_BUILDS "))"
 #define NP_CX_SHOW_ALL "(globalThis.MSCXShowAllPlugins?\?(globalThis.MSCXShowAllPlugins=!!" NP_SHOW_ALL "))"
+#define NP_CX_FIX_NOTICES "(globalThis.MSCXFixNotices?\?(globalThis.MSCXFixNotices=" NP_FIX_NOTICES "))"
 
 // FEX runs arm64 Wine, which has no D3DMetal and never runs under Rosetta.
 #define NP_CX_PANEL(RT, BARREL) \
@@ -1720,7 +1745,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "d=ln.length?(0," RT ".jsxs)(\"div\",{children:(f.d?[f.d]:[])" \
     ".concat(ln.map((x,i)=>(0," RT ".jsx)(\"div\"," \
     "{className:\"MSCXKeys\",children:x},i)))}):f.d;" \
-    "const kk=npK(f),pe=ours?0:1,nr=ours&&app&&!f.ty&&npRd(f.k)&&!on1(f.k),nw=nr?npWhy(f.nf):null," \
+    "const kk=npK(f),pe=ours?0:1,nr=ours&&app&&!f.ty&&npRd(f.k)&&!on1(f.k)&&!(npHid&2)&&!!npY&&npY.indexOf(f.k)<0,nw=nr?npWhy(f.nf):null," \
     "ni=nr&&nw===null?npWhy(f.im):null," \
     "cn=nw===null?undefined:\"MSCXNeedRow\"," \
     "ns=nw!==null?npL(\"This game may not work correctly without this fix\",\"This game may not work correctly without this fix\"," \
@@ -1729,7 +1754,11 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "\"This fix isn't needed to run the game, but may fix issues with it\"," \
     "\"This fix isn't needed to run the game, but may fix issues with it\"):null," \
     "nx=nw||ni,npSame=x=>typeof x===\"string\"?x.trim().replace(/\\.$/,\"\").toLowerCase():x," \
-    "dn=ns===null?d:(0," RT ".jsxs)(\"div\",{children:[(0," RT ".jsx)(\"div\",{children:nx?ns+\": \"+nx:ns+\".\"},\"need\")," \
+    "dn=ns===null?d:(0," RT ".jsxs)(\"div\",{children:[(0," RT ".jsxs)(\"div\",{children:[" \
+    "(0," RT ".jsx)(\"span\",{children:nx?ns+\": \"+nx:ns+\".\"},\"t\")," \
+    "typeof globalThis.MSCXSpecifyRoute==\"function\"&&(0," RT ".jsx)(\"span\",{className:\"MSCXNeedHide\",role:\"button\"," \
+    "onClick:e=>{e.stopPropagation();e.preventDefault();npHideMark(f.k)}," \
+    "children:npL(\"Dismiss\",\"Dismiss\",\"Dismiss\")},\"hide\")]},\"need\")," \
     "...d&&npSame(d)!==npSame(nx)?[(0," RT ".jsx)(\"div\",{className:\"MSCXRecGap\",children:d},\"d\")]:[]]});" \
     "return!f.ty&&(!ours||npPt(f))?TP(f,dn,lv,cn)" \
     ":\"choice\"===f.ty?TC(kk,f.l,d,lv,f.ch,pe)" \
@@ -1737,6 +1766,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     ":TS(kk,f.l,d,lv,f.mn,f.mx,f.st,f.df,f.sf,pe))" \
     ":TD(f.k,f.l,f.on,f.off,dn,lv,cn)}," \
     "npX=npLv&&npLv.x&&app?npLv.x[String(app)]||[]:null," \
+    "npY=npLv&&npLv.y&&app?npLv.y[String(app)]||[]:null,npHid=+" NP_CX_FIX_NOTICES "," \
     "npChain=(f,n=0)=>{const p=f.dep&&npRows.find(x=>x.k===f.dep);" \
     "return p&&!p.ty&&n<32&&!on1(p.k)?npChain(p,n+1).concat([f]):[f]}," \
     "npWhy=l=>{const v=(l||[]).find(v=>v.split(\" \")[0]===String(app));" \
@@ -1754,7 +1784,12 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "globalThis.MSCXSpecifyRoute(\"NotProton.DismissFixes#1\",app,ks.join(\"\\n\"))" \
     ".then(r=>{if(r&&r.BSuccess&&!r.BSuccess())throw\"result \"+r.GetEResult()})" \
     ".catch(e=>{x[a]=was;npRedraw();console.error(\"NotProton: dismissing the fixes was not saved\",e)})}," \
-    "npRecB=npRec.length?(0," RT ".jsx)(" BARREL ".XY,{label:npL(\"Fixes for This Game\",\"Fixes for This Game\"," \
+    "npHideMark=k=>{const a=String(app),y=npLv.y,was=y[a];" \
+    "y[a]=(was||[]).concat([k]);npRedraw();" \
+    "globalThis.MSCXSpecifyRoute(\"NotProton.DismissMark#1\",app,k)" \
+    ".then(r=>{if(r&&r.BSuccess&&!r.BSuccess())throw\"result \"+r.GetEResult()})" \
+    ".catch(e=>{y[a]=was;npRedraw();console.error(\"NotProton: dismissing the highlight was not saved\",e)})}," \
+    "npRecB=npRec.length&&!(npHid&1)?(0," RT ".jsx)(" BARREL ".XY,{label:npL(\"Fixes for This Game\",\"Fixes for This Game\"," \
     "\"Fixes for This Game\"),children:(0," RT ".jsx)(" BARREL ".D0,{className:\"MSCXRec\"," \
     "label:npL(\"Fixes for this game are available\",\"Fixes for this game are available\",\"Fixes for this game are available\")," \
     "description:(0," RT ".jsxs)(\"div\",{className:\"MSCXRecDesc\",children:[" \
@@ -1900,16 +1935,23 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "onClick:f,children:t})},k);" \
     "eff(()=>{const on=e=>pickTool(e.detail);globalThis.addEventListener?.(\"mscxdefaulttool\",on);" \
     "return()=>globalThis.removeEventListener?.(\"mscxdefaulttool\",on)},[]);if(lost)return null;" \
-    "return MSCXPanel({fex,get:G,saved:G,set:s,head:(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
+    "const NPS=(0," RT ".jsx)(" BARREL ".J1,{children:(0," RT ".jsx)(" BARREL ".XY,{label:" NP_WEB_TEXT("NotProton", "NotProton", "NotProton") "," \
+    "children:[(0," RT ".jsx)(" BARREL ".y4,{label:" NP_WEB_TEXT("Game-Specific Plugins Are Shown as Available for Every Game", "Game-Specific Plugins Are Shown as Available for Every Game", "Game-Specific Plugins Are Shown as Available for Every Game") "," \
+    "checked:!!" NP_CX_SHOW_ALL ",onChange:v=>q(()=>send(\"NotProton.SetShowAllPlugins#1\",v?1:0,\"\")" \
+    ".then(x=>done(x,()=>{globalThis.MSCXShowAllPlugins=!!v})))},\"showall\")," \
+    "...[[1,\"fixalert\"," NP_WEB_TEXT("Hide the \\u201cFixes for This Game\\u201d Alert", "Hide the \\u201cFixes for This Game\\u201d Alert", "Hide the \\u201cFixes for This Game\\u201d Alert") "]," \
+    "[2,\"fixmark\"," NP_WEB_TEXT("Hide Alerts on Individual Plugins", "Hide Alerts on Individual Plugins", "Hide Alerts on Individual Plugins") "," \
+    NP_WEB_TEXT(NP_FIX_MARK_DESC, NP_FIX_MARK_DESC, NP_FIX_MARK_DESC) "]]" \
+    ".map(([bit,k,l,d])=>(0," RT ".jsx)(" BARREL ".y4,{label:l,description:d," \
+    "checked:!!(+" NP_CX_FIX_NOTICES "&bit),onChange:v=>q(()=>{const h=v?+" NP_CX_FIX_NOTICES "|bit:+" NP_CX_FIX_NOTICES "&~bit;" \
+    "return send(\"NotProton.SetFixNotices#1\",h,\"\").then(x=>done(x,()=>{globalThis.MSCXFixNotices=h}))})},k))]})},\"plugins\");" \
+    "return MSCXPanel({fex,get:G,saved:G,set:s,head:(0," RT ".jsxs)(" RT ".Fragment,{children:[NPS,(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
     "BL.length?(0," RT ".jsx)(" BARREL ".Vb,{label:" NP_WEB_TEXT("CrossOver version", "CrossOver version", "Versione di CrossOver") "," \
     "bMatchWidth:!1,rgOptions:BL.map(x=>({data:x.id,label:x.label}))," \
     "selectedOption:b?b.id:\"\",onChange:v=>{const p=BL.find(x=>x.id===v.data);if(!p)return;" \
     "si(p.id);sr(p.runner===\"fex\"?1:0);clr()}},\"version\"):null," \
     "b?btn(\"apply\",(" NP_WEB_IS_IT "?\"Applica come predefinite a tutti gli strumenti di compatibilit\\u00e0 \"+kind:\"Apply as defaults for all \"+kind+\" Compatibility Tools\")," NP_WEB_TEXT("Apply", "Apply", "Applica") ",apply,ok||void 0):null" \
-    "]},\"defaults\"),foot:(0," RT ".jsx)(" BARREL ".XY,{label:" NP_WEB_TEXT("NotProton Plugin System", "NotProton Plugin System", "NotProton Plugin System") "," \
-    "children:(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:" NP_WEB_TEXT("Game-Specific Plugins Are Shown as Available for Every Game", "Game-Specific Plugins Are Shown as Available for Every Game", "Game-Specific Plugins Are Shown as Available for Every Game") "," \
-    "checked:!!" NP_CX_SHOW_ALL ",onChange:v=>q(()=>send(\"NotProton.SetShowAllPlugins#1\",v?1:0,\"\")" \
-    ".then(x=>done(x,()=>{globalThis.MSCXShowAllPlugins=!!v})))},\"showall\")},\"plugins\")})};" \
+    "]},\"defaults\")]})})};" \
     "return()=>{const up=typeof globalThis.MSCXUseState==\"function\"&&typeof globalThis.MSCXUseEffect==\"function\"" \
     "&&typeof globalThis.MSCXSpecifyRoute==\"function\";" \
 "const dd=" NP_CX_DEFAULTS ";if(null===dd.rosetta||null===dd.fex){" \
@@ -1932,7 +1974,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_CX_LIVE_FETCH \
     "(()=>{const g=globalThis;if(g.MSCXLiveBusy||typeof g.MSCXRoute!==\"function\")return;g.MSCXLiveBusy=1;" \
     "g.MSCXRoute(\"NotProton.GetPlugins#1\",0).then(j=>{if(!j||j===g.MSCXLiveRaw)return;const d=JSON.parse(j);" \
-    "g.MSCXLiveRaw=j;g.MSCXLive=d;g.MSCXShowAllPlugins=!!d.s;g.dispatchEvent?.(new CustomEvent(\"mscxplugins\"))})" \
+    "g.MSCXLiveRaw=j;g.MSCXLive=d;g.MSCXShowAllPlugins=!!d.s;g.MSCXFixNotices=+d.h||0;g.dispatchEvent?.(new CustomEvent(\"mscxplugins\"))})" \
     ".catch(e=>console.error(\"NotProton: the plugin list was not refreshed\",e)).finally(()=>{g.MSCXLiveBusy=0})})"
 
 #define NP_CX_LIVE_WRAP(RT, C) \
