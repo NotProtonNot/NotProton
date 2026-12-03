@@ -686,5 +686,28 @@ ok "after the game, postexit runs once the prefix is killed" \
 ok "and when the script exits after the launch starts" \
    "$(sed -n '/^np_hook_target=/,/^open_pid=\$!$/p' "$SRC" | grep -c '^trap .np_postexit_run "\$?". EXIT$')" "1"
 
+reset
+conf 10-vk.conf <<EOF
+[NOTPROTON_VK]
+label = Vulkan driver
+graphics_backends = auto dxvk
+env = VK_DRIVER=kk
+EOF
+conf 20-vksub.conf <<EOF
+[NOTPROTON_VK_SUB]
+label = Vulkan sub
+depends = NOTPROTON_VK
+env = VK_SUB=1
+EOF
+: > "$work/log"
+ok "a graphics_backends row runs with Automatic" "$(run NOTPROTON_VK=1 | grep -c '^VK_DRIVER=kk$')" "1"
+ok "and with a backend it lists" \
+   "$(run NOTPROTON_VK=1 CX_GRAPHICS_BACKEND=dxvk | grep -c '^VK_DRIVER=kk$')" "1"
+out=$(run NOTPROTON_VK=1 NOTPROTON_VK_SUB=1 CX_GRAPHICS_BACKEND=d3dmetal)
+ok "not with one it doesn't list, nor its sub-options" "$(printf '%s\n' "$out" | grep -c '^VK_')" "0"
+ok "and the log says why" "$(grep -c 'NOTPROTON_VK is on but is skipped as it isn.t for the d3dmetal graphics backend' "$work/log")" "1"
+ok "D3DMetal on an arm64 runner counts as Automatic" \
+   "$(run NOTPROTON_VK=1 CX_GRAPHICS_BACKEND=d3dmetal wine_unix="$work/aarch64-unix" | grep -c '^VK_DRIVER=kk$')" "1"
+
 [ "$fail" -eq 0 ] || exit 1
 echo "==> featstagecheck: plugins stage into the prefix and extend the overrides"

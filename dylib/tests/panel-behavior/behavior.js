@@ -596,6 +596,35 @@ for (const form of Object.keys(FORMS)) {
   t.ok(!walk(PO({ details: details('') })).some(x => x.type === 'Section' && x.props.label === 'Developer')
        && walk(PO({ details: details('') })).some(x => x.type === 'Section' && x.props.label === 'Zeta'),
        'with every plugin in a group there is no empty Developer section');
+  {
+    const GB = JSON.stringify([
+      { k: 'NOTPROTON_VK', l: 'Vulkan driver', on: '1', off: '', dep: '', d: '', gb: 'auto dxvk wined3d' },
+      { k: 'NOTPROTON_VK_SUB', l: 'Vulkan sub', on: '1', off: '', dep: 'NOTPROTON_VK', d: '' },
+      { k: 'NOTPROTON_LOOSE', l: 'Loose', on: '1', off: '', dep: '', d: '' },
+    ]).replace(/"(\w+)":/g, '$1:');
+    const { render: PB, written: bwritten } = panel(emit, form, undefined, { feats: GB });
+    const bunder = (opts, label) => {
+      const s = walk(PB({ details: details(opts) })).find(x => x.type === 'Section' && x.props.label === label);
+      return s ? walk(s).filter(x => x.type === 'ToggleField' || x.type === 'Toggle').map(x => x.props.label) : [];
+    };
+    const gbox = opts => walk(walk(PB({ details: details(opts) })).find(x => x.type === 'Section' && x.props.label === 'Graphics'));
+    t.ok(gbox('').some(x => x.type === 'Toggle' && x.props.label === 'Vulkan driver' && x.props.className === 'MSCXRow')
+         && !gbox('').some(x => x.type === 'ToggleField'),
+         'in Graphics it is a checkbox like the rows around it');
+    gbox('').find(x => x.props.label === 'Vulkan driver').props.onChange(true);
+    t.ok(/NOTPROTON_VK=1/.test(bwritten.length ? bwritten[bwritten.length - 1].opts : ''), 'and ticking it turns it on');
+    t.ok(bunder('', 'Graphics').includes('Vulkan driver') && !bunder('', 'Developer').includes('Vulkan driver'),
+         'a row with graphics backends sits in Graphics, not Developer');
+    t.ok(bunder('CX_GRAPHICS_BACKEND=dxvk %command%', 'Graphics').includes('Vulkan driver'),
+         'it shows for a backend it lists');
+    t.ok(!bunder('CX_GRAPHICS_BACKEND=d3dmetal %command%', 'Graphics').includes('Vulkan driver')
+         && !bunder('CX_GRAPHICS_BACKEND=dxmt %command%', 'Graphics').includes('Vulkan driver'),
+         'and not for one it does not');
+    t.ok(bunder('NOTPROTON_VK=1 CX_GRAPHICS_BACKEND=dxvk %command%', 'Graphics').includes('Vulkan sub')
+         && !bunder('NOTPROTON_VK=1 CX_GRAPHICS_BACKEND=dxmt %command%', 'Graphics').includes('Vulkan sub'),
+         'its sub-options follow it');
+    t.ok(bunder('', 'Developer').join(',') === 'Loose', 'other rows stay under Developer');
+  }
   const SUB = JSON.stringify([
     { k: 'NOTPROTON_SUB_B', l: 'B one', on: '1', off: '', dep: '', d: '', gr: 'Pack / Beta' },
     { k: 'NOTPROTON_SUB_P', l: 'P one', on: '1', off: '', dep: '', d: '', gr: 'Pack' },
