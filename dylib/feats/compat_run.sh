@@ -412,6 +412,15 @@ NP_CONF_NAMES
     for (j = 1; j <= n; j++) if (a[j] !~ /[^ ]/) return 0
     return 1
   }
+  function backendsok(s,   a, n, j, seen) {
+    n = split(s, a, " ")
+    if (!n) return 0
+    for (j = 1; j <= n; j++) {
+      if (a[j] !~ /^(auto|d3dmetal|dxmt|dxvk|wined3d)$/ || (a[j] in seen)) return 0
+      seen[a[j]] = 1
+    }
+    return 1
+  }
   function varidok(s) { return length(s) <= 64 && s ~ /^[A-Za-z0-9][A-Za-z0-9._-]*$/ }
   function choiceval(s,   eq) {
     eq = index(s, "=")
@@ -494,6 +503,7 @@ NP_CONF_NAMES
       if (names[i] == "variants" && !varidok(vals[i])) { detail = "variants"; return "bad-value" }
       if (names[i] == "group" && !groupok(vals[i])) { detail = "group"; return "bad-value" }
       if (names[i] == "name" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/)) { detail = "name"; return "bad-value" }
+      if (names[i] == "graphics_backends" && !backendsok(vals[i])) { detail = "graphics_backends"; return "bad-value" }
     }
     for (i = 1; i <= nkv; i++)
       if (names[i] == "needed_for" && (forapp(vals[i]) in rcs)) { detail = "needed_for"; return "bad-value" }
@@ -552,8 +562,8 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
-      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1 1 8 1", m, " ")
+      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends", f, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1 1 8 1 1", m, " ")
       split("label", req, " "); nreq = 1
     } else {
       split("label variant src dst build remove apps", f, " ")
@@ -1440,11 +1450,24 @@ NP_FEAT_TOOLS
   return 1
 }
 
+np_feat_backend() {
+  np_feat_be=${CX_GRAPHICS_BACKEND:-auto}
+  [ "$np_feat_be" != d3dmetal ] || [ "${wine_unix##*/}" != aarch64-unix ] || np_feat_be=auto
+  printf '%s' "$np_feat_be"
+}
+np_feat_for_backend() {
+  np_feat_gb=$(np_feat_first "$1" graphics_backends)
+  [ -n "$np_feat_gb" ] || return 0
+  case " $np_feat_gb " in (*" $(np_feat_backend) "*) return 0 ;; esac
+  return 1
+}
+
 np_feat_active() {
   [ "$2" -le 32 ] || return 1
   np_conf_has "$np_conf_feat_table" "$1" || return 1
   case " $np_feat_skipped " in (*" $1 "*) return 1 ;; esac
   np_feat_for_tool "$1" || return 1
+  np_feat_for_backend "$1" || return 1
   np_feat_switched "$1" || return 1
   np_feat_installed "$1" || return 1
   np_feat_present "$1" || return 1
@@ -3753,6 +3776,10 @@ while IFS= read -r np_feat_key; do
         np_feat_log "$np_feat_key is on but is skipped as $np_feat_key's required files are missing"
       fi
     fi
+    continue
+  fi
+  if np_feat_switched "$np_feat_key" && ! np_feat_for_backend "$np_feat_key"; then
+    np_feat_log "$np_feat_key is on but is skipped as it isn't for the $(np_feat_backend) graphics backend"
     continue
   fi
   np_feat_active "$np_feat_key" 0 || continue

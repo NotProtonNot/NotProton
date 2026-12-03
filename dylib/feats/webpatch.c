@@ -685,6 +685,9 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out) {
         if (np_conf_get(rec, "group")) {
             if (!out_put(&rows, ",gr:", 4) || !out_jsstr(&rows, np_conf_get(rec, "group"))) goto done;
         }
+        if (np_conf_get(rec, "graphics_backends")) {
+            if (!out_put(&rows, ",gb:", 4) || !out_jsstr(&rows, np_conf_get(rec, "graphics_backends"))) goto done;
+        }
         if (!feat_put_list(&rows, ",dn:[", rec, "description_on")) goto done;
         if (!feat_put_env(&rows, rec, home)) goto done;
         if (!feat_put_lists(&rows, ",cw:[", rec, "compatible_with", "tools")) goto done;
@@ -1790,7 +1793,10 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npD=npRows.reduce((m,f)=>(npP(npGr(f)).forEach((s,i,a)=>{const k=a.slice(0,i+1).join(\" / \").toLowerCase();" \
     "m.has(k)||m.set(k,s)}),m),new Map)," \
     "npName=g=>g.split(\" / \").map((x,i,a)=>npD.get(a.slice(0,i+1).join(\" / \"))).join(\" / \")," \
-    "npIn=g=>npRows.filter(f=>npG(f)===g&&(!f.dep||on1(f.dep)))," \
+    /* graphics_backends rows sit in Graphics, shown only for a backend they list; a sub-option follows its parent. */ \
+    "npGb=f=>npCx&&(f.gb||f.dep&&(npRows.find(x=>x.k===f.dep)||{}).gb)||\"\"," \
+    "npGfx=npRows.filter(f=>npGb(f)&&(!f.dep||on1(f.dep))&&npGb(f).split(/ +/).indexOf(b||\"auto\")>=0)," \
+    "npIn=g=>npRows.filter(f=>!npGb(f)&&npG(f)===g&&(!f.dep||on1(f.dep)))," \
     "npGs=[...new Set(npRows.map(npG).filter(Boolean))].filter(g=>npIn(g).length).sort((a,b)=>a.localeCompare(b))," \
     "npTop=g=>g.split(\" / \")[0]," \
     /* Lines a plugin only wants read once the row is on, such as the keys that
@@ -1820,6 +1826,12 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     ":\"slider\"===f.ty?(f.ch?TL(kk,f.l,d,lv,f.ch,f.df,pe)" \
     ":TS(kk,f.l,d,lv,f.mn,f.mx,f.st,f.df,f.sf,pe))" \
     ":TD(f.k,f.l,f.on,f.off,dn,lv,cn)}," \
+    /* In Graphics an on/off row is a checkbox like its neighbours; choices and sliders stay as they are. */ \
+    "npGR=f=>{if(f.ty)return npR(f);const rd=npRd(f.k),pt=!ours||npPt(f);" \
+    "return(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\"," \
+    "label:rd?f.l:f.l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
+    "checked:rd&&(pt?npOn(f):G(f.k)===f.on)," \
+    "onChange:v=>pt?npSet(f,v):s([[f.k,v?f.on:(f.off||\"\")]])},f.k)}," \
     "npX=npLv&&npLv.x&&app?npLv.x[String(app)]||[]:null," \
     "npY=npLv&&npLv.y&&app?npLv.y[String(app)]||[]:null,npHid=+" NP_CX_FIX_NOTICES "," \
     "npChain=(f,n=0)=>{const p=f.dep&&npRows.find(x=>x.k===f.dep);" \
@@ -1888,7 +1900,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     /* On writes 0, the run script's opt-out, and off writes 1 only to beat a default of 0. */ \
     "(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:npL(\"Don't Scale Windows DPI (Fixes games that only offer low resolutions when High Resolution is on)\",\"Don't Scale Windows DPI (Fixes games that only offer low resolutions when High Resolution is on)\",\"Don't Scale Windows DPI (Fixes games that only offer low resolutions when High Resolution is on)\")," \
     "checked:\"0\"===G(\"NOTPROTON_RETINA_DPI\"),onChange:v=>s([[\"NOTPROTON_RETINA_DPI\",w(\"NOTPROTON_RETINA_DPI\",v?\"0\":\"1\",\"1\")]])},\"NOTPROTON_RETINA_DPI\")" \
-    "]},\"gfx\")," \
+    "].concat(npGfx.map(npGR))},\"gfx\")," \
     "npCx&&dx&&(0," RT ".jsx)(" BARREL ".XY," \
     "{label:npL(\"MetalFX Upscaling (Samples from the resolution the game is set to)\"," \
     "\"MetalFX 超分辨率（以游戏设置的分辨率为采样来源）\",\"Upscaling MetalFX (ingrandisce l'immagine dalla risoluzione del gioco)\")," \

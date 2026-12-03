@@ -27,6 +27,7 @@ static const np_conf_spec_t kPlugin[] = {
     { "improves", 16, 0 },  { "needed_for", 16, 0 }, { "launcher", 1, 0 },
     { "launch", 16, 0 },     { "present", 16, 0 },
     { "prelaunch", 1, 0 },   { "postexit", 1, 0 },    { "name", 1, 0 },
+    { "graphics_backends", 1, 0 },
     { NULL, 0, 0 }
 };
 
@@ -230,6 +231,24 @@ static int conf_name_ok(const char *v) {
     for (size_t i = 0; i < n; i++)
         if ((unsigned char)v[i] < 0x20 || v[i] == 0x7f) return 0;
     return 1;
+}
+
+// The values CX_GRAPHICS_BACKEND takes, space separated, each once.
+static int conf_backends_ok(const char *v) {
+    static const char *const known[] = { "auto", "d3dmetal", "dxmt", "dxvk", "wined3d" };
+    unsigned seen = 0;
+    while (*v) {
+        size_t len = strcspn(v, " "), k;
+        if (len) {
+            for (k = 0; k < sizeof known / sizeof *known; k++)
+                if (strlen(known[k]) == len && strncmp(v, known[k], len) == 0) break;
+            if (k == sizeof known / sizeof *known || (seen & (1u << k))) return 0;
+            seen |= 1u << k;
+        }
+        v += len;
+        while (*v == ' ') v++;
+    }
+    return seen != 0;
 }
 
 static int conf_group_ok(const char *v) {
@@ -451,6 +470,10 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
         }
         if (strcmp(n, "name") == 0 && !conf_name_ok(v)) {
             *detail = "name";
+            return NP_CONF_BAD_VALUE;
+        }
+        if (strcmp(n, "graphics_backends") == 0 && !conf_backends_ok(v)) {
+            *detail = "graphics_backends";
             return NP_CONF_BAD_VALUE;
         }
     }

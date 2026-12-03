@@ -109,6 +109,13 @@ NOTPROTON_NEEDED	improves	287700
 !	NOTPROTON_NEEDED_WORD	bad-value:needed_for
 !	NOTPROTON_NEEDED_LONG	bad-value:needed_for
 
+== plugins/39-graphics-backends.conf
+NOTPROTON_GB_VULKAN	label	Vulkan driver
+NOTPROTON_GB_VULKAN	graphics_backends	auto  dxvk wined3d
+!	NOTPROTON_GB_UNKNOWN	bad-value:graphics_backends
+!	NOTPROTON_GB_REPEAT	bad-value:graphics_backends
+!	NOTPROTON_GB_TWICE	duplicate-field:graphics_backends
+
 == plugins/39-group.conf
 NOTPROTON_GROUP_A	label	Group A
 NOTPROTON_GROUP_A	group	Pack of Fixes
