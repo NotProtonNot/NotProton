@@ -121,6 +121,12 @@ NOTPROTON_GROUP_PATH	group	Pack/ Beta
 !	NOTPROTON_GROUP_GAP	bad-value:group
 !	NOTPROTON_GROUP_TRAIL	bad-value:group
 
+== plugins/39-name.conf
+NOTPROTON_NAME_A	label	Named
+NOTPROTON_NAME_A	name	Pack of Fixes
+!	NOTPROTON_NAME_TWICE	duplicate-field:name
+!	NOTPROTON_NAME_LONG	bad-value:name
+
 == plugins/39-patch.conf
 NOTPROTON_PATCH	label	Patches
 NOTPROTON_PATCH	patch	winegstreamer.dll: 31 d2 e8 ?? ?? ?? ?? 85 c0 75=eb | 31 D2 E8 ?? 85 C0 75=EB
