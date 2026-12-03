@@ -804,6 +804,19 @@ typedef struct {
     char apps[NP_CONF_REC_BUF];
 } np_var_t;
 
+// The graphics backend whose folder a variant replaces, so the Graphics dropdown can offer it.
+static const char *var_backend(const char *dst) {
+    static const struct { const char *dir, *backend; } k[] = {
+        { "lib/dxvk", "dxvk" }, { "lib/dxmt", "dxmt" }, { "lib/apple_gptk", "d3dmetal" },
+    };
+    while (dst[0] == '.' && dst[1] == '/') dst += 2;
+    for (size_t i = 0; i < sizeof(k) / sizeof(k[0]); i++) {
+        size_t n = strlen(k[i].dir);
+        if (strncasecmp(dst, k[i].dir, n) == 0 && (dst[n] == 0 || dst[n] == '/')) return k[i].backend;
+    }
+    return NULL;
+}
+
 typedef struct {
     char tool[NP_WEBPATCH_BUILDS_MAX][NP_TOOL_NAME_MAX];
     char build[NP_WEBPATCH_BUILDS_MAX][NP_TOOL_NAME_MAX];
@@ -1205,6 +1218,8 @@ static char *var_rows(const char *home, const var_tools_t *vt, int quiet) {
         if (!out_put(&rows, "{k:", 3) || !out_jsstr(&rows, list[i].name)) goto done;
         if (!out_put(&rows, ",l:", 3) || !out_jsstr(&rows, list[i].label)) goto done;
         if (!out_put(&rows, ",v:", 3) || !out_jsstr(&rows, list[i].variant)) goto done;
+        const char *backend = var_backend(list[i].dst);
+        if (backend && (!out_put(&rows, ",b:", 3) || !out_jsstr(&rows, backend))) goto done;
         // Tool names passed is_tool_name, so they need no escaping.
         if (!out_put(&rows, ",t:[", 4) || !out_put(&rows, tools, strlen(tools))) goto done;
         if (!out_put(&rows, "]", 1)) goto done;
@@ -1608,7 +1623,9 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npClash=f=>(f.va||[]).map(x=>{const g=(MSCXVar.find(v=>v.k===x)||{}).v," \
     "y=MSCXVar.find(v=>v.k!==x&&v.v===g&&vcur.indexOf(v.k)>=0);" \
     "return y&&\"Not used while \"+g+\" is set to \"+y.l}).find(Boolean)," \
-    "vids=vav.map(v=>v.v).filter((d,i,a)=>a.indexOf(d)===i)," \
+    /* A variant of a graphics backend is picked in the Graphics dropdown, not here. */ \
+    "gvar=vav.filter(v=>v.b),gcur=gvar.find(v=>vcur.indexOf(v.k)>=0)," \
+    "vids=vav.filter(v=>!v.b).map(v=>v.v).filter((d,i,a)=>a.indexOf(d)===i)," \
     "vset=(id,val)=>{const keep=vcur.filter(x=>MSCXVar.some(v=>v.k===x&&v.v!==id))," \
     "all=(val?keep.concat([val]):keep).filter((x,i,a)=>a.indexOf(x)===i).sort();" \
     "s([[\"NOTPROTON_RUNNER_VARIANT\",all.join(\"+\")]])}," \
@@ -1750,7 +1767,15 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "{data:\"d3dmetal\",label:\"D3DMetal\"}," \
     "{data:\"dxmt\",label:\"DXMT\"}," \
     "{data:\"dxvk\",label:\"DXVK\"}," \
-    "{data:\"wined3d\",label:\"WineD3D\"}].filter(x=>!fex||x.data!==\"d3dmetal\")," \
+    "{data:\"wined3d\",label:\"WineD3D\"}].filter(x=>!fex||x.data!==\"d3dmetal\")" \
+    ".flatMap(x=>[x].concat(gvar.filter(v=>v.b===x.data).map(v=>({data:\"var:\"+v.k,label:v.l}))))," \
+    "bsel=gcur&&gcur.b===b?\"var:\"+gcur.k:b," \
+    /* Picking a backend drops any other backend's variant; picking a variant also sets its backend. */ \
+    "bpick=d=>{const gv=gvar.find(v=>\"var:\"+v.k===d),bk=gv?gv.b:d," \
+    "keep=vcur.filter(x=>!MSCXVar.some(m=>m.k===x&&m.b)),nv=keep.concat(gv?[gv.k]:[])," \
+    "vp=nv.length===vcur.length&&(!gv||vcur.indexOf(gv.k)>=0)?[]" \
+    ":[[\"NOTPROTON_RUNNER_VARIANT\",nv.filter((x,i,a)=>a.indexOf(x)===i).sort().join(\"+\")]];" \
+    "return{bk,vp}}," \
     "pick=f=>\"1\"===f(\"DXMT_METALFX_SPATIAL_SWAPCHAIN\")?(U.find(u=>u.data&&+u.data===pf(f(\"DXMT_CONFIG\")||\"\"))" \
     "||{data:String(pf(f(\"DXMT_CONFIG\")||\"\"))}).data:\"\"," \
     "pickFps=f=>pfp(f(\"DXMT_CONFIG\")||\"\");" \
@@ -1847,12 +1872,13 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "children:(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:npL(\"Enable Steam Overlay and Steam Input for non-Steam games\",\"Enable Steam Overlay and Steam Input for non-Steam games\",\"Enable Steam Overlay and Steam Input for non-Steam games\")," \
     "checked:\"1\"===G(\"NOTPROTON_FEX_OVERLAY\"),onChange:v=>s([[\"NOTPROTON_FEX_OVERLAY\",v?\"1\":\"\"]])},\"NOTPROTON_FEX_OVERLAY\")},\"ovl\")," \
     "npCx&&(0," RT ".jsxs)(" BARREL ".XY,{label:npL(\"Graphics\",\"图形\",\"Grafica\"),children:[" \
-    "(0," RT ".jsx)(" BARREL ".m,{rgOptions:B,selectedOption:b," \
-    "onChange:v=>s([[\"CX_GRAPHICS_BACKEND\",w(\"CX_GRAPHICS_BACKEND\",v.data||\"auto\",\"auto\")]]" \
-    ".concat(!clearUnused||\"\"===v.data||\"d3dmetal\"===v.data?[]:[[\"D3DM_ENABLE_METALFX\",\"\"]])" \
-    ".concat(!clearUnused||\"\"===v.data||\"dxmt\"===v.data?[]:" \
+    "(0," RT ".jsx)(" BARREL ".m,{rgOptions:B,selectedOption:bsel," \
+    "onChange:v=>{const{bk,vp}=bpick(v.data);" \
+    "s([[\"CX_GRAPHICS_BACKEND\",w(\"CX_GRAPHICS_BACKEND\",bk||\"auto\",\"auto\")]]" \
+    ".concat(!clearUnused||\"\"===bk||\"d3dmetal\"===bk?[]:[[\"D3DM_ENABLE_METALFX\",\"\"]])" \
+    ".concat(!clearUnused||\"\"===bk||\"dxmt\"===bk?[]:" \
     "[[\"DXMT_METALFX_SPATIAL_SWAPCHAIN\",\"\"],[\"DXMT_CONFIG\",fx(\"\")]])" \
-    ".concat(!clearUnused||\"dxmt\"===v.data?[]:[[\"DXMT_ENABLE_NVEXT\",\"\"]]))})," \
+    ".concat(!clearUnused||\"dxmt\"===bk?[]:[[\"DXMT_ENABLE_NVEXT\",\"\"]]).concat(vp))}})," \
     "T(\"MTL_HUD_ENABLED\",npL(\"Metal HUD\",\"Metal 性能监视器\",\"Metal HUD\"))," \
     "dm&&T(\"D3DM_ENABLE_METALFX\",\"DLSS\")," \
     "\"dxmt\"===b&&T(\"DXMT_ENABLE_NVEXT\",\"DLSS\")," \
