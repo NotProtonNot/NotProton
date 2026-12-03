@@ -5,6 +5,8 @@ import Observation
 struct PluginRecord: Equatable, Sendable {
     let id: String
     var label: String?
+    var name: String?
+    var group: String?
     var apps: [String] = []
     var requires: [String] = []
 }
@@ -15,12 +17,117 @@ struct PluginFile: Identifiable, Equatable, Sendable {
 
     var id: String { url.lastPathComponent }
 
+    // name = on the first section names the plugin; a label only names a toggle.
     var title: String {
-        records.first?.label ?? records.first?.id ?? url.deletingPathExtension().lastPathComponent
+        if let name = records.first?.name { return name }
+        let stem = url.deletingPathExtension().lastPathComponent
+        let digits = stem.prefix { $0.isNumber }
+        guard !digits.isEmpty, stem.dropFirst(digits.count).first == "-", stem.count > digits.count + 1 else { return stem }
+        return String(stem.dropFirst(digits.count + 1))
+    }
+
+    // The part of group before " / ", the same top level the panel sorts rows under.
+    // Without a group, the app its required files ship in, e.g. FEXMac.
+    var category: String? {
+        if let group = records.lazy.compactMap(\.group).first {
+            let top = group.components(separatedBy: " / ")[0].trimmingCharacters(in: .whitespaces)
+            return top.isEmpty ? nil : top
+        }
+        for path in requires {
+            if let app = path.split(separator: "/").first(where: { $0.count > 4 && $0.hasSuffix(".app") }) {
+                return String(app.dropLast(4))
+            }
+        }
+        return nil
     }
 
     var apps: [String] { records.flatMap(\.apps) }
     var requires: [String] { records.flatMap(\.requires) }
+}
+
+// A compatibility tool another app installed, such as FEXMac's.
+struct ForeignTool: Identifiable, Equatable, Sendable {
+    let url: URL
+    let title: String
+    let category: String
+
+    var id: String { "tool:" + url.lastPathComponent }
+
+    // The brand is the app the tool folder links to, e.g. FEXMac.app.
+    nonisolated static func scan(_ folder: URL, skipping ours: Set<String>) -> [ForeignTool] {
+        let fm = FileManager.default
+        let names = (try? fm.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+        return names.sorted().compactMap { name in
+            guard !name.hasPrefix("."), !ours.contains(name) else { return nil }
+            let dir = folder.appending(path: name)
+            let entries = (try? fm.contentsOfDirectory(atPath: dir.path(percentEncoded: false))) ?? []
+            guard entries.contains("compatibilitytool.vdf"),
+                  let app = entries.first(where: { $0.count > 4 && $0.hasSuffix(".app") })
+            else { return nil }
+            let vdf = (try? String(contentsOf: dir.appending(path: "compatibilitytool.vdf"), encoding: .utf8)) ?? ""
+            return ForeignTool(url: dir, title: displayName(vdf) ?? name, category: String(app.dropLast(4)))
+        }
+    }
+
+    nonisolated static func displayName(_ vdf: String) -> String? {
+        for line in vdf.split(whereSeparator: \.isNewline) {
+            let parts = line.split(separator: "\"", omittingEmptySubsequences: true)
+                .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+            if parts.count == 2, parts[0] == "display_name" { return parts[1] }
+        }
+        return nil
+    }
+}
+
+enum PluginRow: Identifiable, Equatable, Sendable {
+    case category(String, [PluginFile], [ForeignTool])
+    case file(PluginFile)
+    case tool(ForeignTool)
+
+    // A file name can't contain "/", so a category can't collide with one.
+    var id: String {
+        switch self {
+        case .category(let name, _, _): "/" + name
+        case .file(let file): file.id
+        case .tool(let tool): tool.id
+        }
+    }
+
+    var files: [PluginFile] {
+        switch self {
+        case .category(_, let files, _): files
+        case .file(let file): [file]
+        case .tool: []
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .category(let name, _, _): name
+        case .file(let file): file.title
+        case .tool(let tool): tool.title
+        }
+    }
+
+    // Tools only join a category some plugin already opened.
+    static func rows(_ plugins: [PluginFile], tools: [ForeignTool] = []) -> [PluginRow] {
+        var rows: [PluginRow] = []
+        var at: [String: Int] = [:]
+        for file in plugins {
+            guard let name = file.category else { rows.append(.file(file)); continue }
+            if let i = at[name], case .category(_, let files, _) = rows[i] {
+                rows[i] = .category(name, files + [file], [])
+            } else {
+                at[name] = rows.count
+                rows.append(.category(name, [file], []))
+            }
+        }
+        for tool in tools {
+            guard let i = at[tool.category], case .category(let name, let files, let had) = rows[i] else { continue }
+            rows[i] = .category(name, files, had + [tool])
+        }
+        return rows
+    }
 }
 
 enum PluginConf {
@@ -42,6 +149,8 @@ enum PluginConf {
             let last = records.count - 1
             switch key {
             case "label": if records[last].label == nil { records[last].label = value }
+            case "group": if records[last].group == nil { records[last].group = value }
+            case "name": if records[last].name == nil { records[last].name = value }
             case "apps": records[last].apps.append(value)
             case "requires": records[last].requires.append(value)
             default: break
@@ -58,13 +167,18 @@ enum PluginConf {
     }
 
     static func owned(by file: PluginFile, among all: [PluginFile], folder: URL, home: URL) -> [URL] {
+        owned(by: [file], among: all, folder: folder, home: home)
+    }
+
+    static func owned(by files: [PluginFile], among all: [PluginFile], folder: URL, home: URL) -> [URL] {
         let root = folder.standardizedFileURL.path(percentEncoded: false)
         let inside = root.hasSuffix("/") ? root : root + "/"
-        let others = Set(all.filter { $0.id != file.id }.flatMap(\.requires).map {
+        let going = Set(files.map(\.id))
+        let others = Set(all.filter { !going.contains($0.id) }.flatMap(\.requires).map {
             resolve($0, home: home).standardizedFileURL.path(percentEncoded: false)
         })
         var seen = Set<String>()
-        return file.requires.compactMap { rel in
+        return files.flatMap(\.requires).compactMap { rel in
             let url = resolve(rel, home: home).standardizedFileURL
             let path = url.path(percentEncoded: false)
             var isDir: ObjCBool = false
@@ -82,25 +196,34 @@ enum PluginConf {
 final class PluginsModel {
 
     private(set) var plugins: [PluginFile] = []
+    private(set) var tools: [ForeignTool] = []
     private(set) var hasLoaded = false
     private(set) var isLoading = false
     private(set) var outcome: String?
     private(set) var failure: String?
-    var pendingRemoval: PluginFile?
+    var pendingRemoval: PluginRow?
 
     let folder: URL
     let home: URL
+    let compatTools: URL
 
-    init(folder: URL = SupportPaths.plugins, home: URL = SupportPaths.home) {
+    init(folder: URL = SupportPaths.plugins, home: URL = SupportPaths.home,
+         compatTools: URL = SupportPaths.Steam.compatTools) {
         self.folder = folder
         self.home = home
+        self.compatTools = compatTools
     }
 
     func load() async {
         isLoading = true
         defer { isLoading = false }
-        let folder = folder
-        plugins = await Task.detached { Self.scan(folder) }.value
+        let folder = folder, compatTools = compatTools
+        let (plugins, tools) = await Task.detached {
+            let ours = Set(SupportPaths.Steam.notprotonTools(in: compatTools).map(\.lastPathComponent))
+            return (Self.scan(folder), ForeignTool.scan(compatTools, skipping: ours))
+        }.value
+        self.plugins = plugins
+        self.tools = tools
         hasLoaded = true
     }
 
@@ -120,21 +243,39 @@ final class PluginsModel {
         return file.records.first { !$0.requires.isEmpty && !$0.requires.contains(where: exists) }?.requires.first
     }
 
-    func remove(_ file: PluginFile) async {
+    var rows: [PluginRow] { PluginRow.rows(plugins, tools: tools) }
+
+    func row(_ id: PluginRow.ID?) -> PluginRow? {
+        guard let id else { return nil }
+        for row in rows {
+            if row.id == id { return row }
+            guard case .category(_, let files, let tools) = row else { continue }
+            if let file = files.first(where: { $0.id == id }) { return .file(file) }
+            if let tool = tools.first(where: { $0.id == id }) { return .tool(tool) }
+        }
+        return nil
+    }
+
+    func remove(_ row: PluginRow) async {
         outcome = nil
         failure = nil
-        let urls = [file.url] + PluginConf.owned(by: file, among: plugins, folder: folder, home: home)
+        let files = row.files
+        let urls = files.map(\.url) + PluginConf.owned(by: files, among: plugins, folder: folder, home: home)
         do {
             for url in urls { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
-            outcome = String(localized: "Moved \(file.title) to the Trash.")
+            outcome = String(localized: "Moved \(row.title) to the Trash.")
         } catch {
-            failure = String(localized: "\(file.title) could not be moved to the Trash. \(error.localizedDescription)")
+            failure = String(localized: "\(row.title) could not be moved to the Trash. \(error.localizedDescription)")
         }
         await load()
     }
 
-    func reveal(_ file: PluginFile) {
-        NSWorkspace.shared.activateFileViewerSelecting([file.url])
+    func reveal(_ row: PluginRow) {
+        switch row {
+        case .tool(let tool): NSWorkspace.shared.activateFileViewerSelecting([tool.url])
+        case .category(_, let files, let tools): NSWorkspace.shared.activateFileViewerSelecting(tools.map(\.url) + files.map(\.url))
+        case .file(let file): NSWorkspace.shared.activateFileViewerSelecting([file.url])
+        }
     }
 
     func openFolder() {

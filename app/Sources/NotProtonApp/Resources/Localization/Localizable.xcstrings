@@ -3568,6 +3568,34 @@
         }
       }
     },
+    "Compatibility tool" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Compatibility tool"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Compatibility tool"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Compatibility tool"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Compatibility tool"
+          }
+        }
+      }
+    },
     "Compatibility tool is already set up." : {
       "localizations" : {
         "de" : {
@@ -6483,6 +6511,34 @@
         }
       }
     },
+    "Missing files" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Missing files"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Missing files"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Missing files"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Missing files"
+          }
+        }
+      }
+    },
     "Missing." : {
       "localizations" : {
         "de" : {
@@ -6619,6 +6675,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更多操作，%@"
+          }
+        }
+      }
+    },
+    "Move all %lld %@ plugins to the Trash?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move all %lld %@ plugins to the Trash?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move all %lld %@ plugins to the Trash?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move all %lld %@ plugins to the Trash?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move all %lld %@ plugins to the Trash?"
           }
         }
       }
@@ -12001,6 +12085,34 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "The trial version is not supported."
+          }
+        }
+      }
+    },
+    "Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch."
           }
         }
       }
