@@ -1502,7 +1502,7 @@ np_feat_pick_variants() {
   for np_feat_vk in $np_feat_vkeys; do
     np_feat_active "$np_feat_vk" 0 || continue
     np_feat_vwant=$(for np_feat_v in $(np_conf_values "$np_conf_feat_table" "$np_feat_vk" variants); do
-      np_variant_for_tool "$np_feat_v" && printf '%s\n' "$np_feat_v"
+      if np_variant_for_tool "$np_feat_v"; then printf '%s\n' "$np_feat_v"; fi
     done)
     if [ -z "$np_feat_vwant" ]; then
       np_feat_log "$np_feat_vk has no variant for this tool, runs without one"

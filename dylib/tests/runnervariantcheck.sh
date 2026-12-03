@@ -41,7 +41,7 @@ resolve() {
   NOTPROTON_RUNNER_VARIANT="$1" NOTPROTON_VARIANT_REBUILD="${2:-}" \
     HOME="$work" np_support="$work" np_build="26.3" np_flavor="${3:-rosetta}" \
     log="$work/log" PATH="$PATH" \
-    sh -c '. "$1/block.sh"; printf "%s" "$CX_ROOT"' sh "$work"
+    sh -ec '. "$1/block.sh"; printf "%s" "$CX_ROOT"' sh "$work"
 }
 
 # Each build is named crossover-<build>+<names>@<hash>, so the newest one is the current one.
