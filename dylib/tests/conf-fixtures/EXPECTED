@@ -109,6 +109,14 @@ NOTPROTON_NEEDED	improves	287700
 !	NOTPROTON_NEEDED_WORD	bad-value:needed_for
 !	NOTPROTON_NEEDED_LONG	bad-value:needed_for
 
+== plugins/39-companion.conf
+NOTPROTON_COMPANION	label	Companion
+NOTPROTON_COMPANION	companion	~/uevr/injector.exe --attach game.exe
+NOTPROTON_COMPANION	companion	"~/My Tools/helper.exe" -v
+!	NOTPROTON_COMPANION_PIPE	bad-value:companion
+!	NOTPROTON_COMPANION_OPEN_QUOTE	bad-value:companion
+!	NOTPROTON_COMPANION_TOO_MANY	limit:companion
+
 == plugins/39-group.conf
 NOTPROTON_GROUP_A	label	Group A
 NOTPROTON_GROUP_A	group	Pack of Fixes

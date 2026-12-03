@@ -674,7 +674,8 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out) {
         }
         if ((np_conf_get(rec, "stage") || np_conf_get(rec, "overrides") || np_conf_get(rec, "patch")
              || np_conf_get(rec, "variants") || np_conf_get(rec, "launcher")
-             || np_conf_get(rec, "prelaunch") || np_conf_get(rec, "postexit"))
+             || np_conf_get(rec, "prelaunch") || np_conf_get(rec, "postexit")
+             || np_conf_get(rec, "companion"))
             && !out_put(&rows, ",rn:1", 5)) goto done;
         if (np_conf_get(rec, "hide_crossover") && !out_put(&rows, ",hc:1", 5)) goto done;
         if (np_conf_count(rec, "present") && !out_put(&rows, ",pr:1", 5)) goto done;

@@ -27,6 +27,7 @@ static const np_conf_spec_t kPlugin[] = {
     { "improves", 16, 0 },  { "needed_for", 16, 0 }, { "launcher", 1, 0 },
     { "launch", 16, 0 },     { "present", 16, 0 },
     { "prelaunch", 1, 0 },   { "postexit", 1, 0 },    { "name", 1, 0 },
+    { "companion", 4, 0 },
     { NULL, 0, 0 }
 };
 
@@ -254,6 +255,18 @@ static int conf_present_ok(const char *v) {
     return 1;
 }
 
+// A program and its arguments. The run script splits the list it passes on '|', and a
+// path with spaces is quoted.
+static int conf_companion_ok(const char *v) {
+    size_t n = strlen(v);
+    if (!n || n > 1024 || strchr(v, '|')) return 0;
+    for (size_t i = 0; i < n; i++)
+        if ((unsigned char)v[i] < 0x20 || v[i] == 0x7f) return 0;
+    if (v[0] != '"') return 1;
+    const char *q = strchr(v + 1, '"');
+    return q && q > v + 1;
+}
+
 static int conf_env_ok(const char *v) {
     const char *eq = strchr(v, '=');
     if (!eq || eq == v) return 0;
@@ -422,6 +435,10 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
         }
         if (strcmp(n, "name") == 0 && !conf_name_ok(v)) {
             *detail = "name";
+            return NP_CONF_BAD_VALUE;
+        }
+        if (strcmp(n, "companion") == 0 && !conf_companion_ok(v)) {
+            *detail = "companion";
             return NP_CONF_BAD_VALUE;
         }
     }
