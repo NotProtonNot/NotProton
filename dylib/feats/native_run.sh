@@ -48,7 +48,10 @@ case ${1-} in
     if [ -d "$1" ]; then
       np_app=${1%/}
       np_exe=$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$np_app/Contents/Info.plist" 2>/dev/null) || np_exe=""
+      np_id=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$np_app/Contents/Info.plist" 2>/dev/null) || np_id=""
       shift
+      # macOS kills Apple's own apps unless launchd starts them.
+      case "$np_app" in (/System/*) np_exe="" ;; esac
       if [ -n "$np_exe" ] && [ -x "$np_app/Contents/MacOS/$np_exe" ]; then
         set -- "$np_app/Contents/MacOS/$np_exe" "$@"
       else
@@ -58,13 +61,36 @@ case ${1-} in
     ;;
 esac
 
+# Steam spawns this script x86_64 first, so uname -m says x86_64 here even on Apple silicon.
+np_native=x86_64
+[ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ] || np_native=arm64
+
+# Steam opens an app through LaunchServices and spawns a bare binary x86_64 first; same order here.
+np_order="x86_64 arm64"
+if [ -n "${np_app-}" ] && [ -z "$np_open" ]; then
+  np_plist="$np_app/Contents/Info.plist"
+  np_order=""
+  np_i=0
+  while np_a=$(/usr/libexec/PlistBuddy -c "Print :LSArchitecturePriority:$np_i" "$np_plist" 2>/dev/null); do
+    np_order="$np_order $np_a"
+    np_i=$((np_i + 1))
+  done
+  np_order="$np_order $np_native x86_64"
+  # Open using Rosetta in Finder's Get Info.
+  if [ -n "$np_id" ] && [ "$np_native" = arm64 ]; then
+    np_pick=$(/usr/libexec/PlistBuddy -c "Print :Architectures(arm64):$np_id:1" \
+      "$HOME/Library/Preferences/com.apple.LaunchServices/com.apple.LaunchServices.plist" 2>/dev/null) || np_pick=""
+    [ -z "$np_pick" ] || np_order="$np_pick $np_order"
+  fi
+fi
+
 # Scripts don't have an arch to check.
 np_arch=""
 if [ -z "$np_open" ] && [ -f "${1-}" ]; then
-  np_host=$(uname -m)
-  if np_macho_has_arch "$1" "$np_host"; then np_arch=$np_host
-  elif np_macho_has_arch "$1" x86_64; then np_arch=x86_64
-  fi
+  for np_a in $np_order; do
+    [ "$np_a" = x86_64 ] || [ "$np_a" = "$np_native" ] || continue
+    if np_macho_has_arch "$1" "$np_a"; then np_arch=$np_a; break; fi
+  done
 fi
 
 # dyld kills the game over an inserted library it can't load, so those are left out.
@@ -88,6 +114,15 @@ np_inserts=${STEAM_DYLD_INSERT_LIBRARIES-}
 np_say "overlay: ${STEAM_DYLD_INSERT_LIBRARIES:-none}"
 np_say "plugins: ${np_plugins:-none}"
 
+# dyld drops DYLD_INSERT_LIBRARIES for a hardened game that doesn't allow it.
+if [ -n "$np_arch" ] && [ -n "$np_inserts" ]; then
+  np_cs=$(codesign -dv --entitlements - --xml "$1" 2>&1) || np_cs=""
+  if printf '%s\n' "$np_cs" | grep -q '^CodeDirectory.*flags=.*runtime' \
+    && ! printf '%s' "$np_cs" | grep -q 'allow-dyld-environment-variables'; then
+    np_say "hardened runtime without allow-dyld-environment-variables, so the overlay and plugins won't load"
+  fi
+fi
+
 # Valve launch scripts restore DYLD_INSERT_LIBRARIES from STEAM_DYLD_INSERT_LIBRARIES after bash scrubs it.
 if [ -n "$np_inserts" ]; then
   export DYLD_INSERT_LIBRARIES="$np_inserts"
@@ -105,5 +140,15 @@ if [ -n "$np_open" ]; then
   exec open "$@"
 fi
 
-unset np_log np_inserts
+[ -z "$np_arch" ] || np_say "arch: $np_arch"
+unset np_log np_open
+# exec from a Rosetta shell keeps x86_64. arch is SIP-protected, so DYLD_* has to go in with -e.
+if [ -n "$np_arch" ]; then
+  if [ -n "$np_inserts" ]; then
+    set -- -e "DYLD_INSERT_LIBRARIES=$np_inserts" "$@"
+  fi
+  unset np_inserts
+  exec arch -"$np_arch" "$@"
+fi
+unset np_inserts
 exec "$@"
