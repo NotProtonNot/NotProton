@@ -510,7 +510,7 @@ int main(void) {
                "label   = A build\nvariant = Backend\n"
               "src     = trees/one\ndst     = lib/dxmt\n");
     ok(strcmp(vars_json(),
-              "[{k:\"one\",l:\"A build\",v:\"Backend\","
+              "[{k:\"one\",l:\"A build\",v:\"Backend\",b:\"dxmt\","
               "t:[\"notproton-26.3\",\"notproton-fex-rosetta\"]}]") == 0,
        "an x86_64 tree is offered to the tools that run x86_64, and not to the arm64 one");
 
@@ -557,6 +557,7 @@ int main(void) {
                "src = trees/dxvk\ndst = lib/dxvk\n");
     ok(strstr(vars_json(), "t:[\"notproton\",\"notproton-fex-rosetta\"]") != NULL,
        "a tree with i386 is offered to the FEX tool where its runner has no arm64 slot");
+    ok(strstr(vars_json(), "v:\"DXVK\",b:\"dxvk\",") != NULL, "lib/dxvk is DXVK's folder");
     clear_vars();
     make_dir("mkdir -p '%s/trees/sixtyfour/x86_64-windows'%s", g_home, "");
     make_asset("trees/sixtyfour/x86_64-windows/d3d9.dll");
@@ -588,6 +589,7 @@ int main(void) {
                "src = trees/armonly\ndst = lib/armonly\n");
     ok(strstr(vars_json(), "t:[\"notproton\"]") != NULL,
        "an arm64 tree is not offered to the Rosetta tool, even with no x86_64 slot");
+    ok(strstr(vars_json(), ",b:") == NULL, "a folder that is no graphics backend's names none");
     clear_vars();
     make_dir("mkdir -p '%s/Library/Application Support/notproton/runners/"
              "crossover-27.0-fex/CrossOver/lib/thirtytwo/i386-windows'%s", g_home, "");
@@ -709,7 +711,7 @@ int main(void) {
     make_dir("mkdir -p '%s/trees/emptytree'%s", g_home, "");
     write_var("onlyremove.conf",
               "[onlyremove]\nsrc = trees/emptytree\ndst = lib/dxmt\nremove = x86_64-windows/nvapi64.dll\n");
-    ok(strstr(vars_json(), "{k:\"onlyremove\",l:\"onlyremove\",v:\"onlyremove\",t:[\"notproton-26.3\"]}") != NULL,
+    ok(strstr(vars_json(), "{k:\"onlyremove\",l:\"onlyremove\",v:\"onlyremove\",b:\"dxmt\",t:[\"notproton-26.3\"]}") != NULL,
        "a variant that only removes is offered where the runner has the file");
 
     puts("== a tree holding nothing");

@@ -941,6 +941,51 @@ for (const form of Object.keys(FORMS)) {
          === 'NOTPROTON_RUNNER_VARIANT=one %command%',
        'and so is another runner\u2019s build of the variant being set');
 
+  {
+    // A variant of a graphics backend's folder is a choice of backend, so it sits in the
+    // Graphics dropdown under the backend it replaces.
+    const GVARS = JSON.stringify([
+      { k: 'async', l: 'DXVK async', v: 'DXVK', b: 'dxvk', t: ['notproton'] },
+      { k: 'dxmt-mod', l: 'DXMT patched', v: 'DXMT', b: 'dxmt', t: ['notproton'] },
+      { k: 'three', l: 'Build three', v: 'Loader', t: ['notproton'] },
+    ]).replace(/"(\w+)":/g, '$1:');
+    const { render: PG, written: gwritten } = panel(emit, form, undefined, { vars: GVARS });
+    const gnodes = opts => walk(PG({ details: details(opts) }));
+    const gdrop = opts => gnodes(opts).find(x => x.type === 'Dropdown');
+    const gwrite = (opts, data) => {
+      gwritten.length = 0;
+      gdrop(opts).props.onChange({ data });
+      return gwritten.length ? gwritten[0].opts : null;
+    };
+    t.ok(gdrop('').props.rgOptions.map(o => o.data).join(',')
+           === ',d3dmetal,dxmt,var:dxmt-mod,dxvk,var:async,wined3d',
+         'each graphics variant follows its backend');
+    t.ok(gdrop('').props.rgOptions.find(o => o.data === 'var:async').label === 'DXVK async',
+         'named by its label');
+    t.ok(!gnodes('').some(x => x.type === 'Dropdown' && ['DXVK', 'DXMT'].includes(x.props.label)),
+         'and not offered again under Developer');
+    t.ok(gnodes('').some(x => x.type === 'Dropdown' && x.props.label === 'Loader'),
+         'a variant of anything else stays under Developer');
+    t.ok(gwrite('', 'var:async')
+           === 'CX_GRAPHICS_BACKEND=dxvk NOTPROTON_RUNNER_VARIANT=async %command%',
+         'picking one sets its backend and the variant');
+    t.ok(gdrop('CX_GRAPHICS_BACKEND=dxvk NOTPROTON_RUNNER_VARIANT=async %command%')
+           .props.selectedOption === 'var:async',
+         'and shows as picked');
+    t.ok(gdrop('CX_GRAPHICS_BACKEND=dxmt NOTPROTON_RUNNER_VARIANT=async %command%')
+           .props.selectedOption === 'dxmt',
+         'a variant of another backend does not');
+    t.ok(gwrite('CX_GRAPHICS_BACKEND=dxvk NOTPROTON_RUNNER_VARIANT=async+three %command%', 'dxvk')
+           === 'CX_GRAPHICS_BACKEND=dxvk NOTPROTON_RUNNER_VARIANT=three %command%',
+         'the plain backend drops the variant and keeps the others');
+    t.ok(gwrite('CX_GRAPHICS_BACKEND=dxvk NOTPROTON_RUNNER_VARIANT=async %command%', 'var:dxmt-mod')
+           === 'CX_GRAPHICS_BACKEND=dxmt NOTPROTON_RUNNER_VARIANT=dxmt-mod %command%',
+         'another backend’s variant replaces it');
+    t.ok(gwrite('NOTPROTON_RUNNER_VARIANT=three %command%', 'dxmt')
+           === 'CX_GRAPHICS_BACKEND=dxmt NOTPROTON_RUNNER_VARIANT=three %command%',
+         'a backend with no variant leaves the others alone');
+  }
+
   const VFEATS = JSON.stringify([
     { k: 'NOTPROTON_HEADSET', l: 'Headset', on: '1', off: '', dep: '', d: '', va: ['one'], rn: 1 },
     { k: 'NOTPROTON_ELSEWHERE', l: 'Elsewhere', on: '1', off: '', dep: '', d: '', va: ['elsewhere'], rn: 1 },
