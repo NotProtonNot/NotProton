@@ -26,7 +26,7 @@ static const np_conf_spec_t kPlugin[] = {
     { "patch", 16, 0 },    { "variants", 8, 0 },    { "group", 1, 0 },
     { "improves", 16, 0 },  { "needed_for", 16, 0 }, { "launcher", 1, 0 },
     { "launch", 16, 0 },     { "present", 16, 0 },
-    { "prelaunch", 1, 0 },   { "postexit", 1, 0 },
+    { "prelaunch", 1, 0 },   { "postexit", 1, 0 },    { "name", 1, 0 },
     { NULL, 0, 0 }
 };
 
@@ -222,6 +222,14 @@ static int conf_has_app(const np_conf_rec_t *rec, const char *field, const char 
     while (np_conf_next(rec, &it, &n, &v))
         if (strcmp(n, field) == 0 && conf_for_app(v) == len && strncmp(v, want, len) == 0) return 1;
     return 0;
+}
+
+static int conf_name_ok(const char *v) {
+    size_t n = strlen(v);
+    if (!n || n > 64) return 0;
+    for (size_t i = 0; i < n; i++)
+        if ((unsigned char)v[i] < 0x20 || v[i] == 0x7f) return 0;
+    return 1;
 }
 
 static int conf_group_ok(const char *v) {
@@ -439,6 +447,10 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
         }
         if (strcmp(n, "group") == 0 && !conf_group_ok(v)) {
             *detail = "group";
+            return NP_CONF_BAD_VALUE;
+        }
+        if (strcmp(n, "name") == 0 && !conf_name_ok(v)) {
+            *detail = "name";
             return NP_CONF_BAD_VALUE;
         }
     }
