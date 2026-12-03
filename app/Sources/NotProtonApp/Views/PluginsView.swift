@@ -3,7 +3,7 @@ import SwiftUI
 struct PluginsView: View {
 
     @Environment(PluginsModel.self) private var model
-    @State private var selection: PluginFile.ID?
+    @State private var selection: PluginRow.ID?
 
     var body: some View {
         Group {
@@ -37,10 +37,10 @@ struct PluginsView: View {
         }
         .task { await model.load() }
         .onChange(of: model.plugins) { _, kept in
-            if let id = selection, !kept.contains(where: { $0.id == id }) { selection = nil }
+            if model.row(selection) == nil { selection = nil }
         }
         .confirmationDialog(
-            String(localized: "Move “\(model.pendingRemoval?.title ?? "")” to the Trash?"),
+            removalTitle,
             isPresented: asking,
             titleVisibility: .visible
         ) {
@@ -52,7 +52,11 @@ struct PluginsView: View {
             Button("Cancel", role: .cancel) { model.pendingRemoval = nil }
                 .keyboardShortcut(.defaultAction)
         } message: {
-            Text("Its .conf file goes to the Trash, with the files it requires from the plugins folder. Games stop loading it from their next launch.")
+            if case .category = model.pendingRemoval {
+                Text("Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch.")
+            } else {
+                Text("Its .conf file goes to the Trash, with the files it requires from the plugins folder. Games stop loading it from their next launch.")
+            }
         }
     }
 
@@ -64,8 +68,23 @@ struct PluginsView: View {
         }
     }
 
-    private var selected: PluginFile? {
-        model.plugins.first { $0.id == selection }
+    private var selected: PluginRow? { model.row(selection) }
+
+    // A tool belongs to the app that installed it.
+    private var deletable: PluginRow? {
+        if case .tool = selected { return nil }
+        return selected
+    }
+
+    private var removalTitle: String {
+        switch model.pendingRemoval {
+        case .category(let name, let files, _)?:
+            String(localized: "Move all \(files.count) \(name) plugins to the Trash?")
+        case .file(let file)?:
+            String(localized: "Move “\(file.title)” to the Trash?")
+        case .tool, nil:
+            ""
+        }
     }
 
     private var asking: Binding<Bool> {
@@ -78,15 +97,15 @@ struct PluginsView: View {
     @ViewBuilder
     private var strip: some View {
         Button("Reveal in Finder", systemImage: "folder") {
-            if let file = selected { model.reveal(file) }
+            if let row = selected { model.reveal(row) }
         }
         .disabled(selected == nil)
         .help("Show the selected plugin in the Finder.")
 
         Button("Delete", systemImage: "trash") {
-            if let file = selected { model.pendingRemoval = file }
+            if let row = deletable { model.pendingRemoval = row }
         }
-        .disabled(selected == nil || model.isLoading)
+        .disabled(deletable == nil || model.isLoading)
         .help("Move the selected plugin to the Trash.")
 
         Button("Open Plugins Folder", systemImage: "folder.badge.plus") {
@@ -102,43 +121,84 @@ struct PluginsView: View {
     }
 
     private var table: some View {
-        Table(model.plugins, selection: $selection) {
-            TableColumn("Plugin") { file in
-                Text(file.title).help(file.records.map(\.id).joined(separator: ", "))
+        Table(of: PluginRow.self, selection: $selection) {
+            TableColumn("Plugin") { row in
+                switch row {
+                case .category(let name, _, _): Text(name)
+                case .file(let file): Text(file.title).help(file.records.map(\.id).joined(separator: ", "))
+                case .tool(let tool): Text(tool.title)
+                }
             }
             .width(min: 80, ideal: 200)
 
-            TableColumn("File") { file in
-                Text(file.id).foregroundStyle(.secondary).help(file.url.path(percentEncoded: false))
-            }
-            .width(min: 60, ideal: 160)
-
-            TableColumn("Games") { file in
-                Text(file.apps.isEmpty ? String(localized: "All games") : file.apps.joined(separator: ", "))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-            }
-            .width(min: 60, ideal: 110)
-
-            TableColumn("Status") { file in
-                if let missing = model.missing(file) {
-                    Text("Missing \(missing)").foregroundStyle(.red).help(missing)
-                } else {
-                    Text("Ready").foregroundStyle(.secondary)
+            TableColumn("File") { row in
+                switch row {
+                case .category(_, let files, _):
+                    Text(files.count == 1 ? String(localized: "1 plugin") : String(localized: "\(files.count) plugins"))
+                        .foregroundStyle(.secondary)
+                case .file(let file):
+                    Text(file.id).foregroundStyle(.secondary).help(file.url.path(percentEncoded: false))
+                case .tool(let tool):
+                    Text(tool.url.lastPathComponent).foregroundStyle(.secondary).help(tool.url.path(percentEncoded: false))
                 }
             }
             .width(min: 60, ideal: 160)
+
+            TableColumn("Games") { row in
+                if case .file(let file) = row {
+                    Text(file.apps.isEmpty ? String(localized: "All games") : file.apps.joined(separator: ", "))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .width(min: 60, ideal: 110)
+
+            TableColumn("Status") { row in
+                if case .tool = row {
+                    Text("Compatibility tool").foregroundStyle(.secondary)
+                } else {
+                    status(row)
+                }
+            }
+            .width(min: 60, ideal: 160)
+        } rows: {
+            ForEach(model.rows) { row in
+                if case .category(_, let files, let tools) = row {
+                    DisclosureTableRow(row) {
+                        ForEach(tools) { TableRow(PluginRow.tool($0)) }
+                        ForEach(files) { TableRow(PluginRow.file($0)) }
+                    }
+                } else {
+                    TableRow(row)
+                }
+            }
         }
-        .contextMenu(forSelectionType: PluginFile.ID.self) { ids in
-            if let id = ids.first, ids.count == 1, let file = model.plugins.first(where: { $0.id == id }) {
-                Button("Reveal in Finder") { model.reveal(file) }
-                Divider()
-                Button("Delete", role: .destructive) { model.pendingRemoval = file }
-                    .disabled(model.isLoading)
+        .contextMenu(forSelectionType: PluginRow.ID.self) { ids in
+            if let id = ids.first, ids.count == 1, let row = model.row(id) {
+                Button("Reveal in Finder") { model.reveal(row) }
+                if case .tool = row {} else {
+                    Divider()
+                    Button("Delete", role: .destructive) { model.pendingRemoval = row }
+                        .disabled(model.isLoading)
+                }
             }
         }
         .onDeleteCommand {
-            if let file = selected { model.pendingRemoval = file }
+            if let row = deletable { model.pendingRemoval = row }
+        }
+    }
+
+    @ViewBuilder
+    private func status(_ row: PluginRow) -> some View {
+        let missing = row.files.compactMap { model.missing($0) }
+        if let first = missing.first {
+            if case .category = row {
+                Text("Missing files").foregroundStyle(.red).help(missing.joined(separator: "\n"))
+            } else {
+                Text("Missing \(first)").foregroundStyle(.red).help(first)
+            }
+        } else {
+            Text("Ready").foregroundStyle(.secondary)
         }
     }
 
