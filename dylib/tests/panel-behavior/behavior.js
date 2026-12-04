@@ -208,9 +208,11 @@ for (const form of Object.keys(FORMS)) {
   // Both flags are labeled DLSS, so a backend showing its own and its neighbor's
   // would put the same word on two rows.
   for (const b of ['', 'd3dmetal', 'dxmt', 'dxvk', 'wined3d']) {
-    const ls = toggles(nodes(b ? 'CX_GRAPHICS_BACKEND=' + b : ''));
-    t.ok(ls.filter(l => l === 'DLSS').length === (b === 'dxvk' || b === 'wined3d' ? 0 : 1),
-         `${b || 'automatic'} shows DLSS at most once (${ls.join(',')})`);
+    const rows = nodes(b ? 'CX_GRAPHICS_BACKEND=' + b : '').filter(x => x.props.label === 'DLSS');
+    const unavailable = b === 'dxvk' || b === 'wined3d';
+    t.ok(rows.length === 1 && (unavailable
+      ? rows[0].type === 'Field' && rows[0].props.description === 'Choose D3DMetal or DXMT to enable DLSS.'
+      : rows[0].type === 'Toggle'), `${b || 'automatic'} shows one DLSS row with ${unavailable ? 'guidance' : 'a toggle'}`);
   }
   // The row that writes the flag the chosen backend actually reads.
   const dlss = (b, key) => {

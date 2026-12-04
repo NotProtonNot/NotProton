@@ -1548,6 +1548,9 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "T(\"MTL_HUD_ENABLED\",npL(\"Metal HUD\",\"Metal 性能监视器\",\"Metal HUD\"))," \
     "dm&&T(\"D3DM_ENABLE_METALFX\",\"DLSS\")," \
     "\"dxmt\"===b&&T(\"DXMT_ENABLE_NVEXT\",\"DLSS\")," \
+    "!dm&&\"dxmt\"!==b&&XF(\"dlss-help\",\"DLSS\",fex?" \
+    "npL(\"Choose DXMT, or switch to Rosetta to use D3DMetal.\",\"请选择 DXMT，或切换到 Rosetta 后使用 D3DMetal。\",\"Scegli DXMT o passa a Rosetta per usare D3DMetal.\"):" \
+    "npL(\"Choose D3DMetal or DXMT to enable DLSS.\",\"请选择 D3DMetal 或 DXMT 以启用 DLSS。\",\"Scegli D3DMetal o DXMT per attivare DLSS.\"))," \
     "!fex&&D(\"ROSETTA_ADVERTISE_AVX\",npL(\"Advertise AVX2 to Rosetta\",\"向 Rosetta 声明 AVX2 支持\",\"Segnala AVX2 a Rosetta\"))," \
     "T(\"WINEMSYNC\",\"MSync\")," \
     "T(\"NOTPROTON_RETINA\",npL(\"High Resolution\",\"高分辨率\",\"Alta risoluzione\"))," \

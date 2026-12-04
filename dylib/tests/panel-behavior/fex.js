@@ -61,6 +61,9 @@ for (const form of Object.keys(FORMS)) {
     }
     t.ok(toggles(r).includes('DLSS') === !fex,
          `automatic ${fex ? 'hides' : 'shows'} the D3DMetal DLSS row`);
+    t.ok(r.some(x => x.type === 'Field' && x.props.label === 'DLSS' &&
+         x.props.description === 'Choose DXMT, or switch to Rosetta to use D3DMetal.') === fex,
+         'Automatic explains the available DLSS options under FEX');
 
     r = nodes('CX_GRAPHICS_BACKEND=d3dmetal D3DM_ENABLE_METALFX=1');
     const picked = r.find(x => x.type === 'Dropdown').props.selectedOption;
