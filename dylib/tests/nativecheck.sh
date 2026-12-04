@@ -24,8 +24,15 @@ GAME
 chmod +x "$work/game.sh"
 
 mkdir -p "$work/lib"
-for l in o p1 p2 p; do : > "$work/lib/$l.dylib"; done
-L=$work/lib
+echo 'int np_fixture;' | "${CC:-cc}" -arch arm64 -arch x86_64 -dynamiclib -x c -o "$work/lib/o.dylib" -
+for l in p1 p2 p; do cp "$work/lib/o.dylib" "$work/lib/$l.dylib"; done
+L=$(cd "$work/lib" && pwd)
+plugins="$work/home/Library/Application Support/notproton/plugins"
+mkdir -p "$plugins"
+for l in p1 p2 p gone arm x86; do
+  printf '[NOTPROTON_%s]\nlabel = %s\ninject = 1\nrequires = %s\n\n' "$(echo "$l" | tr "[:lower:]" "[:upper:]")" "$l" "$L/$l.dylib"
+done > "$plugins/50-test.conf"
+printf '[NOTPROTON_ENVONLY]\nlabel = Env only\nrequires = %s\n' "$L/o.dylib" > "$plugins/60-env.conf"
 
 run() {
   env -i PATH="$PATH" HOME="$work/home" NP_TEST_OUT="$work/got" \
@@ -42,6 +49,17 @@ ok "and with no overlay staged it still sees the plugins" \
    "$(run '' "$L/p1.dylib")" "$L/p1.dylib"
 ok "a plugin that is not there is left out" \
    "$(run "$L/o.dylib" "$L/gone.dylib:$L/p1.dylib")" "$L/o.dylib:$L/p1.dylib"
+ok "a library no installed plugin injects is left out" \
+   "$(run "$L/o.dylib" "$L/o.dylib:$L/p1.dylib")" "$L/o.dylib:$L/p1.dylib"
+cp "$L/o.dylib" "$L/stale.dylib"
+ok "so is one from a plugin that was removed" \
+   "$(run "" "$L/stale.dylib:$L/p1.dylib")" "$L/p1.dylib"
+ok "and that is logged" \
+   "$(grep -c "skipped $L/stale.dylib, no installed plugin injects it" "$work/home/Library/Application Support/notproton/notproton-native.log")" "1"
+mv "$plugins/50-test.conf" "$plugins/50-test.off"
+ok "with no plugins installed only the overlay goes in" \
+   "$(run "$L/o.dylib" "$L/p1.dylib")" "$L/o.dylib"
+mv "$plugins/50-test.off" "$plugins/50-test.conf"
 
 cat > "$work/plain.sh" <<'PLAIN'
 #!/bin/bash
@@ -115,7 +133,7 @@ ok "a .app that is not a directory is never handed to open" \
 printf '\317\372\355\376\007\000\000\001' > "$work/x86game"
 printf '\317\372\355\376\014\000\000\001' > "$L/arm.dylib"
 cp "$work/x86game" "$L/x86.dylib"
-mkdir -p "$work/home/Library/Application Support/notproton"
+: > "$work/home/Library/Application Support/notproton/notproton-native.log"
 env -i PATH="$PATH" HOME="$work/home" \
   NOTPROTON_PLUGIN_LIBS="$L/arm.dylib:$L/x86.dylib" \
   sh "$script" waitforexitandrun "$work/x86game" 2>/dev/null || true

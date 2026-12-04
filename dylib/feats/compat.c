@@ -752,7 +752,6 @@ static void remove_unlisted_tools(const char *tools_dir) {
     closedir(dir);
 }
 
-// Rewritten every launch so shim changes take effect.
 static int write_native_tool(const char *tools_dir) {
     char dir[576];
     snprintf(dir, sizeof(dir), "%s/%s", tools_dir, NATIVE_TOOL_NAME);
