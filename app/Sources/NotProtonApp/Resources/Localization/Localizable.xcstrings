@@ -2364,6 +2364,34 @@
         }
       }
     },
+    "Are you sure you want to delete %@?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Are you sure you want to delete %@?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Are you sure you want to delete %@?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Are you sure you want to delete %@?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Are you sure you want to delete %@?"
+          }
+        }
+      }
+    },
     "Are you sure you want to delete these %lld backups?" : {
       "localizations" : {
         "de" : {
@@ -2416,6 +2444,34 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "确定要删除此备份吗？"
+          }
+        }
+      }
+    },
+    "Are you sure you want to delete this plugin?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Are you sure you want to delete this plugin?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Are you sure you want to delete this plugin?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Are you sure you want to delete this plugin?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Are you sure you want to delete this plugin?"
           }
         }
       }
@@ -5923,34 +5979,6 @@
         }
       }
     },
-    "Its .conf file goes to the Trash, with the files it requires from the plugins folder. Games stop loading it from their next launch." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Its .conf file goes to the Trash, with the files it requires from the plugins folder. Games stop loading it from their next launch."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Its .conf file goes to the Trash, with the files it requires from the plugins folder. Games stop loading it from their next launch."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Its .conf file goes to the Trash, with the files it requires from the plugins folder. Games stop loading it from their next launch."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Its .conf file goes to the Trash, with the files it requires from the plugins folder. Games stop loading it from their next launch."
-          }
-        }
-      }
-    },
     "Its output was still open when it exited, so none was captured." : {
       "localizations" : {
         "de" : {
@@ -6703,6 +6731,34 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Move all %lld %@ plugins to the Trash?"
+          }
+        }
+      }
+    },
+    "Move the %@ plugin to the Trash?" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move the %@ plugin to the Trash?"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move the %@ plugin to the Trash?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move the %@ plugin to the Trash?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Move the %@ plugin to the Trash?"
           }
         }
       }
@@ -7882,34 +7938,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "顺序"
-          }
-        }
-      }
-    },
-    "Overlay shim" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Overlay-Shim"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shim de l'overlay"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Shim dell'overlay"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "游戏叠加层适配组件"
           }
         }
       }
@@ -12085,34 +12113,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "The trial version is not supported."
-          }
-        }
-      }
-    },
-    "Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch."
           }
         }
       }

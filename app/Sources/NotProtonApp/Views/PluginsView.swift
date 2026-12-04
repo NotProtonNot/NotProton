@@ -52,10 +52,10 @@ struct PluginsView: View {
             Button("Cancel", role: .cancel) { model.pendingRemoval = nil }
                 .keyboardShortcut(.defaultAction)
         } message: {
-            if case .category = model.pendingRemoval {
-                Text("Their .conf files go to the Trash, with the files they require from the plugins folder. Games stop loading them from their next launch.")
+            if case .category(_, let files, _) = model.pendingRemoval, files.count > 1 {
+                Text("Are you sure you want to delete \(files.map(\.title).formatted(.list(type: .and)))?")
             } else {
-                Text("Its .conf file goes to the Trash, with the files it requires from the plugins folder. Games stop loading it from their next launch.")
+                Text("Are you sure you want to delete this plugin?")
             }
         }
     }
@@ -78,6 +78,8 @@ struct PluginsView: View {
 
     private var removalTitle: String {
         switch model.pendingRemoval {
+        case .category(let name, let files, _)? where files.count == 1:
+            String(localized: "Move the \(name) plugin to the Trash?")
         case .category(let name, let files, _)?:
             String(localized: "Move all \(files.count) \(name) plugins to the Trash?")
         case .file(let file)?:

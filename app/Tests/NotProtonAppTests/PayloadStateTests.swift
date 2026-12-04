@@ -166,6 +166,9 @@ struct PayloadStateTests {
         #expect(!state(problem: "the manifest will not parse").isSteamComplete)
         #expect(state(missing: [built, valve], overlay: false, host: false).missingSteamFiles
             == ["x86_64-unix/lsteamclient.so", "overlay-shim.dylib", "plugin-host.dylib"])
+        #expect(state(missing: [built, valve], overlay: false, host: false).missingHelpers
+            == ["overlay-shim.dylib", "plugin-host.dylib"])
+        #expect(state(missing: [built, valve]).missingHelpers.isEmpty)
     }
 
     @Test("Missing entries are reported per origin")
