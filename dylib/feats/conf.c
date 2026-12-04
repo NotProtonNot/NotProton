@@ -27,7 +27,7 @@ static const np_conf_spec_t kPlugin[] = {
     { "improves", 16, 0 },  { "needed_for", 16, 0 }, { "launcher", 1, 0 },
     { "launch", 16, 0 },     { "present", 16, 0 },
     { "prelaunch", 1, 0 },   { "postexit", 1, 0 },    { "name", 1, 0 },
-    { "graphics_backends", 1, 0 },
+    { "graphics_backends", 1, 0 }, { "processes", 8, 0 },
     { NULL, 0, 0 }
 };
 
@@ -201,6 +201,14 @@ static int conf_name_ok(const char *v) {
     if (!n || n > 64) return 0;
     for (size_t i = 0; i < n; i++)
         if ((unsigned char)v[i] < 0x20 || v[i] == 0x7f) return 0;
+    return 1;
+}
+
+static int conf_process_ok(const char *v) {
+    size_t n = strlen(v);
+    if (!n || n > 64) return 0;
+    for (size_t i = 0; i < n; i++)
+        if ((unsigned char)v[i] < 0x20 || v[i] == 0x7f || strchr("/\\,|:", v[i])) return 0;
     return 1;
 }
 
@@ -441,6 +449,10 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
         }
         if (strcmp(n, "name") == 0 && !conf_name_ok(v)) {
             *detail = "name";
+            return NP_CONF_BAD_VALUE;
+        }
+        if (strcmp(n, "processes") == 0 && !conf_process_ok(v)) {
+            *detail = "processes";
             return NP_CONF_BAD_VALUE;
         }
         if (strcmp(n, "graphics_backends") == 0 && !conf_backends_ok(v)) {

@@ -504,6 +504,7 @@ NP_CONF_NAMES
       if (names[i] == "group" && !groupok(vals[i])) { detail = "group"; return "bad-value" }
       if (names[i] == "name" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/)) { detail = "name"; return "bad-value" }
       if (names[i] == "graphics_backends" && !backendsok(vals[i])) { detail = "graphics_backends"; return "bad-value" }
+      if (names[i] == "processes" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/ || vals[i] ~ /[\/\\,|:]/)) { detail = "processes"; return "bad-value" }
     }
     for (i = 1; i <= nkv; i++)
       if (names[i] == "needed_for" && (forapp(vals[i]) in rcs)) { detail = "needed_for"; return "bad-value" }
@@ -562,8 +563,8 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
-      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1 1 8 1 1", m, " ")
+      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends processes", f, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1 1 8 1 1 8", m, " ")
       split("label", req, " "); nreq = 1
     } else {
       split("label variant src dst build remove apps", f, " ")
@@ -1395,6 +1396,18 @@ np_feat_switched() {
   fi
   np_feat_son=$(np_feat_first "$1" on)
   [ "$np_feat_sv" = "${np_feat_son:-1}" ] || np_feat_shared_on "$1"
+}
+np_tab=$(printf '\t')
+np_pe_file() {
+  [ "$(od -An -v -tx1 -N2 "$1" 2>/dev/null | tr -d ' \n')" = 4d5a ]
+}
+# PE32+ with machine x86_64: the "PE\0\0" signature at e_lfanew, then 64 86, and 0b 02 after the file header.
+np_pe_x86_64() {
+  np_pe_at=$(od -An -v -tu4 -j60 -N4 "$1" 2>/dev/null | tr -d ' \n')
+  case "$np_pe_at" in ("" | *[!0-9]*) return 1 ;; esac
+  [ "$np_pe_at" -le 4096 ] || return 1
+  [ "$(od -An -v -tx1 -j"$np_pe_at" -N6 "$1" 2>/dev/null | tr -d ' \n')" = 504500006486 ] || return 1
+  [ "$(od -An -v -tx1 -j$((np_pe_at + 24)) -N2 "$1" 2>/dev/null | tr -d ' \n')" = 0b02 ]
 }
 np_macho_has_arch() {
   case "$2" in
@@ -3749,7 +3762,47 @@ np_feat_arch=arm64
 np_feat_dylibs=""
 np_feat_envs=""
 np_feat_patches=""
+np_feat_windlls=""
 np_feat_launcher=""
+# Into the exe Steam starts and any the plugin names; plugin-host's loader is x86_64 only for now.
+np_feat_windll() {
+  if [ "$np_feat_arch" != x86_64 ]; then
+    np_feat_log "$1 is skipped as Windows DLLs only load on Rosetta tools"
+    return
+  fi
+  if ! np_pe_x86_64 "$2"; then
+    np_feat_log "$1 is skipped as $2 isn't a 64-bit Windows DLL"
+    return
+  fi
+  case "$2" in
+    (*"|"* | *"$np_tab"*)
+      np_feat_log "$1 is skipped as $2 has a character the loader can't pass"
+      return ;;
+  esac
+  if ! printf '%s' "$2" | /usr/bin/iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; then
+    np_feat_log "$1 is skipped as $2 isn't valid UTF-8"
+    return
+  fi
+  np_feat_procs=""
+  np_feat_exe=$(basename "$3")
+  case "$np_feat_exe" in
+    (*[,"|"]* | *"$np_tab"*) np_feat_log "$1 can't name $np_feat_exe for the loader, only the processes it lists get it" ;;
+    (*) np_feat_procs=$np_feat_exe ;;
+  esac
+  while IFS= read -r np_feat_proc; do
+    [ -z "$np_feat_proc" ] || np_feat_procs="${np_feat_procs:+$np_feat_procs,}$np_feat_proc"
+  done <<NP_FEAT_PROCS
+$(np_conf_values "$np_conf_feat_table" "$1" processes)
+NP_FEAT_PROCS
+  # Wine names processes in NFC and a name from the disk can be NFD.
+  np_feat_procs=$(printf '%s' "$np_feat_procs" | /usr/bin/iconv -f UTF-8-MAC -t UTF-8 2>/dev/null) || np_feat_procs=""
+  if [ -z "$np_feat_procs" ]; then
+    np_feat_log "$1 is skipped as it has no process to load into"
+    return
+  fi
+  np_feat_windlls="${np_feat_windlls:+$np_feat_windlls|}$1$np_tab$np_feat_procs$np_tab$2"
+  np_feat_log "$1 loads $2 into $np_feat_procs"
+}
 np_prelaunch=""
 np_postexit=""
 np_postexit_due=0
@@ -3788,6 +3841,8 @@ while IFS= read -r np_feat_key; do
     np_feat_lib=$(np_feat_requires "$np_feat_key")
     if [ ! -f "$np_feat_lib" ]; then
       np_feat_log "$np_feat_key is skipped as it asks to load a dylib but doesn't name one"
+    elif np_pe_file "$np_feat_lib"; then
+      np_feat_windll "$np_feat_key" "$np_feat_lib" "${1:-}"
     elif [ "${np_feat_lib#*:}" != "$np_feat_lib" ]; then
       np_feat_log "$np_feat_key is skipped as $np_feat_lib has a colon in it"
     elif ! np_macho_has_arch "$np_feat_lib" "$np_feat_arch"; then
@@ -3933,13 +3988,15 @@ $np_feat_list
 NP_FEAT_LIST
 
 np_plugin_host="$np_support/plugin-host.dylib"
-if [ -n "$np_feat_patches" ]; then
+if [ -n "$np_feat_patches" ] || [ -n "$np_feat_windlls" ]; then
   if [ -f "$np_plugin_host" ]; then
     np_feat_dylibs="$np_plugin_host${np_feat_dylibs:+:$np_feat_dylibs}"
-    np_feat_envs="NOTPROTON_PLUGIN_PATCHES=$np_feat_patches
+    [ -z "$np_feat_patches" ] || np_feat_envs="NOTPROTON_PLUGIN_PATCHES=$np_feat_patches
+$np_feat_envs"
+    [ -z "$np_feat_windlls" ] || np_feat_envs="NOTPROTON_PLUGIN_DLLS=$np_feat_windlls
 $np_feat_envs"
   else
-    np_feat_log "plugin patches are skipped as $np_plugin_host is missing"
+    np_feat_log "plugin patches and Windows DLLs are skipped as $np_plugin_host is missing"
   fi
 fi
 # FEX's wine drops DYLD_INSERT_LIBRARIES, so the patched ntdll loads the plugin dylibs instead

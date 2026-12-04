@@ -709,5 +709,82 @@ ok "and the log says why" "$(grep -c 'NOTPROTON_VK is on but is skipped as it is
 ok "D3DMetal on an arm64 runner counts as Automatic" \
    "$(run NOTPROTON_VK=1 CX_GRAPHICS_BACKEND=d3dmetal wine_unix="$work/aarch64-unix" | grep -c '^VK_DRIVER=kk$')" "1"
 
+reset
+pe() {
+  { printf 'MZ'; head -c 58 /dev/zero; printf '\100\000\000\000'; printf 'PE\000\000%b' "$2"
+    head -c 18 /dev/zero; printf '%b' "$3"; head -c 64 /dev/zero; } > "$1"
+}
+pe "$work/lib/fix.dll" '\144\206' '\013\002'
+pe "$work/lib/fix32.dll" '\114\001' '\013\001'
+mkdir -p "$work/lib/a|b"
+pe "$work/lib/a|b/fix.dll" '\144\206' '\013\002'
+conf 10-dll.conf <<EOF
+[NOTPROTON_DLL]
+label = DLL
+requires = $work/lib/fix.dll
+inject = 1
+processes = Real Game.exe
+processes = other.exe
+[NOTPROTON_DLLSPACE]
+label = Space
+requires = $work/lib/a b/fix.dll
+inject = 1
+[NOTPROTON_DLLUTF]
+label = Utf
+requires = $work/lib/é/fix.dll
+inject = 1
+[NOTPROTON_DLL32]
+label = DLL32
+requires = $work/lib/fix32.dll
+inject = 1
+[NOTPROTON_DLLPIPE]
+label = Pipe
+requires = $work/lib/a|b/fix.dll
+inject = 1
+EOF
+fat_dylib "$work/Library/Application Support/notproton/plugin-host.dylib"
+host="$work/Library/Application Support/notproton/plugin-host.dylib"
+# shellcheck disable=SC2016 # expanded by the inner shell
+run_game() {
+  env -i PATH="$PATH" HOME="$work" np_support="$work/Library/Application Support/notproton" \
+    log="$work/log" WINEPREFIX="$work/pfx" WINEDLLOVERRIDES="" \
+    wine_unix="$work/x86_64-unix" np_flavor=rosetta "$@" \
+    sh -c 'w=$1; shift; set -e; . "$w/block.sh"; printf "%s\n%s\n%s" "$WINEDLLOVERRIDES" "$np_feat_dylibs" "$np_feat_envs"' \
+    sh "$work" "${game_exe:-/games/Game/Game_steam.exe}"
+}
+: > "$work/log"
+out=$(run_game NOTPROTON_DLL=1)
+tab=$(printf '\t')
+ok "a Windows DLL goes to plugin-host, not into the dylibs" "$(line "$out" 2)" "$host"
+ok "for the exe Steam starts and the ones the plugin names" \
+   "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=')" \
+   "NOTPROTON_PLUGIN_DLLS=NOTPROTON_DLL${tab}Game_steam.exe,Real Game.exe,other.exe${tab}$work/lib/fix.dll"
+out=$(run_game NOTPROTON_DLL=1 wine_unix="$work/aarch64-unix")
+ok "FEX skips it" "$(printf '%s\n' "$out" | grep -c '^NOTPROTON_PLUGIN_DLLS=')" "0"
+ok "and says so" "$(grep -c 'DLL is skipped as Windows DLLs only load on Rosetta tools' "$work/log")" "1"
+out=$(run_game NOTPROTON_DLL32=1 NOTPROTON_DLLPIPE=1)
+ok "a 32-bit DLL or a path the list can't carry is skipped" "$(line "$out" 2)" ""
+ok "with the reasons logged" \
+   "$(grep -c 'DLL32 is skipped as .* isn.t a 64-bit Windows DLL\|DLLPIPE is skipped as .* has a character' "$work/log")" "2"
+mkdir -p "$work/lib/a b" "$work/lib/é"
+cp "$work/lib/fix.dll" "$work/lib/a b/fix.dll"
+cp "$work/lib/fix.dll" "$work/lib/é/fix.dll"
+: > "$work/log"
+out=$(run_game NOTPROTON_DLLSPACE=1 NOTPROTON_DLLUTF=1 LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8)
+ok "paths with a space or non-ASCII load in a UTF-8 locale, as Steam starts it" \
+   "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=')" \
+   "NOTPROTON_PLUGIN_DLLS=NOTPROTON_DLLSPACE${tab}Game_steam.exe${tab}$work/lib/a b/fix.dll|NOTPROTON_DLLUTF${tab}Game_steam.exe${tab}$work/lib/é/fix.dll"
+out=$(game_exe="/games/Gâme/$(printf 'Ga\314\202me.exe')" run_game NOTPROTON_DLLSPACE=1 LANG=en_US.UTF-8)
+ok "a decomposed exe name is passed composed, as Wine names the process" \
+   "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=' | cut -f2)" "$(printf 'G\303\242me.exe')"
+: > "$work/log"
+out=$(game_exe="/games/G/a,b.exe" run_game NOTPROTON_DLLSPACE=1)
+ok "an exe name the list can't carry leaves nothing to load into" "$(printf '%s\n' "$out" | grep -c '^NOTPROTON_PLUGIN_DLLS=')" "0"
+ok "and the log says so" "$(grep -c 'DLLSPACE is skipped as it has no process to load into' "$work/log")" "1"
+out=$(game_exe="/games/G/a,b.exe" run_game NOTPROTON_DLL=1)
+ok "but the processes the plugin names still get it" \
+   "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=' | cut -f2)" "Real Game.exe,other.exe"
+rm -f "$host"
+
 [ "$fail" -eq 0 ] || exit 1
 echo "==> featstagecheck: plugins stage into the prefix and extend the overrides"
