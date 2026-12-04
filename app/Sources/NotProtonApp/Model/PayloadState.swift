@@ -20,7 +20,11 @@ struct PayloadState: Sendable {
     }
 
     var missingSteamFiles: [String] {
-        var names = missing(origin: .built).map(\.path)
+        missing(origin: .built).map(\.path) + missingHelpers
+    }
+
+    var missingHelpers: [String] {
+        var names: [String] = []
         if !overlayShimPresent { names.append("overlay-shim.dylib") }
         if !pluginHostPresent { names.append("plugin-host.dylib") }
         if !iconmakerPresent { names.append("iconmaker") }

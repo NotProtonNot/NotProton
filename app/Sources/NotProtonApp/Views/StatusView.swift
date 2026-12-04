@@ -745,8 +745,8 @@ struct StatusView: View {
             }
         } else {
             Section("NotProton Components") {
-                if !payload.missing.isEmpty {
-                    let names = payload.missing.map(\.path).joined(separator: ", ")
+                if !payload.missing.isEmpty || !payload.missingHelpers.isEmpty {
+                    let names = (payload.missing.map(\.path) + payload.missingHelpers).joined(separator: ", ")
                     StatusRow(
                         title: String(localized: "Missing."),
                         value: names,
@@ -754,9 +754,6 @@ struct StatusView: View {
                         action: payload.missing.contains(where: { $0.origin.isFetchable })
                             ? fetchAction() : nil
                     )
-                }
-                if !payload.overlayShimPresent {
-                    StatusRow(title: String(localized: "Overlay shim"), value: String(localized: "Missing."), tone: .bad)
                 }
                 if payload.signatureDatabase == nil {
                     StatusRow(title: String(localized: "Signature database"), value: String(localized: "Missing."), tone: .bad)
