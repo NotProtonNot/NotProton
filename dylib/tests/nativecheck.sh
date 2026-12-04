@@ -24,7 +24,8 @@ GAME
 chmod +x "$work/game.sh"
 
 mkdir -p "$work/lib"
-for l in o p1 p2 p; do : > "$work/lib/$l.dylib"; done
+echo 'int np_fixture;' | "${CC:-cc}" -arch arm64 -arch x86_64 -dynamiclib -x c -o "$work/lib/o.dylib" -
+for l in p1 p2 p; do cp "$work/lib/o.dylib" "$work/lib/$l.dylib"; done
 L=$work/lib
 
 run() {
