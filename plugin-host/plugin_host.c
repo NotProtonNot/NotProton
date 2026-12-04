@@ -450,6 +450,22 @@ static int find_patch(const struct image *img, const struct patch *p, uintptr_t 
     return total;
 }
 
+// mprotect + memcpy faults running threads on arm64 (no RWX).
+static int swap_page(uintptr_t page, uintptr_t page_size, uintptr_t addr, const unsigned char *src,
+                     size_t len, vm_prot_t prot) {
+    mach_vm_address_t copy = 0, at = page;
+    vm_prot_t cur, max;
+    if (mach_vm_allocate(mach_task_self(), &copy, page_size, VM_FLAGS_ANYWHERE) != KERN_SUCCESS) return 0;
+    memcpy((void *)copy, (const void *)page, page_size);
+    memcpy((void *)(copy + (addr - page)), src, len);
+    int ok = mach_vm_protect(mach_task_self(), copy, page_size, FALSE, prot) == KERN_SUCCESS
+             && mach_vm_remap(mach_task_self(), &at, page_size, 0, VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE,
+                              mach_task_self(), copy, TRUE, &cur, &max, VM_INHERIT_COPY) == KERN_SUCCESS;
+    mach_vm_deallocate(mach_task_self(), copy, page_size);
+    if (ok) sys_icache_invalidate((void *)addr, len);
+    return ok;
+}
+
 static int write_bytes(uintptr_t addr, const unsigned char *src, size_t len) {
     uintptr_t page_size = (uintptr_t)getpagesize();
     while (len) {
@@ -458,14 +474,17 @@ static int write_bytes(uintptr_t addr, const unsigned char *src, size_t len) {
         vm_prot_t prot;
         if (chunk > len) chunk = len;
         if (!region_at(page, &start, &size, &prot) || start > page) return 0;
-        if (mach_vm_protect(mach_task_self(), page, page_size, FALSE,
-                            VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE | VM_PROT_COPY) != KERN_SUCCESS
-            && mach_vm_protect(mach_task_self(), page, page_size, FALSE,
-                               VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY) != KERN_SUCCESS)
-            return 0;
-        memcpy((void *)addr, src, chunk);
-        sys_icache_invalidate((void *)addr, chunk);
-        if (mach_vm_protect(mach_task_self(), page, page_size, FALSE, prot) != KERN_SUCCESS) return 0;
+        int rwx = mach_vm_protect(mach_task_self(), page, page_size, FALSE,
+                                  VM_PROT_READ | VM_PROT_WRITE | VM_PROT_EXECUTE | VM_PROT_COPY) == KERN_SUCCESS;
+        if (rwx || (prot & (VM_PROT_READ | VM_PROT_EXECUTE | VM_PROT_WRITE)) != (VM_PROT_READ | VM_PROT_EXECUTE)
+            || !swap_page(page, page_size, addr, src, chunk, prot)) {
+            if (!rwx && mach_vm_protect(mach_task_self(), page, page_size, FALSE,
+                                        VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY) != KERN_SUCCESS)
+                return 0;
+            memcpy((void *)addr, src, chunk);
+            sys_icache_invalidate((void *)addr, chunk);
+            if (mach_vm_protect(mach_task_self(), page, page_size, FALSE, prot) != KERN_SUCCESS) return 0;
+        }
         addr += chunk;
         src += chunk;
         len -= chunk;
