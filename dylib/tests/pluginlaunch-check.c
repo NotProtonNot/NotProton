@@ -33,6 +33,13 @@ static char launcher_exe[PATH_MAX], game_exe[PATH_MAX];
 
 static const char *tool_dir = "/t/notproton-fex-1";
 const char *np_compat_app_tool_dir(uint32_t appid) { (void)appid; return tool_dir; }
+static const char *tool_flavor_of = "fex";
+size_t np_compat_tool_flavors(const char **names, const char **flavors, size_t max) {
+    if (!max || !tool_dir) return 0;
+    names[0] = strrchr(tool_dir, '/') + 1;
+    flavors[0] = tool_flavor_of;
+    return 1;
+}
 void *np_compat_manager(void) { return NULL; }
 void *np_compat_user(const void *compat_mgr) { (void)compat_mgr; return NULL; }
 const char *np_usershortcuts_exe(const void *user, uint32_t appid) {
@@ -68,9 +75,11 @@ static void make_home(void) {
     make_conf();
 }
 
+static const char *lead = "A=1 NOTPROTON_T=1";
+
 static char *cmd_for(const char *exe, const char *tail) {
     static char cmd[PATH_MAX * 2];
-    snprintf(cmd, sizeof cmd, "A=1 '/t/.'/run waitforexitandrun \"%s/%s\"%s", home, exe, tail);
+    snprintf(cmd, sizeof cmd, "%s '/t/.'/run waitforexitandrun \"%s/%s\"%s", lead, home, exe, tail);
     return cmd;
 }
 
@@ -154,6 +163,35 @@ int main(void) {
     free(json);
     make_conf();
 
+    printf("== the run script's tool rule ==\n");
+    static const struct { const char *conf, *what; int offered; } rule[] = {
+        { "compatible_with = notproton-26*\n", "compatible_with that doesn't match", 0 },
+        { "compatible_with = np-native\n", "compatible_with for another tool", 0 },
+        { "compatible_with = notproton-fex*\n", "compatible_with that matches", 1 },
+        { "tools = fex\n", "the tool's flavor", 1 },
+        { "tools = rosetta\n", "another flavor", 0 },
+        { "", "naming no tool, on a FEX tool", 1 },
+        { "depends = NOTPROTON_BASE\n", "inherited through depends", 0 },
+    };
+    for (size_t i = 0; i < sizeof rule / sizeof rule[0]; i++) {
+        char conf[512];
+        snprintf(conf, sizeof conf,
+                 "[NOTPROTON_BASE]\nlabel = Base\ncompatible_with = notproton-26*\n"
+                 "[NOTPROTON_T]\nlabel = T\n%slaunch = Launcher = launcher.exe =\n", rule[i].conf);
+        put_file("Library/Application Support/notproton/plugins/t.conf", conf);
+        json = np_pluginlaunch_json(LAUNCHER);
+        check(json && (strstr(json, "\"l\":\"Launcher\"") != NULL) == rule[i].offered, rule[i].what);
+        free(json);
+    }
+    tool_flavor_of = "native";
+    put_file("Library/Application Support/notproton/plugins/t.conf",
+             "[NOTPROTON_T]\nlabel = T\nlaunch = Launcher = launcher.exe =\n");
+    json = np_pluginlaunch_json(LAUNCHER);
+    check(json && strcmp(json, "[]") == 0, "naming no tool, on a tool that isn't rosetta or fex");
+    free(json);
+    tool_flavor_of = "fex";
+    make_conf();
+
     printf("== a pick must be one of the shortcut's choices ==\n");
     check(!np_pluginlaunch_pick(LAUNCHER, "--game=none"), "a choice whose file is missing is refused");
     check(!np_pluginlaunch_pick(LAUNCHER, "; rm -rf ~"), "arguments no plugin declared are refused");
@@ -166,11 +204,53 @@ int main(void) {
     check(np_pluginlaunch_pick(LAUNCHER, "--game=g \"two words\""), "the game's choice is taken");
     check(took(cmd_for("hub/games/g.exe", ""), NULL), "another shortcut's launch is left alone");
     char want[PATH_MAX * 2];
-    snprintf(want, sizeof want, "A=1 '/t/.'/run waitforexitandrun \"%s/hub/launcher.exe\""
+    snprintf(want, sizeof want, "A=1 NOTPROTON_T=1 '/t/.'/run waitforexitandrun \"%s/hub/launcher.exe\""
              " --game=g \"two words\" | tee /tmp/log", home);
     check(took(cmd_for("hub/launcher.exe", " | tee /tmp/log"), want),
           "they land as written right after the exe, ahead of the rest of the line");
     check(took(cmd_for("hub/launcher.exe", ""), NULL), "the next launch is plain again");
+
+    printf("== only a row that's on for the launch adds its arguments ==\n");
+    np_pluginlaunch_pick(LAUNCHER, "--game=g \"two words\"");
+    lead = "A=1";
+    check(took(cmd_for("hub/launcher.exe", ""), NULL), "a row that's off adds nothing");
+    check(took(cmd_for("hub/launcher.exe", ""), NULL), "and the pick is used up");
+    np_pluginlaunch_pick(LAUNCHER, "--game=g \"two words\"");
+    lead = "NOTPROTON_T=0";
+    check(took(cmd_for("hub/launcher.exe", ""), NULL), "nor does another value");
+    np_pluginlaunch_pick(LAUNCHER, "--game=g \"two words\"");
+    lead = "A=1";
+    check(took(cmd_for("hub/launcher.exe", " NOTPROTON_T=1"), NULL), "nor the row after the game");
+    np_pluginlaunch_pick(LAUNCHER, "--game=g \"two words\"");
+    lead = "NOTPROTON_T='1'";
+    snprintf(want, sizeof want, "NOTPROTON_T='1' '/t/.'/run waitforexitandrun \"%s/hub/launcher.exe\""
+             " --game=g \"two words\"", home);
+    check(took(cmd_for("hub/launcher.exe", ""), want), "a quoted value is on too");
+
+    printf("== the shell gets a choice's backslashes doubled, as Steam's own ==\n");
+    put_file("Library/Application Support/notproton/plugins/t.conf",
+             "[NOTPROTON_T]\nlabel = T\nlaunch = Cfg = games/g.exe = -cfg C:\\x\\y.cfg\n");
+    lead = "NOTPROTON_T=1";
+    check(np_pluginlaunch_pick(LAUNCHER, "-cfg C:\\x\\y.cfg"), "a choice with backslashes is picked");
+    snprintf(want, sizeof want, "NOTPROTON_T=1 '/t/.'/run waitforexitandrun \"%s/hub/launcher.exe\""
+             " -cfg C:\\\\x\\\\y.cfg", home);
+    check(took(cmd_for("hub/launcher.exe", ""), want), "and its backslashes are doubled");
+    make_conf();
+    lead = "A=1 NOTPROTON_T=1";
+
+    printf("== the pick goes after the whole exe ==\n");
+    snprintf(launcher_exe, sizeof launcher_exe, "%s/hub/launcher.exe", home);
+    np_pluginlaunch_pick(LAUNCHER, "--game=g \"two words\"");
+    snprintf(want, sizeof want, "A=1 NOTPROTON_T=1 '/t/.'/run waitforexitandrun \"%s/hub/launcher.exe\""
+             " --game=g \"two words\"", home);
+    check(took(cmd_for("hub/launcher.exe", ""), want), "an exe saved without quotes lands after the quote");
+    np_pluginlaunch_pick(LAUNCHER, "--game=g \"two words\"");
+    char other[PATH_MAX * 2];
+    snprintf(other, sizeof other, "%s '/t/.'/run waitforexitandrun \"/elsewhere%s/hub/launcher.exe\"", lead, home);
+    check(took(other, NULL), "a path that only ends the same is left alone");
+    check(took(cmd_for("hub/launcher.exe.bak", ""), NULL), "so is one that only starts the same");
+    snprintf(launcher_exe, sizeof launcher_exe, "\"%s/hub/launcher.exe\"", home);
+    np_pluginlaunch_pick(LAUNCHER, "");
 
     printf("== a pick that isn't used goes away ==\n");
     np_pluginlaunch_pick(LAUNCHER, "--game=g \"two words\"");

@@ -758,6 +758,44 @@ static void tool_launch_cases(void) {
     check(!np_compat_runs_tool(NULL), "no command line is no tool launch");
 }
 
+static uint8_t *g_app_tool;
+
+static void *stub_tool_for_app(void *mgr, uint32_t appid) {
+    (void)mgr;
+    return appid == 7 ? g_app_tool : NULL;
+}
+
+static void app_tool_cases(void) {
+    static const struct { const char *dir; int want; } dirs[] = {
+        { "/t/compatibilitytools.d/notproton", 1 },
+        { "/t/compatibilitytools.d/fexmac", 1 },
+        { "/t/compatibilitytools.d/np-native/", 1 },
+        { "/t/compatibilitytools.d/proton-other/.", 1 },
+        { "/t/steamapps/common/Proton 9.0", 0 },
+        { "/t/compatibilitytools.d/fexmac/sub", 0 },
+        { "/t/compatibilitytools.d/", 0 },
+        { NULL, 0 },
+    };
+    void *saved = g_manager;
+    g_manager = build_manager(1, -1);
+    g_app_tool = entries;
+    np_compat_set_find_tool_fn((uintptr_t)stub_tool_for_app);
+    for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
+        *(const char **)(entries + np_compat_tool_off(COMPAT_TOOL_INSTALL_OFF)) = dirs[i].dir;
+        check(np_compat_app_runs_any_tool(7) == dirs[i].want, dirs[i].dir ? dirs[i].dir : "no install folder");
+        if (dirs[i].dir) {
+            char cmd[256];
+            size_t len = strlen(dirs[i].dir);
+            while (len && (dirs[i].dir[len - 1] == '/' || dirs[i].dir[len - 1] == '.')) len--;
+            snprintf(cmd, sizeof cmd, "'%.*s/.'/run waitforexitandrun '/g/game.exe'", (int)len, dirs[i].dir);
+            check(np_compat_runs_tool(cmd) == dirs[i].want, "its launch gets the shell exactly when its arguments are doubled");
+        }
+    }
+    check(!np_compat_app_runs_any_tool(8), "an app with no tool has nothing doubled");
+    np_compat_set_find_tool_fn(0);
+    g_manager = saved;
+}
+
 static int put(const char *dir, const char *name, const char *text) {
     char path[768];
     snprintf(path, sizeof(path), "%s/%s", dir, name);
@@ -1102,6 +1140,7 @@ int main(void) {
     adopted_tool_cases();
     native_tool_cases();
     tool_launch_cases();
+    app_tool_cases();
     stale_tool_cases();
     installed_fn_cases();
     shortcut_probe_cases();

@@ -116,7 +116,7 @@ static uint64_t np_hook_vr_support(void *self, uint32_t appid, char **arguments)
     }
     uint64_t ret = orig(self, appid, arguments);
 
-    if (!np_shell_wrapped || !arguments || !*arguments || !np_compat_app_runs_tool(appid))
+    if (!np_shell_wrapped || !arguments || !*arguments || !np_compat_app_runs_any_tool(appid))
         return ret;
     size_t extra = np_count_backslashes(*arguments);
     if (!extra)

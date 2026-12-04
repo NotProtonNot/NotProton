@@ -40,7 +40,7 @@ int np_compat_runs_tool(const char *cmd) {
 
 static int app_tool = 1;
 
-int np_compat_app_runs_tool(uint32_t appid) {
+int np_compat_app_runs_any_tool(uint32_t appid) {
     (void)appid;
     return app_tool;
 }
