@@ -837,6 +837,175 @@ static int api_redirect(const struct mach_header_64 *mh, intptr_t slide, const c
     return 1;
 }
 
+#define DLLS_MAX 8
+#define DLL_PATH_LEN 1024
+#define DLL_PROCS_LEN 512
+
+struct windll {
+    char plugin[NAME_LEN];
+    uint16_t procs[DLL_PROCS_LEN];
+    uint16_t path[DLL_PATH_LEN];
+};
+static struct windll g_dlls[DLLS_MAX];
+static int g_ndlls;
+
+typedef int32_t (*query_process_fn)(void *process, uint32_t cls, void *info, uint32_t size, uint32_t *ret);
+typedef int32_t (*queue_apc_fn)(void *thread, uintptr_t fn, uintptr_t a1, uintptr_t a2, uintptr_t a3);
+static query_process_fn g_query_process;
+static queue_apc_fn g_queue_apc;
+
+static long utf8_to_16(const char *s, size_t n, uint16_t *out, size_t cap, int slashes) {
+    size_t k = 0;
+    for (size_t i = 0; i < n;) {
+        unsigned char c = (unsigned char)s[i];
+        uint32_t cp;
+        size_t len;
+        if (c < 0x80) cp = c, len = 1;
+        else if (c >= 0xc2 && c < 0xe0) cp = c & 0x1f, len = 2;
+        else if (c >= 0xe0 && c < 0xf0) cp = c & 0x0f, len = 3;
+        else if (c >= 0xf0 && c < 0xf5) cp = c & 0x07, len = 4;
+        else return -1;
+        if (len > n - i) return -1;
+        for (size_t j = 1; j < len; j++) {
+            unsigned char t = (unsigned char)s[i + j];
+            if ((t & 0xc0) != 0x80) return -1;
+            cp = cp << 6 | (t & 0x3f);
+        }
+        if ((len == 3 && cp < 0x800) || (len == 4 && (cp < 0x10000 || cp > 0x10ffff))
+            || (cp >= 0xd800 && cp < 0xe000)) return -1;
+        i += len;
+        if (cp >= 0x10000) {
+            if (k + 2 >= cap) return -1;
+            cp -= 0x10000;
+            out[k++] = (uint16_t)(0xd800 | cp >> 10);
+            out[k++] = (uint16_t)(0xdc00 | (cp & 0x3ff));
+        } else {
+            if (k + 1 >= cap) return -1;
+            out[k++] = slashes && cp == '/' ? '\\' : (uint16_t)cp;
+        }
+    }
+    out[k] = 0;
+    return (long)k;
+}
+
+static void utf16_to_8(const uint16_t *w, size_t n, char *out, size_t cap) {
+    size_t k = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t cp = w[i];
+        if (cp >= 0xd800 && cp < 0xdc00 && i + 1 < n && w[i + 1] >= 0xdc00 && w[i + 1] < 0xe000)
+            cp = 0x10000 + ((cp - 0xd800) << 10) + (w[++i] - 0xdc00);
+        else if (cp >= 0xd800 && cp < 0xe000) cp = '?';
+        unsigned char b[4];
+        size_t len = cp < 0x80 ? 1 : cp < 0x800 ? 2 : cp < 0x10000 ? 3 : 4;
+        if (k + len >= cap) break;
+        if (len == 1) b[0] = (unsigned char)cp;
+        else {
+            for (size_t j = len - 1; j > 0; j--, cp >>= 6) b[j] = (unsigned char)(0x80 | (cp & 0x3f));
+            b[0] = (unsigned char)((0xf00 >> len) | cp);
+        }
+        memcpy(out + k, b, len);
+        k += len;
+    }
+    out[k] = 0;
+}
+
+// NOTPROTON_PLUGIN_DLLS: "plugin\tproc,proc\t/unix/path.dll" entries joined by '|', in UTF-8.
+static void parse_dlls(const char *spec) {
+    static const char prefix[] = "\\\\?\\unix";
+    while (*spec && g_ndlls < DLLS_MAX) {
+        const char *end = strchr(spec, '|');
+        if (!end) end = spec + strlen(spec);
+        const char *t1 = memchr(spec, '\t', (size_t)(end - spec));
+        const char *t2 = t1 ? memchr(t1 + 1, '\t', (size_t)(end - t1 - 1)) : NULL;
+        struct windll *d = &g_dlls[g_ndlls];
+        size_t pn = t1 ? (size_t)(t1 - spec) : 0, k = sizeof(prefix) - 1;
+        for (size_t i = 0; i < k; i++) d->path[i] = (uint8_t)prefix[i];
+        if (!t2 || !pn || pn >= NAME_LEN || t2 == t1 + 1 || t2[1] != '/'
+            || utf8_to_16(t1 + 1, (size_t)(t2 - t1 - 1), d->procs, DLL_PROCS_LEN, 0) < 0
+            || utf8_to_16(t2 + 1, (size_t)(end - t2 - 1), d->path + k, DLL_PATH_LEN - k, 1) < 0) {
+            host_log("a Windows DLL entry can't be read, skipped: %.*s", (int)(end - spec), spec);
+        } else {
+            memcpy(d->plugin, spec, pn);
+            d->plugin[pn] = 0;
+            g_ndlls++;
+        }
+        spec = *end ? end + 1 : end;
+    }
+}
+
+static uint16_t fold16(uint16_t c) { return c >= 'A' && c <= 'Z' ? (uint16_t)(c + 32) : c; }
+
+static int proc_listed(const uint16_t *procs, const uint16_t *exe, size_t n) {
+    for (const uint16_t *p = procs; *p;) {
+        size_t len = 0;
+        while (p[len] && p[len] != ',') len++;
+        int same = len == n;
+        for (size_t i = 0; same && i < n; i++) same = fold16(p[i]) == fold16(exe[i]);
+        if (same) return 1;
+        p += len + (p[len] ? 1 : 0);
+    }
+    return 0;
+}
+
+// The export's address, or 0. Wine maps PE images whole, so RVAs are plain offsets.
+static uintptr_t pe_export(uintptr_t base, const char *dll, const char *name) {
+    unsigned char h[0x400];
+    if (!copy_in(base, h, sizeof(h)) || h[0] != 'M' || h[1] != 'Z') return 0;
+    uint32_t nt = rd32(h + 0x3c);
+    if (nt > sizeof(h) - 0x90 || rd32(h + nt) != 0x4550 || rd16(h + nt + 4) != 0x8664) return 0;
+    if (rd16(h + nt + 0x18) != 0x20b) return 0;
+    uint32_t dir = rd32(h + nt + 0x88), dsize = rd32(h + nt + 0x8c);
+    unsigned char e[40];
+    char got[NAME_LEN];
+    if (!dir || dsize < sizeof(e) || !copy_in(base + dir, e, sizeof(e))) return 0;
+    if (!copy_in(base + rd32(e + 12), got, sizeof(got))) return 0;
+    got[NAME_LEN - 1] = 0;
+    if (strcasecmp(got, dll) != 0) return 0;
+    uint32_t count = rd32(e + 24), funcs = rd32(e + 28), names = rd32(e + 32), ords = rd32(e + 36);
+    size_t want = strlen(name) + 1;
+    for (uint32_t i = 0; i < count; i++) {
+        unsigned char r[4], o[2];
+        char s[NAME_LEN];
+        if (!copy_in(base + names + 4 * i, r, 4) || !copy_in(base + rd32(r), s, want)) return 0;
+        if (memcmp(s, name, want) != 0) continue;
+        if (!copy_in(base + ords + 2 * i, o, 2) || !copy_in(base + funcs + 4 * rd16(o), r, 4)) return 0;
+        uint32_t rva = rd32(r);
+        return rva >= dir && rva < dir + dsize ? 0 : base + rva;
+    }
+    return 0;
+}
+
+static void load_dlls(uintptr_t base) {
+    static int done;
+    uintptr_t load = pe_export(base, "KERNEL32.dll", "LoadLibraryW");
+    if (!load || __atomic_exchange_n(&done, 1, __ATOMIC_ACQ_REL)) return;
+    // ProcessImageFileNameWin32: a UNICODE_STRING and the name after it.
+    union { unsigned char b[2048]; uint64_t align; } buf;
+    const uint16_t *w16 = NULL;
+    size_t n16 = 0;
+    char exe[NAME_LEN * 4] = "";
+    uint32_t got = 0;
+    if (g_query_process && g_query_process((void *)~(uintptr_t)0, 43, buf.b, sizeof(buf.b), &got) >= 0) {
+        uint16_t len = rd16(buf.b) / 2;
+        const uint16_t *w = *(const uint16_t *const *)(buf.b + 8);
+        size_t start = 0;
+        for (size_t i = 0; i < len; i++) if (w[i] == '\\' || w[i] == '/') start = i + 1;
+        w16 = w + start;
+        n16 = len - start;
+        utf16_to_8(w16, n16, exe, sizeof(exe));
+    }
+    if (!n16) {
+        host_log("Windows DLLs: this process's name can't be read, none loaded");
+        return;
+    }
+    for (int i = 0; i < g_ndlls; i++) {
+        if (!proc_listed(g_dlls[i].procs, w16, n16)) continue;
+        int32_t st = g_queue_apc ? g_queue_apc((void *)(uintptr_t)-2, load, (uintptr_t)g_dlls[i].path, 0, 0) : -1;
+        if (st < 0) host_log("%s: its Windows DLL can't be queued for %s (status %#x)", g_dlls[i].plugin, exe, st);
+        else host_log("%s: its Windows DLL loads into %s", g_dlls[i].plugin, exe);
+    }
+}
+
 typedef int32_t (*map_fn)(void *section, void *process, void **addr, uintptr_t zero_bits, size_t commit,
                           const void *offset, size_t *size, int inherit, uint64_t alloc_type, uint64_t protect);
 typedef int32_t (*map_ex_fn)(void *section, void *process, void **addr, const void *offset, size_t *size,
@@ -876,6 +1045,7 @@ static void patch_view(uintptr_t base) {
 static void after_map(void *process, void **addr, int32_t status) {
     static int looked;
     int n = __atomic_load_n(&g_npatches, __ATOMIC_ACQUIRE), pe = 0;
+    if (g_ndlls && status >= 0 && process == (void *)~(uintptr_t)0 && addr && *addr) load_dlls((uintptr_t)*addr);
     for (int i = 0; i < n && !pe; i++) pe = g_patches[i].pe;
     if (!pe) return;
     if (!__atomic_exchange_n(&looked, 1, __ATOMIC_ACQ_REL)) {
@@ -963,6 +1133,8 @@ static int redirect_map(const struct mach_header_64 *mh, intptr_t slide) {
 }
 
 static void watch_maps(const struct mach_header_64 *mh, intptr_t slide, const char *path) {
+    g_query_process = (query_process_fn)api_symbol(mh, slide, "_NtQueryInformationProcess");
+    g_queue_apc = (queue_apc_fn)api_symbol(mh, slide, "_NtQueueApcThread");
     int map = redirect_map(mh, slide);
     int map_ex = api_redirect(mh, slide, "_NtMapViewOfSectionEx", (uintptr_t)map_ex_hook, &g_map_ex);
     if (!map || !map_ex) host_log("%s: only modules with a unix half get their patches", path);
@@ -973,7 +1145,7 @@ static void watch_pe(int from, int to) {
     static int armed;
     int pe = 0;
     for (int i = from; i < to && !pe; i++) pe = g_patches[i].pe;
-    if (pe && !__atomic_exchange_n(&armed, 1, __ATOMIC_ACQ_REL)) api_on_first_image("ntdll.so", "-unix/", watch_maps);
+    if ((pe || g_ndlls) && !__atomic_exchange_n(&armed, 1, __ATOMIC_ACQ_REL)) api_on_first_image("ntdll.so", "-unix/", watch_maps);
 }
 
 static uint64_t be_int(const unsigned char *p, int n) {
@@ -1097,6 +1269,8 @@ static void plugin_host_init(void) {
     }
     const char *spec = getenv("NOTPROTON_PLUGIN_PATCHES");
     if (spec && *spec) parse_spec(spec);
+    const char *dlls = getenv("NOTPROTON_PLUGIN_DLLS");
+    if (dlls && *dlls) parse_dlls(dlls);
     watch_pe(0, __atomic_load_n(&g_npatches, __ATOMIC_ACQUIRE));
     _dyld_register_func_for_add_image(on_add_image);
     _dyld_register_func_for_remove_image(on_remove_image);
