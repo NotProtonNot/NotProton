@@ -2,6 +2,7 @@
 #include "notproton_plugin.h"
 
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <libkern/OSCacheControl.h>
 #include <libproc.h>
 #include <mach/mach.h>
@@ -862,6 +863,7 @@ static int api_redirect(const struct mach_header_64 *mh, intptr_t slide, const c
 
 struct windll {
     char plugin[NAME_LEN];
+    unsigned machine;
     uint16_t procs[DLL_PROCS_LEN];
     uint16_t path[DLL_PATH_LEN];
 };
@@ -870,8 +872,22 @@ static int g_ndlls;
 
 typedef int32_t (*query_process_fn)(void *process, uint32_t cls, void *info, uint32_t size, uint32_t *ret);
 typedef int32_t (*queue_apc_fn)(void *thread, uintptr_t fn, uintptr_t a1, uintptr_t a2, uintptr_t a3);
+typedef int32_t (*alloc_fn)(void *process, void **addr, uintptr_t zero_bits, size_t *size, uint32_t type, uint32_t prot);
 static query_process_fn g_query_process;
 static queue_apc_fn g_queue_apc;
+static alloc_fn g_alloc;
+
+static unsigned file_machine(const char *path) {
+    unsigned char h[0x200];
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, h, sizeof(h));
+    close(fd);
+    if (n < 0x40 || h[0] != 'M' || h[1] != 'Z') return 0;
+    uint32_t nt = rd32(h + 0x3c);
+    if (nt > (size_t)n - 26 || memcmp(h + nt, "PE\0\0", 4) != 0) return 0;
+    return rd16(h + nt + 4);
+}
 
 static long utf8_to_16(const char *s, size_t n, uint16_t *out, size_t cap, int slashes) {
     size_t k = 0;
@@ -944,9 +960,15 @@ static void parse_dlls(const char *spec) {
             || utf8_to_16(t2 + 1, (size_t)(end - t2 - 1), d->path + k, DLL_PATH_LEN - k, 1) < 0) {
             host_log("a Windows DLL entry can't be read, skipped: %.*s", (int)(end - spec), spec);
         } else {
+            char unix_path[DLL_PATH_LEN];
+            size_t un = (size_t)(end - t2 - 1);
             memcpy(d->plugin, spec, pn);
             d->plugin[pn] = 0;
-            g_ndlls++;
+            if (un < sizeof(unix_path)) memcpy(unix_path, t2 + 1, un);
+            unix_path[un < sizeof(unix_path) ? un : 0] = 0;
+            d->machine = file_machine(unix_path);
+            if (d->machine == 0x8664 || d->machine == 0x14c) g_ndlls++;
+            else host_log("%s: %s is no x86_64 or i386 Windows DLL, skipped", d->plugin, unix_path);
         }
         spec = *end ? end + 1 : end;
     }
@@ -966,14 +988,16 @@ static int proc_listed(const uint16_t *procs, const uint16_t *exe, size_t n) {
     return 0;
 }
 
-// The export's address, or 0. Wine maps PE images whole, so RVAs are plain offsets.
-static uintptr_t pe_export(uintptr_t base, const char *dll, const char *name) {
+// Finds an export in a DLL that's already loaded or returns 0.
+static uintptr_t pe_export(uintptr_t base, unsigned machine, const char *dll, const char *name) {
     unsigned char h[0x400];
     if (!copy_in(base, h, sizeof(h)) || h[0] != 'M' || h[1] != 'Z') return 0;
     uint32_t nt = rd32(h + 0x3c);
-    if (nt > sizeof(h) - 0x90 || rd32(h + nt) != 0x4550 || rd16(h + nt + 4) != 0x8664) return 0;
-    if (rd16(h + nt + 0x18) != 0x20b) return 0;
-    uint32_t dir = rd32(h + nt + 0x88), dsize = rd32(h + nt + 0x8c);
+    if (nt > sizeof(h) - 0x90 || rd32(h + nt) != 0x4550 || rd16(h + nt + 4) != machine) return 0;
+    unsigned magic = rd16(h + nt + 0x18);
+    if (magic != (machine == 0x14c ? 0x10b : 0x20b)) return 0;
+    uint32_t at = nt + 0x18 + (magic == 0x10b ? 96 : 112);
+    uint32_t dir = rd32(h + at), dsize = rd32(h + at + 4);
     unsigned char e[40];
     char got[NAME_LEN];
     if (!dir || dsize < sizeof(e) || !copy_in(base + dir, e, sizeof(e))) return 0;
@@ -994,10 +1018,42 @@ static uintptr_t pe_export(uintptr_t base, const char *dll, const char *name) {
     return 0;
 }
 
+// A 32-bit process: wow64 runs its APCs through Wow64ApcRoutine, and its strings have to sit below 4 GB.
+static int g_wow64 = -1;
+static uintptr_t g_wow64_apc;
+
+static int is_wow64(void) {
+    if (g_wow64 < 0) {
+        uintptr_t peb32 = 0;
+        g_wow64 = g_query_process && g_query_process((void *)~(uintptr_t)0, 26, &peb32, sizeof(peb32), NULL) >= 0
+                  && peb32 != 0;
+    }
+    return g_wow64;
+}
+
+// The path again, in memory a 32-bit process can address.
+static uint32_t low_copy(const uint16_t *path) {
+    size_t n = 0;
+    while (path[n]) n++;
+    void *addr = NULL;
+    size_t size = (n + 1) * 2;
+    if (!g_alloc || g_alloc((void *)~(uintptr_t)0, &addr, 0x7fffffff, &size, 0x3000, 0x04) < 0
+        || (uintptr_t)addr >= 0x80000000u) return 0;
+    memcpy(addr, path, (n + 1) * 2);
+    return (uint32_t)(uintptr_t)addr;
+}
+
 static void load_dlls(uintptr_t base) {
     static int done;
-    uintptr_t load = pe_export(base, "KERNEL32.dll", "LoadLibraryW");
+    int wow64 = is_wow64();
+    if (wow64 && !g_wow64_apc) g_wow64_apc = pe_export(base, 0x8664, "wow64.dll", "Wow64ApcRoutine");
+    unsigned machine = wow64 ? 0x14c : 0x8664;
+    uintptr_t load = pe_export(base, machine, "KERNEL32.dll", "LoadLibraryW");
     if (!load || __atomic_exchange_n(&done, 1, __ATOMIC_ACQ_REL)) return;
+    if (wow64 && !g_wow64_apc) {
+        host_log("Windows DLLs: wow64.dll's APC routine wasn't found, none loaded");
+        return;
+    }
     // ProcessImageFileNameWin32: a UNICODE_STRING and the name after it.
     union { unsigned char b[2048]; uint64_t align; } buf;
     const uint16_t *w16 = NULL;
@@ -1018,8 +1074,16 @@ static void load_dlls(uintptr_t base) {
         return;
     }
     for (int i = 0; i < g_ndlls; i++) {
-        if (!proc_listed(g_dlls[i].procs, w16, n16)) continue;
-        int32_t st = g_queue_apc ? g_queue_apc((void *)(uintptr_t)-2, load, (uintptr_t)g_dlls[i].path, 0, 0) : -1;
+        if (g_dlls[i].machine != machine || !proc_listed(g_dlls[i].procs, w16, n16)) continue;
+        int32_t st = -1;
+        if (!wow64) {
+            if (g_queue_apc) st = g_queue_apc((void *)(uintptr_t)-2, load, (uintptr_t)g_dlls[i].path, 0, 0);
+        } else {
+            uint32_t low = low_copy(g_dlls[i].path);
+            // Wow64ApcRoutine calls the 32-bit function in the high half with the low half as its argument.
+            if (low && g_queue_apc)
+                st = g_queue_apc((void *)(uintptr_t)-2, g_wow64_apc, (uintptr_t)load << 32 | low, 0, 0);
+        }
         if (st < 0) host_log("%s: its Windows DLL can't be queued for %s (status %#x)", g_dlls[i].plugin, exe, st);
         else host_log("%s: its Windows DLL loads into %s", g_dlls[i].plugin, exe);
     }
@@ -1154,6 +1218,7 @@ static int redirect_map(const struct mach_header_64 *mh, intptr_t slide) {
 static void watch_maps(const struct mach_header_64 *mh, intptr_t slide, const char *path) {
     g_query_process = (query_process_fn)api_symbol(mh, slide, "_NtQueryInformationProcess");
     g_queue_apc = (queue_apc_fn)api_symbol(mh, slide, "_NtQueueApcThread");
+    g_alloc = (alloc_fn)api_symbol(mh, slide, "_NtAllocateVirtualMemory");
     int map = redirect_map(mh, slide);
     int map_ex = api_redirect(mh, slide, "_NtMapViewOfSectionEx", (uintptr_t)map_ex_hook, &g_map_ex);
     if (!map || !map_ex) host_log("%s: only modules with a unix half get their patches", path);
