@@ -41,6 +41,7 @@ void np_webpatch_set_builds(const np_webpatch_build_t *builds, size_t count);
 #define NP_SHOW_ALL_PLUGINS_FILE "show-all-plugins"
 #define NP_DISMISSED_FIXES_FILE "dismissed-fixes"
 #define NP_DISMISSED_MARKS_FILE "dismissed-marks"
+#define NP_DISMISSED_MAX        (256 * 1024)
 #define NP_HIDE_FIX_ALERTS_FILE "hide-fix-alerts"
 #define NP_HIDE_FIX_MARKS_FILE "hide-fix-marks"
 

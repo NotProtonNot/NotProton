@@ -1192,6 +1192,35 @@ static void dismiss_cases(void) {
     check(len == 42 && strcmp(got, "631510\tNOTPROTON_ONE\n631510\tNOTPROTON_TWO\n") == 0,
           "dismiss: one line per fix, under its game");
 
+    check(h((uintptr_t)req, 0) == RESULT_OK, "dismiss: saving the same fixes again is fine");
+    static char again[] = "NOTPROTON_TWO\nNOTPROTON_THREE\nNOTPROTON_THREE";
+    *(const char **)str = again;
+    check(h((uintptr_t)req, 0) == RESULT_OK, "dismiss: saves a mix of old and new");
+    char all[256] = "";
+    f = fopen(file, "r");
+    len = f ? fread(all, 1, sizeof all - 1, f) : 0;
+    if (f) fclose(f);
+    check(strcmp(all, "631510\tNOTPROTON_ONE\n631510\tNOTPROTON_TWO\n631510\tNOTPROTON_THREE\n") == 0,
+          "dismiss: a fix already saved isn't saved again");
+    truncate(file, 0);
+    f = fopen(file, "w");
+    if (f) { fputs("631510\tNOTPROTON_ONE\n631510\tNOTPROTON_TWO\n", f); fclose(f); }
+    *(const char **)str = keys;
+    char big[512];
+    snprintf(big, sizeof big, "%s/%s", dir, NP_DISMISSED_MARKS_FILE);
+    f = fopen(big, "w");
+    for (int i = 0; f && i < NP_DISMISSED_MAX / 20; i++) fputs("1\tNOTPROTON_FILLER_X\n", f);
+    if (f) fclose(f);
+    int (*m)(uintptr_t, uintptr_t) = NULL;
+    for (int i = 0; i < route_count; i++)
+        if (strcmp(routes_seen[i], ROUTE_DISMISS_MARK) == 0) m = route_handlers[i];
+    struct stat before, after;
+    stat(big, &before);
+    check(m && m((uintptr_t)req, 0) == RESULT_FAIL, "dismiss: a full file is refused");
+    stat(big, &after);
+    check(before.st_size == after.st_size, "dismiss: and isn't grown past what the panel reads");
+    unlink(big);
+
     static char bad[] = "NOTPROTON_ONE\n../evil";
     *(const char **)str = bad;
     check(h((uintptr_t)req, 0) == RESULT_FAIL, "dismiss: refuses a key that is not a plugin's");

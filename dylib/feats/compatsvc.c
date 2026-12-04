@@ -627,13 +627,26 @@ static int set_fix_notices(uintptr_t request, uintptr_t response) {
     return RESULT_OK;
 }
 
+static int has_line(const char *buf, size_t len, const char *line, size_t n) {
+    for (size_t at = 0; buf && at + n <= len;) {
+        if (memcmp(buf + at, line, n) == 0) return 1;
+        const char *nl = memchr(buf + at, '\n', len - at);
+        if (!nl) break;
+        at = (size_t)(nl - buf) + 1;
+    }
+    return 0;
+}
+
+// Skips lines already saved and stops at the panel's 256 KB read limit.
 static int dismiss_into(uintptr_t request, const char *file) {
     uint32_t has_bits = *(const uint32_t *)(request + REQ_HAS_BITS_OFF);
     uint32_t app      = (has_bits & SPECIFY_HAS_APPID)
                       ? *(const uint32_t *)(request + SPECIFY_APPID_OFF) : 0;
     const char *keys  = string_field(request + SPECIFY_TOOL_NAME_OFF);
     const char *home  = np_home_dir();
-    char path[PATH_MAX], line[256];
+    char path[PATH_MAX], line[256], add[8192 * 2];
+    size_t added = 0, had = 0;
+    struct stat st;
     if (!home || !app || !*keys || strlen(keys) > 8192) return RESULT_FAIL;
     for (const char *p = keys; *p;) {
         const char *e = strchr(p, '\n');
@@ -642,18 +655,38 @@ static int dismiss_into(uintptr_t request, const char *file) {
         p += n + (e ? 1 : 0);
     }
     np_support_path(path, sizeof path, home, file);
-    int fd = open(path, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0644);
+    int fd = open(path, O_RDWR | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0644);
     if (fd < 0) return RESULT_FAIL;
-    int ok = 1;
-    for (const char *p = keys; *p && ok;) {
+    char *saved = NULL;
+    if (fstat(fd, &st) != 0 || !S_ISREG(st.st_mode) || st.st_size > NP_DISMISSED_MAX
+        || (st.st_size && (!(saved = malloc((size_t)st.st_size))
+                           || pread(fd, saved, (size_t)st.st_size, 0) != st.st_size))) {
+        NP_ERR("compatsvc: %s can't be read back or is over %d bytes, nothing more is saved to it",
+               path, NP_DISMISSED_MAX);
+        free(saved);
+        close(fd);
+        return RESULT_FAIL;
+    }
+    had = (size_t)st.st_size;
+    for (const char *p = keys; *p;) {
         const char *e = strchr(p, '\n');
         size_t n = e ? (size_t)(e - p) : strlen(p);
         int len = snprintf(line, sizeof line, "%u\t%.*s\n", app, (int)n, p);
-        ok = write(fd, line, (size_t)len) == len;
         p += n + (e ? 1 : 0);
+        if (has_line(saved, had, line, (size_t)len) || has_line(add, added, line, (size_t)len)) continue;
+        if (added + (size_t)len > sizeof add) break;
+        memcpy(add + added, line, (size_t)len);
+        added += (size_t)len;
     }
+    free(saved);
+    int ok = !added || (had + added <= NP_DISMISSED_MAX && write(fd, add, added) == (ssize_t)added);
     close(fd);
-    if (!ok) return RESULT_FAIL;
+    if (!ok) {
+        NP_ERR("compatsvc: %s for app %u not saved, the file would pass %d bytes or the write failed",
+               file, app, NP_DISMISSED_MAX);
+        return RESULT_FAIL;
+    }
+    if (!added) return RESULT_OK;
     NP_LOG("compatsvc: %s for app %u dismissed", file, app);
     return RESULT_OK;
 }
