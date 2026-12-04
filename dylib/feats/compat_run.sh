@@ -740,7 +740,7 @@ np_variant_fits() {
       np_v_lands=1
     fi
   done <<NP_V_REMOVES
-$np_v_removes
+$3
 NP_V_REMOVES
   [ "$np_v_lands" = 1 ] && { [ "$np_v_named" = 0 ] || [ "$np_v_fits" = 1 ]; }
 }
@@ -841,7 +841,7 @@ np_variant_read() {
     np_variant_say "$1 builds from $np_v_src, which is not there"
     return 1
   fi
-  if ! np_variant_fits "$np_v_src" "$np_v_dst"; then
+  if ! np_variant_fits "$np_v_src" "$np_v_dst" "$np_v_removes"; then
     np_variant_say "$1 has nothing for $np_v_want_arch that lands in this runner, so it is refused"
     return 1
   fi
@@ -862,7 +862,8 @@ np_variant_for_tool() {
   if [ -n "$np_v_fb" ] && ! printf '%s\n' "$np_v_fb" | grep -qxF "$np_build"; then return 1; fi
   np_v_fs=$(np_home_path "$(np_conf_value "$np_conf_var_table" "$1" src)")
   np_v_fd=$(np_conf_value "$np_conf_var_table" "$1" dst)
-  [ ! -d "$np_v_fs" ] || [ -z "$np_v_fd" ] || np_variant_fits "$np_v_fs" "$np_v_fd"
+  [ ! -d "$np_v_fs" ] || [ -z "$np_v_fd" ] ||
+    np_variant_fits "$np_v_fs" "$np_v_fd" "$(np_conf_values "$np_conf_var_table" "$1" remove)"
 }
 
 # What the variant should be made of. Rebuilding is decided by comparing this against the
@@ -1582,44 +1583,12 @@ NP_FEAT_TAKEN
 np_variant=${NOTPROTON_RUNNER_VARIANT:-}
 np_variant_asked=$np_variant
 case "$np_variant" in *[!A-Za-z0-9._+-]*) np_variant="" ;; esac
-np_feat_pick_variants
-if [ -n "$np_feat_variants" ]; then
-  np_variant="${np_variant:+$np_variant+}$np_feat_variants"
-  np_variant_asked="${np_variant_asked:+$np_variant_asked+}$np_feat_variants"
+# Wine's arch
+wine_unix="$np_support/runners/crossover-$np_build/CrossOver/lib/wine/aarch64-unix"
+if [ "$np_flavor" = rosetta ] || [ ! -x "$wine_unix/wine.app/Contents/MacOS/wine" ] ||
+  [ ! -x "${wine_unix%/lib/wine/*}/bin/wineserver-arm64" ]; then
+  wine_unix="${wine_unix%/*}/x86_64-unix"
 fi
-CX_ROOT="$np_support/runners/crossover-$np_build/CrossOver"
-np_variant_key=""
-np_variant_layout=""
-if [ -n "$np_variant" ]; then
-  if np_variant_resolve "$np_variant"; then
-    CX_ROOT="$np_variant_root"
-  else
-    np_variant=""
-    np_variant_key=""
-    np_variant_layout=""
-    np_variant_used=""
-    for np_feat_vk in $np_feat_variant_keys; do
-      np_feat_skipped="$np_feat_skipped $np_feat_vk"
-      np_feat_log "$np_feat_vk skipped, its runner variant couldn't be set up"
-    done
-  fi
-fi
-export CX_ROOT
-# CrossOver initializes Rosetta's Windows thread-state support even without D3DMetal.
-if [ -f "$CX_ROOT/lib64/apple_gptk/external/libd3dshared.dylib" ]; then
-  export CX_APPLEGPTK_LIBD3DSHARED_PATH="$CX_ROOT/lib64/apple_gptk/external/libd3dshared.dylib"
-fi
-
-wine_unix="$CX_ROOT/lib/wine/aarch64-unix"
-WINELOADER="$wine_unix/wine.app/Contents/MacOS/wine"
-WINESERVER="$CX_ROOT/bin/wineserver-arm64"
-if [ "$np_flavor" = rosetta ] || [ ! -x "$WINELOADER" ] || [ ! -x "$WINESERVER" ]; then
-  wine_unix="$CX_ROOT/lib/wine/x86_64-unix"
-  WINELOADER="$wine_unix/wine"
-  WINESERVER="$CX_ROOT/bin/wineserver"
-  [ -x "$WINESERVER" ] || WINESERVER="$CX_ROOT/bin/wineserver-x86"
-fi
-export WINELOADER WINESERVER
 
 np_from_defaults() {
   case " $np_defaulted " in *" $1="*) return 0 ;; esac
@@ -1721,6 +1690,46 @@ else
   if np_from_defaults ROSETTA_ADVERTISE_AVX; then avx_from=${np_defaults_file##*/}; fi
   export ROSETTA_ADVERTISE_AVX="${ROSETTA_ADVERTISE_AVX:-1}"
 fi
+
+
+np_feat_pick_variants
+if [ -n "$np_feat_variants" ]; then
+  np_variant="${np_variant:+$np_variant+}$np_feat_variants"
+  np_variant_asked="${np_variant_asked:+$np_variant_asked+}$np_feat_variants"
+fi
+CX_ROOT="$np_support/runners/crossover-$np_build/CrossOver"
+np_variant_key=""
+np_variant_layout=""
+if [ -n "$np_variant" ]; then
+  if np_variant_resolve "$np_variant"; then
+    CX_ROOT="$np_variant_root"
+  else
+    np_variant=""
+    np_variant_key=""
+    np_variant_layout=""
+    np_variant_used=""
+    for np_feat_vk in $np_feat_variant_keys; do
+      np_feat_skipped="$np_feat_skipped $np_feat_vk"
+      np_feat_log "$np_feat_vk skipped, its runner variant couldn't be set up"
+    done
+  fi
+fi
+export CX_ROOT
+# CrossOver initializes Rosetta's Windows thread-state support even without D3DMetal.
+if [ -f "$CX_ROOT/lib64/apple_gptk/external/libd3dshared.dylib" ]; then
+  export CX_APPLEGPTK_LIBD3DSHARED_PATH="$CX_ROOT/lib64/apple_gptk/external/libd3dshared.dylib"
+fi
+
+wine_unix="$CX_ROOT/lib/wine/${wine_unix##*/}"
+if [ "${wine_unix##*/}" = aarch64-unix ]; then
+  WINELOADER="$wine_unix/wine.app/Contents/MacOS/wine"
+  WINESERVER="$CX_ROOT/bin/wineserver-arm64"
+else
+  WINELOADER="$wine_unix/wine"
+  WINESERVER="$CX_ROOT/bin/wineserver"
+  [ -x "$WINESERVER" ] || WINESERVER="$CX_ROOT/bin/wineserver-x86"
+fi
+export WINELOADER WINESERVER
 
 # Keeps Wine from inheriting the prefix and template locks (fd 8 and 9).
 without_lock_fds() {
@@ -3816,7 +3825,7 @@ np_postexit_run() {
   np_postexit_due=0
   printf '%s\n' "$np_postexit" | while IFS= read -r np_hook; do
     [ -n "$np_hook" ] || continue
-    if "$np_hook" postexit "$1" "$np_hook_target" >> "$log" 2>&1; then
+    if "$np_hook" postexit "$1" "$np_hook_target" < /dev/null >> "$log" 2>&1; then
       echo "=== postexit $np_hook done ===" >> "$log" 2>&1 || true
     else
       echo "=== postexit $np_hook failed (status $?) ===" >> "$log" 2>&1 || true
@@ -4029,7 +4038,7 @@ np_hook_target="$1"
 if [ -n "$np_prelaunch" ]; then
   printf '%s\n' "$np_prelaunch" | while IFS= read -r np_hook; do
     [ -n "$np_hook" ] || continue
-    if "$np_hook" prelaunch "$np_hook_target" >> "$log" 2>&1; then
+    if "$np_hook" prelaunch "$np_hook_target" < /dev/null >> "$log" 2>&1; then
       echo "=== prelaunch $np_hook done ===" >> "$log" 2>&1 || true
     else
       echo "=== prelaunch $np_hook failed (status $?) ===" >> "$log" 2>&1 || true
