@@ -179,6 +179,12 @@ int main(void) {
         ok(strcmp(arch_of(arm, sizeof arm), "2") == 0, "arm64");
         ok(strcmp(arch_of(fat, sizeof fat), "3") == 0, "both, from a universal header");
         ok(strcmp(arch_of(txt, sizeof txt - 1), "0") == 0, "none from a file that is no Mach-O");
+
+        static const unsigned char dll[] = { 'M', 'Z', 0x90, 0 };
+        ok(strcmp(arch_of(dll, sizeof dll), "1") == 0, "a Windows DLL is x86_64, which only Rosetta loads");
+        const char *j = feats_json();
+        ok(strstr(j, "rn:1") != NULL && strstr(j, "rq:") == NULL,
+           "and only our runner delivers it, so it never goes into the shared dylib list");
     }
 
     puts("== env paths are filled in as the run script fills them");

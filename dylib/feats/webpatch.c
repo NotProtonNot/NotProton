@@ -301,6 +301,15 @@ static int has_suffix(const char *s, const char *suf);
 // read by conf.c and applied at launch by compat_run.sh.
 #define NP_FEAT_DIR  "Library/Application Support/notproton/plugins"
 
+static int feat_pe(const char *path) {
+    unsigned char h[2];
+    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    ssize_t n = read(fd, h, sizeof h);
+    close(fd);
+    return n == 2 && h[0] == 'M' && h[1] == 'Z';
+}
+
 // 1 = x86_64, 2 = arm64.
 static int feat_archs(const char *path) {
     unsigned char h[8 + 16 * 32];
@@ -697,13 +706,16 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out) {
         if (!feat_put_list(&rows, ",va:[", rec, "variants")) goto done;
         // What the run script would have done, for a page that has to do it itself: the
         // dylib to insert, and whether anything here only our own runner can deliver.
-        if (*resolved && inj && strcmp(inj, "1") == 0) {
+        int windll = *resolved && inj && strcmp(inj, "1") == 0 && feat_pe(resolved);
+        // A Windows DLL goes in through plugin-host, which only our Rosetta tools load.
+        if (windll && !out_put(&rows, ",ar:1,rn:1", 10)) goto done;
+        if (!windll && *resolved && inj && strcmp(inj, "1") == 0) {
             char ar[16];
             int al = snprintf(ar, sizeof ar, ",ar:%d", feat_archs(resolved));
             if (!out_put(&rows, ",rq:", 4) || !out_jsstr(&rows, resolved)
                 || !out_put(&rows, ar, (size_t)al)) goto done;
         }
-        if ((np_conf_get(rec, "stage") || np_conf_get(rec, "overrides") || np_conf_get(rec, "patch")
+        if (!windll && (np_conf_get(rec, "stage") || np_conf_get(rec, "overrides") || np_conf_get(rec, "patch")
              || np_conf_get(rec, "variants") || np_conf_get(rec, "launcher")
              || np_conf_get(rec, "prelaunch") || np_conf_get(rec, "postexit"))
             && !out_put(&rows, ",rn:1", 5)) goto done;
@@ -1608,7 +1620,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "&&(!f.pr||" NP_CX_SHOW_ALL "||(app&&" NP_CX_PRESENT "(app).includes(f.k))))," \
     "npCx=ours&&!MSCXFeat.some(f=>f.hc),MSCXVar=npLv?npLv.v:" NP_VARS "," \
     "npRd=k=>{const f=MSCXFeat.find(x=>x.k===k||x.ty&&x.k===\"NOTPROTON_ENV_\"+k);" \
-    "return MSCXReady[f?f.k:k]!==0&&!(f&&f.rq&&f.ar!==undefined&&!(f.ar&npArch))" \
+    "return MSCXReady[f?f.k:k]!==0&&!(f&&f.ar!==undefined&&!(f.ar&npArch))" \
     "&&!(f&&f.va&&f.va.some(x=>!MSCXVar.some(v=>v.k===x)))}," \
     /* A toggle parent is satisfied by its on value; one that holds a value, such as a
        dropdown or a slider, by holding one at all rather than sitting on Default. */ \

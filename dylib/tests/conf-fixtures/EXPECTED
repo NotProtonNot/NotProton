@@ -154,6 +154,16 @@ NOTPROTON_PATCH_ARCH	patch	D3DMetal/i386: 31 d2 e8 85 75=eb
 !	NOTPROTON_PATCH_BAD_ARCH	bad-value:patch
 !	NOTPROTON_PATCH_EMPTY_ARCH	bad-value:patch
 
+== plugins/39-processes.conf
+NOTPROTON_PROC_A	label	Processes
+NOTPROTON_PROC_A	processes	Game_steam.exe
+NOTPROTON_PROC_A	processes	launcher.exe
+NOTPROTON_PROC_A	processes	Gâme 字.exe
+!	NOTPROTON_PROC_PATH	bad-value:processes
+!	NOTPROTON_PROC_LIST	bad-value:processes
+NOTPROTON_PROC_SPACE	label	Space
+NOTPROTON_PROC_SPACE	processes	My Game.exe
+
 == plugins/39-variants.conf
 NOTPROTON_VARIANTS	label	Variants
 NOTPROTON_VARIANTS	variants	vr-dxmt
