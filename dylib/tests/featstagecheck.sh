@@ -662,6 +662,12 @@ ok "prelaunch and postexit get the game, postexit the status too" "$(calls)" \
 hooks 'np_postexit_run 0' NOTPROTON_HOOK_A=1 NOTPROTON_HOOK_B=1
 ok "postexit runs in reverse order" "$(calls)" \
    "hook-a.sh prelaunch $work|hook-b.sh prelaunch $work|hook-b.sh postexit 0 $work|hook-a.sh postexit 0 $work|"
+cp "$work/hook-a.sh" "$work/hook-a.orig"
+printf 'cat > /dev/null\n' >> "$work/hook-a.sh"
+hooks 'np_postexit_run 0' NOTPROTON_HOOK_A=1 NOTPROTON_HOOK_B=1
+ok "a hook that reads its input leaves the next one" "$(calls)" \
+   "hook-a.sh prelaunch $work|hook-b.sh prelaunch $work|hook-b.sh postexit 0 $work|hook-a.sh postexit 0 $work|"
+mv "$work/hook-a.orig" "$work/hook-a.sh"
 hooks 'np_postexit_run 0; np_postexit_run 0' NOTPROTON_HOOK_A=1
 ok "postexit runs once" "$(calls)" "hook-a.sh prelaunch $work|hook-a.sh postexit 0 $work|"
 hooks 'false' NOTPROTON_HOOK_A=1

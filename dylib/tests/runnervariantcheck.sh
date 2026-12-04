@@ -887,5 +887,27 @@ ok "first plugin wins" "$(presolve '' 'NOTPROTON_VR=1 NOTPROTON_OTHER=1')" \
 logged "second plugin skipped" \
   "NOTPROTON_OTHER skipped, NOTPROTON_VR picked vr-dxmt for Graphics"
 
+cat > "$work/plugins/60-backend.conf" <<CONF
+[NOTPROTON_DXMT_ONLY]
+label             = DXMT only
+graphics_backends = dxmt
+variants          = plain-dxmt
+CONF
+ok "a backend row with Automatic" "$(presolve '' 'NOTPROTON_DXMT_ONLY=1 verb=waitforexitandrun')" "$base"
+echo CX_GRAPHICS_BACKEND=dxmt > "$work/defaults-rosetta"
+ok "the panel's default backend picks its variant" \
+  "$(presolve '' 'NOTPROTON_DXMT_ONLY=1 verb=waitforexitandrun')" "$(newest plain-dxmt)"
+rm -f "$work/defaults-rosetta" "$work/plugins/60-backend.conf"
+
+cat > "$work/plugins/61-trim.conf" <<CONF
+[NOTPROTON_TRIM]
+label    = Trim
+variants = onlyremove
+CONF
+: > "$work/log"
+ok "a plugin's variant that only removes is picked" "$(presolve '' NOTPROTON_TRIM=1)" "$(newest onlyremove)"
+ok "after another variant was read" "$(presolve vr-dxmt NOTPROTON_TRIM=1)" "$(newest onlyremove+vr-dxmt)"
+rm -f "$work/plugins/61-trim.conf"
+
 [ "$fail" -eq 0 ] || exit 1
 echo "==> runnervariantcheck: variants build on demand, refuse bad trees and fall back"
