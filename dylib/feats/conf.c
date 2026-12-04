@@ -80,6 +80,35 @@ int np_conf_count(const np_conf_rec_t *rec, const char *name) {
     return count;
 }
 
+static int conf_tool_match(const char *pat, const char *name) {
+    size_t n = strlen(pat);
+    if (!name || !*name) return 0;
+    if (n && pat[n - 1] == '*') return strncmp(name, pat, n - 1) == 0;
+    return strcmp(name, pat) == 0;
+}
+
+int np_conf_for_tool(const np_conf_rec_t *list, int count, int r, const char *tool, const char *flavor) {
+    for (int depth = 0; r >= 0 && r < count && depth <= 32; depth++) {
+        const char *n, *v, *dep;
+        int named = 0;
+        for (int it = 0; np_conf_next(&list[r], &it, &n, &v);) {
+            if (strcmp(n, "compatible_with") != 0 && strcmp(n, "tools") != 0) continue;
+            named = 1;
+            if (conf_tool_match(v, tool) || conf_tool_match(v, flavor)) return 1;
+        }
+        if (named) return 0;
+        if (!(dep = np_conf_get(&list[r], "depends"))) break;
+        int next = -1;
+        for (int i = 0; i < count && next < 0; i++)
+            if (strcmp(list[i].id, dep) == 0) next = i;
+        r = next;
+    }
+    static const char *const fallback[] = { "rosetta", "fex" };
+    for (int i = 0; i < 2; i++)
+        if (conf_tool_match(fallback[i], tool) || conf_tool_match(fallback[i], flavor)) return 1;
+    return 0;
+}
+
 static int conf_id_ok(np_conf_kind kind, const char *id) {
     if (strlen(id) >= NP_CONF_ID_MAX) return 0;
     if (kind == NP_CONF_PLUGIN) {

@@ -31,23 +31,27 @@ static int shortcut_dir(uint32_t appid, char *dir, size_t size) {
 }
 
 // Keep in sync with np_feat_active in compat_run.sh.
-static int rec_usable(const np_conf_rec_t *rec, const char *home, const char *tool) {
-    int tools = 0, reqs = 0, tool_ok = 0, req_ok = 0;
+static int rec_usable(const np_conf_rec_t *list, int count, int r, const char *home, const char *tool,
+                      const char *flavor) {
+    int reqs = 0, req_ok = 0;
     const char *name, *v;
     char path[PATH_MAX];
     struct stat st;
-    for (int it = 0; np_conf_next(rec, &it, &name, &v);) {
-        size_t n = strlen(v);
-        if (strcmp(name, "tools") == 0) {
-            tools++;
-            tool_ok |= n && v[n - 1] == '*' ? strncmp(tool, v, n - 1) == 0 : strcmp(tool, v) == 0;
-        } else if (strcmp(name, "requires") == 0) {
-            reqs++;
-            req_ok |= np_conf_home_path(path, sizeof path, home, v) && stat(path, &st) == 0
-                      && S_ISREG(st.st_mode);
-        }
+    if (!np_conf_for_tool(list, count, r, tool, flavor)) return 0;
+    for (int it = 0; np_conf_next(&list[r], &it, &name, &v);) {
+        if (strcmp(name, "requires") != 0) continue;
+        reqs++;
+        req_ok |= np_conf_home_path(path, sizeof path, home, v) && stat(path, &st) == 0 && S_ISREG(st.st_mode);
     }
-    return (!tools || tool_ok) && (!reqs || req_ok);
+    return !reqs || req_ok;
+}
+
+static const char *tool_flavor(const char *tool) {
+    const char *names[64], *flavors[64];
+    size_t n = np_compat_tool_flavors(names, flavors, 64);
+    for (size_t i = 0; i < n; i++)
+        if (strcmp(names[i], tool) == 0) return flavors[i];
+    return NULL;
 }
 
 // A row with no present lines is for every shortcut.
@@ -77,19 +81,19 @@ static int present_ok(const np_conf_rec_t *rec, const char *dir) {
     return found || !named;
 }
 
-typedef struct { np_conf_rec_t *list; int count; const char *field; } recs_t;
+typedef struct { np_conf_rec_t *list; int count; } recs_t;
 
 static const char *rec_take(const np_conf_rec_t *rec, void *ctx, const char **detail) {
     (void)detail;
     recs_t *recs = ctx;
-    if (np_conf_count(rec, recs->field)) recs->list[recs->count++] = *rec;
+    recs->list[recs->count++] = *rec;
     return NULL;
 }
 
 // Caller frees.
-static np_conf_rec_t *read_recs(const char *home, const char *field, int *count) {
+static np_conf_rec_t *read_recs(const char *home, int *count) {
     char plugins[PATH_MAX];
-    recs_t recs = { calloc(NP_CONF_RECORDS_MAX, sizeof(np_conf_rec_t)), 0, field };
+    recs_t recs = { calloc(NP_CONF_RECORDS_MAX, sizeof(np_conf_rec_t)), 0 };
     const np_conf_sink_t sink = { rec_take, NULL, NULL };
     if (!recs.list) return NULL;
     np_support_path(plugins, sizeof plugins, home, "plugins");
@@ -109,20 +113,27 @@ static void json_str(FILE *f, const char *s, size_t n) {
     fputc('"', f);
 }
 
-static int launch_entries(uint32_t appid, FILE *json, const char *want) {
+#define PICK_ROWS_MAX 8
+#define PICK_ROW_LEN  (NP_CONF_ID_MAX + 64)
+
+typedef struct { char row[PICK_ROWS_MAX][PICK_ROW_LEN]; int count; } pick_rows_t;
+
+static int launch_entries(uint32_t appid, FILE *json, const char *want, pick_rows_t *rows) {
     const char *home = np_home_dir(), *tool = np_compat_app_tool_dir(appid);
     char dir[PATH_MAX];
     np_conf_rec_t *list;
     int count = 0, found = 0, written = 0;
 
     if (!home || !tool || !shortcut_dir(appid, dir, sizeof dir)
-        || !(list = read_recs(home, "launch", &count))) return 0;
+        || !(list = read_recs(home, &count))) return 0;
 
     if (strrchr(tool, '/')) tool = strrchr(tool, '/') + 1;
+    const char *flavor = tool_flavor(tool);
     for (int r = 0; r < count; r++) {
         const char *on = np_conf_get(&list[r], "on"), *name, *value;
         if (!on) on = "1";
-        if (!rec_usable(&list[r], home, tool) || !present_ok(&list[r], dir)) continue;
+        if (!np_conf_count(&list[r], "launch") || !rec_usable(list, count, r, home, tool, flavor)
+            || !present_ok(&list[r], dir)) continue;
         for (int it = 0; np_conf_next(&list[r], &it, &name, &value);) {
             np_conf_launch_t l;
             char path[PATH_MAX];
@@ -131,7 +142,11 @@ static int launch_entries(uint32_t appid, FILE *json, const char *want) {
                 || snprintf(path, sizeof path, "%s/%.*s", dir, (int)l.file_len, l.file)
                        >= (int)sizeof path
                 || stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
-            if (want && strcmp(want, l.args) == 0) found = 1;
+            if (want && strcmp(want, l.args) == 0 && rows && rows->count < PICK_ROWS_MAX
+                && snprintf(rows->row[rows->count], PICK_ROW_LEN, "%s=%s", list[r].id, on) < PICK_ROW_LEN) {
+                rows->count++;
+                found = 1;
+            }
             if (!json) continue;
             fputs(written++ ? ",{\"k\":" : "{\"k\":", json);
             json_str(json, list[r].id, strlen(list[r].id));
@@ -155,9 +170,9 @@ static void present_rows(uint32_t appid, FILE *json) {
     int count = 0, written = 0;
 
     if (!home || !shortcut_dir(appid, dir, sizeof dir)
-        || !(list = read_recs(home, "present", &count))) return;
+        || !(list = read_recs(home, &count))) return;
     for (int r = 0; r < count; r++) {
-        if (!present_ok(&list[r], dir)) continue;
+        if (!np_conf_count(&list[r], "present") || !present_ok(&list[r], dir)) continue;
         if (written++) fputc(',', json);
         json_str(json, list[r].id, strlen(list[r].id));
     }
@@ -171,7 +186,7 @@ static char *json_array(uint32_t appid, int present) {
     if (!f) return NULL;
     fputc('[', f);
     if (present) present_rows(appid, f);
-    else launch_entries(appid, f, NULL);
+    else launch_entries(appid, f, NULL, NULL);
     fputc(']', f);
     int failed = ferror(f);
     if (fclose(f) != 0 || failed) {
@@ -190,6 +205,7 @@ char *np_pluginlaunch_present_json(uint32_t appid) { return json_array(appid, 1)
 static pthread_mutex_t g_pick_lock = PTHREAD_MUTEX_INITIALIZER;
 static char g_pick_exe[PATH_MAX];
 static char g_pick_args[1024];
+static pick_rows_t g_pick_rows;
 static time_t g_pick_at;
 
 static time_t now_seconds(void) {
@@ -200,14 +216,19 @@ static time_t now_seconds(void) {
 
 int np_pluginlaunch_pick(uint32_t appid, const char *args) {
     char exe[sizeof g_pick_exe] = "";
+    pick_rows_t rows = { .count = 0 };
     const char *held = args && *args ? shortcut_exe(appid) : NULL;
+    if (held && *held == '"') held++;
     int keep = held && snprintf(exe, sizeof exe, "%s", held) < (int)sizeof exe
-            && strlen(args) < sizeof g_pick_args && launch_entries(appid, NULL, args);
+            && strlen(args) < sizeof g_pick_args && launch_entries(appid, NULL, args, &rows);
+    size_t n = strlen(exe);
+    if (n && exe[n - 1] == '"') exe[n - 1] = 0;
 
     pthread_mutex_lock(&g_pick_lock);
-    snprintf(g_pick_exe, sizeof g_pick_exe, "%s", keep ? exe : "");
+    snprintf(g_pick_exe, sizeof g_pick_exe, "%s", keep && *exe ? exe : "");
     if (keep) {
         snprintf(g_pick_args, sizeof g_pick_args, "%s", args);
+        g_pick_rows = rows;
         g_pick_at = now_seconds();
     }
     pthread_mutex_unlock(&g_pick_lock);
@@ -218,21 +239,68 @@ int np_pluginlaunch_pick(uint32_t appid, const char *args) {
     return keep || !args || !*args;
 }
 
+static int word_end(char c) {
+    return !c || c == ' ' || c == '\t' || c == '"' || c == '\'';
+}
+
+static size_t exe_end(const char *cmd, const char *exe, size_t *start) {
+    size_t n = strlen(exe);
+    for (const char *at = strstr(cmd, exe); at; at = strstr(at + 1, exe)) {
+        char before = at == cmd ? ' ' : at[-1], after = at[n];
+        if (!word_end(before) || !word_end(after)) continue;
+        *start = (size_t)(at - cmd);
+        size_t end = *start + n;
+        if ((before == '"' || before == '\'') && after == before) end++;
+        return end;
+    }
+    return 0;
+}
+
+// KEY=value, KEY='value' or KEY="value"
+static int row_on(const char *cmd, size_t len, const char *row) {
+    const char *eq = strchr(row, '=');
+    size_t key = (size_t)(eq - row) + 1, val = strlen(eq + 1);
+    for (size_t i = 0; i < len;) {
+        while (i < len && (cmd[i] == ' ' || cmd[i] == '\t')) i++;
+        size_t w = i;
+        while (i < len && cmd[i] != ' ' && cmd[i] != '\t') i++;
+        size_t wl = i - w;
+        if (wl < key || strncmp(cmd + w, row, key) != 0) continue;
+        const char *v = cmd + w + key;
+        size_t vl = wl - key;
+        if (vl == val && strncmp(v, eq + 1, val) == 0) return 1;
+        if (vl == val + 2 && (v[0] == '"' || v[0] == '\'') && v[vl - 1] == v[0]
+            && strncmp(v + 1, eq + 1, val) == 0) return 1;
+    }
+    return 0;
+}
+
 char *np_pluginlaunch_take(const char *cmd) {
     char args[sizeof g_pick_args];
-    const char *exe = NULL;
-    size_t head = 0;
+    size_t start = 0, head = 0;
+    int on = 0;
     pthread_mutex_lock(&g_pick_lock);
     int fresh = g_pick_exe[0] && now_seconds() - g_pick_at <= PICK_TTL_SECONDS;
-    if (fresh && (exe = strstr(cmd, g_pick_exe))) {
-        head = (size_t)(exe - cmd) + strlen(g_pick_exe);
+    if (fresh && (head = exe_end(cmd, g_pick_exe, &start))) {
+        for (int r = 0; r < g_pick_rows.count && !on; r++) on = row_on(cmd, start, g_pick_rows.row[r]);
         snprintf(args, sizeof args, "%s", g_pick_args);
     }
-    if (exe || !fresh) g_pick_exe[0] = 0;
+    if (head || !fresh) g_pick_exe[0] = 0;
     pthread_mutex_unlock(&g_pick_lock);
-    if (!exe) return NULL;
+    if (!head) return NULL;
+    if (!on) {
+        NP_ERR("pluginlaunch: %s is from a plugin that's off for this launch, left out", args);
+        return NULL;
+    }
 
+    char doubled[sizeof args * 2];
+    size_t n = 0;
+    for (const char *a = args; *a; a++) {
+        if (*a == '\\') doubled[n++] = '\\';
+        doubled[n++] = *a;
+    }
+    doubled[n] = 0;
     char *out = NULL;
-    if (asprintf(&out, "%.*s %s%s", (int)head, cmd, args, cmd + head) < 0) return NULL;
+    if (asprintf(&out, "%.*s %s%s", (int)head, cmd, doubled, cmd + head) < 0) return NULL;
     return out;
 }

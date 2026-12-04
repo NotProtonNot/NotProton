@@ -152,10 +152,13 @@ async function run(file) {
   await settle(5);
   ok(name, c.shown.length === 0, 'KEY=1 after %command% is an argument, not the row');
 
-  c = client(js, { opts: "NOTPROTON_HUB='1' %command%", json: JSON.stringify([ENTRIES[0]]) });
+  c = client(js, { opts: "NOTPROTON_HUB='1' %command%", json: JSON.stringify([ENTRIES[1]]) });
   SteamClient.Apps.RunGame(GAME, '', -1, 7);
   await settle(5);
-  ok(name, c.shown.length === 0 && c.runs.length === 1, 'a single choice is a plain launch');
+  ok(name, c.shown.length === 0 && same(c.picks, [['NotProton.PluginLaunchPick#1', ID, '--game=a']])
+           && same(c.runs, [[GAME, '', -1, 7]]), 'a single choice is used without a picker');
+  ok(name, (await SteamClient.Apps.GetLaunchOptionsForApp(ID))[0].strDescription === 'client',
+     'and Properties keeps the client\'s list');
 
   c = client(js);
   SteamClient.Apps.RunGame('220240', '', -1, 7);

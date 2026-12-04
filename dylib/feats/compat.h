@@ -169,6 +169,9 @@ int np_compat_runs_tool(const char *cmd);
 // True when the app is set to run with a NotProton compatibility tool.
 int np_compat_app_runs_tool(uint32_t appid);
 
+// True when the app's tool is a folder directly in compatibilitytools.d.
+int np_compat_app_runs_any_tool(uint32_t appid);
+
 // NULL when the app doesn't have a Steam Play compatibility tool.
 const char *np_compat_app_tool_dir(uint32_t appid);
 

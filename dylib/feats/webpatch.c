@@ -2001,15 +2001,15 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "const pick=id=>id<2**31||typeof globalThis.MSCXRoute!==\"function\"?Promise.resolve(null):" \
     "Promise.all([det(id),globalThis.MSCXRoute(\"NotProton.PluginLaunch#1\",id)]).then(([d,j])=>{" \
     "const o=d?.strLaunchOptions||\"\",es=d?JSON.parse(j||\"[]\").filter(e=>on(o,e.k,e.on)):[];" \
-    "return es.length<2?null:es}).catch(e=>(console.error(\"NotProton: no plugin launch choices\",e),null));" \
+    "return es.length?es:null}).catch(e=>(console.error(\"NotProton: no plugin launch choices\",e),null));" \
     "const list=es=>es.map((e,i)=>({nIndex:i,strDescription:e.l,strGameName:\"\",eType:0}));" \
-    "A.GetLaunchOptionsForApp=function(id,...r){return pick(id).then(es=>es?list(es):opts.call(A,id,...r))};" \
+    "A.GetLaunchOptionsForApp=function(id,...r){return pick(id).then(es=>es?.length>1?list(es):opts.call(A,id,...r))};" \
     "A.RunGame=function(g,x,n,...r){let id=0;try{id=Number(BigInt(g)>>32n)}catch(e){}" \
     "const go=()=>run.call(A,g,x,n,...r),L=globalThis.MSCXLaunchOptions,P=globalThis.MSCXSpecifyRoute;" \
     "if(id<2**31||x||n!==-1||typeof L!==\"function\"||typeof P!==\"function\")return go();" \
     "const use=e=>P(\"NotProton.PluginLaunchPick#1\",id,e?.a||\"\").then(y=>y.BSuccess()||Promise.reject(y.GetEResult()))" \
     ".catch(e=>console.error(\"NotProton: the launch choice was lost\",e)).then(go);" \
-    "pick(id).then(es=>es?L({appid:id,continue:i=>use(es[i]),onCancel:()=>{}},list(es)):go())}})();"
+    "pick(id).then(es=>!es?go():es.length<2?use(es[0]):L({appid:id,continue:i=>use(es[i]),onCancel:()=>{}},list(es)))}})();"
 
 // 1.0.x saved CrossOver settings without %command%, this migrates them.
 #define NP_LAUNCH_MIGRATION_RULE \

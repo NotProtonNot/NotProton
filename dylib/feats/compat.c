@@ -832,17 +832,23 @@ const char *np_compat_tool_dir(void) {
     return g_tool_dir[0] ? g_tool_dir : NULL;
 }
 
+static const char g_tools_d[] = "/compatibilitytools.d/";
+
+static const char *after_tool_name(const char *at) {
+    const char *p = at + sizeof(g_tools_d) - 1, *name = p;
+    while (is_name_char(*p, "._-"))
+        p++;
+    if (p == name || *name == '.') return NULL;
+    if (strncmp(p, "/.", 2) == 0) p += 2;
+    return p;
+}
+
 int np_compat_runs_tool(const char *cmd) {
-    static const char lead[] = "/compatibilitytools.d/";
     if (!cmd) return 0;
 
-    for (const char *at = strstr(cmd, lead); at; at = strstr(at + 1, lead)) {
-        const char *p = at + sizeof(lead) - 1, *name = p;
-        while (is_name_char(*p, "._-"))
-            p++;
-        if (p == name || *name == '.') continue;
-        if (strncmp(p, "/.", 2) == 0) p += 2;
-        if (strncmp(p, "'/", 2) != 0) continue;
+    for (const char *at = strstr(cmd, g_tools_d); at; at = strstr(at + 1, g_tools_d)) {
+        const char *p = after_tool_name(at);
+        if (!p || strncmp(p, "'/", 2) != 0) continue;
         const char *exe = p += 2;
         while (*p && *p != ' ' && *p != '/' && *p != '\'' && *p != '"')
             p++;
@@ -1123,6 +1129,18 @@ static const char *app_tool_name(uint32_t appid) {
 
 int np_compat_app_runs_tool(uint32_t appid) {
     return app_tool_name(appid) != NULL;
+}
+
+int np_compat_app_runs_any_tool(uint32_t appid) {
+    const uint8_t *tool = np_compat_tool_for_app(g_manager, appid);
+    if (!tool || g_layout_bad) return 0;
+    const char *dir = *(const char *const *)(tool + np_compat_tool_off(COMPAT_TOOL_INSTALL_OFF));
+    if (!dir || !np_plausible_addr((uint64_t)(uintptr_t)dir)) return 0;
+    for (const char *at = strstr(dir, g_tools_d); at; at = strstr(at + 1, g_tools_d)) {
+        const char *p = after_tool_name(at);
+        if (p && (!*p || strcmp(p, "/") == 0)) return 1;
+    }
+    return 0;
 }
 
 const char *np_compat_app_tool_dir(uint32_t appid) {
