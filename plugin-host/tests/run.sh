@@ -28,6 +28,7 @@ for a in arm64 x86_64; do
   mkdir -p "$d/np-unix"
   "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -dynamiclib -o "$d/np-unix/ntdll.so" plugin-host/tests/ntdllfixture.c
   "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -std=c17 -O1 -Wall -Wextra -o "$d/hostcheck" plugin-host/tests/hostcheck.c
+  "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -std=c17 -O1 -Wall -Wextra -o "$d/writecheck" plugin-host/tests/writecheck.c
   "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -std=c17 -O1 -Wall -Wextra -o "$d/apicheck" plugin-host/tests/apicheck.c
   "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -std=c17 -O1 -Wall -Wextra -dynamiclib -o "$d/sample.dylib" plugin-host/tests/sample.c
   for v in xml:1.2.3 bin:4.5.6; do
@@ -39,6 +40,7 @@ for a in arm64 x86_64; do
   done
   plutil -convert binary1 "$d/bin/Versions/A/Resources/Info.plist"
   step "$d/hostcheck" "$host" "$d" "$d"
+  step "$d/writecheck"
   step "$d/apicheck" "$host" "$d/sample.dylib" "$d" "$d"
   step sh plugin-host/tests/patchcheck.sh "$tool" "$d"
 done
