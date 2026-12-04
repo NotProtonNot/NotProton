@@ -781,8 +781,7 @@ ok "on its own game, only the processes it names, so a launcher is left out" \
 ok "and with no apps, its processes are all it loads into" \
    "$(run_game NOTPROTON_DLLGAME=1 | grep '^NOTPROTON_PLUGIN_DLLS=' | cut -f2)" "Real Game.exe"
 out=$(run_game NOTPROTON_DLL=1 wine_unix="$work/aarch64-unix")
-ok "FEX skips it" "$(printf '%s\n' "$out" | grep -c '^NOTPROTON_PLUGIN_DLLS=')" "0"
-ok "and says so" "$(grep -c 'DLL is skipped as Windows DLLs only load on Rosetta tools' "$work/log")" "1"
+ok "FEX tools get it too" "$(printf '%s\n' "$out" | grep -c '^NOTPROTON_PLUGIN_DLLS=NOTPROTON_DLL')" "1"
 out=$(run_game NOTPROTON_DLL32=1)
 ok "a 32-bit DLL goes to plugin-host too" \
    "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=')" \

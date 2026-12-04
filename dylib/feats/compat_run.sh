@@ -3765,19 +3765,13 @@ np_feat_envs=""
 np_feat_patches=""
 np_feat_windlls=""
 np_feat_launcher=""
-# Into the exe Steam starts and any the plugin names; plugin-host's loader is x86_64 only for now.
 np_feat_windll() {
-  if [ "$np_feat_arch" != x86_64 ]; then
-    np_feat_log "$1 is skipped as Windows DLLs only load on Rosetta tools"
-    return
-  fi
   np_feat_procs=""
   while IFS= read -r np_feat_proc; do
     [ -z "$np_feat_proc" ] || np_feat_procs="${np_feat_procs:+$np_feat_procs,}$np_feat_proc"
   done <<NP_FEAT_PROCS
 $(np_conf_values "$np_conf_feat_table" "$1" processes)
 NP_FEAT_PROCS
-  # A row's processes are for its own games; anywhere else the user turned it on, so the exe Steam starts gets it too.
   np_feat_apps=$(np_conf_values "$np_conf_feat_table" "$1" apps)
   if [ -z "$np_feat_procs" ] || { [ -n "$np_feat_apps" ] && ! printf '%s\n' "$np_feat_apps" | grep -qx "${app_id:-}"; }; then
     np_feat_exe=$(basename "$2")
@@ -4025,7 +4019,7 @@ if [ "${wine_unix##*/}" != x86_64-unix ]; then
     np_feat_envs="NOTPROTON_PLUGIN_LIBS=$np_fex_libs
 $np_feat_envs"
   else
-    [ -z "$np_feat_dylibs" ] || np_feat_log "plugin dylibs and patches are not loaded, the plugin loader isn't staged"
+    [ -z "$np_feat_dylibs" ] || np_feat_log "plugin dylibs, patches and Windows DLLs are not loaded, the plugin loader isn't staged"
     [ -z "$np_fex_overlay" ] || np_feat_log "no overlay for this shortcut, the plugin loader isn't staged"
   fi
   np_feat_dylibs=""

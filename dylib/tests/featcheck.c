@@ -180,11 +180,21 @@ int main(void) {
         ok(strcmp(arch_of(fat, sizeof fat), "3") == 0, "both, from a universal header");
         ok(strcmp(arch_of(txt, sizeof txt - 1), "0") == 0, "none from a file that is no Mach-O");
 
-        static const unsigned char dll[] = { 'M', 'Z', 0x90, 0 };
-        ok(strcmp(arch_of(dll, sizeof dll), "1") == 0, "a Windows DLL is x86_64, which only Rosetta loads");
+        unsigned char dll[0x60] = { 'M', 'Z' };
+        dll[0x3c] = 0x40;
+        memcpy(dll + 0x40, "PE\0\0\x64\x86", 6);
+        dll[0x58] = 0x0b, dll[0x59] = 0x02;
+        ok(strcmp(arch_of(dll, sizeof dll), "3") == 0, "a Windows DLL loads on Rosetta and FEX tools alike");
         const char *j = feats_json();
         ok(strstr(j, "rn:1") != NULL && strstr(j, "rq:") == NULL,
            "and only our runner delivers it, so it never goes into the shared dylib list");
+        dll[0x44] = 0x4c, dll[0x45] = 0x01, dll[0x59] = 0x01;
+        ok(strcmp(arch_of(dll, sizeof dll), "3") == 0, "so does a 32-bit one");
+        dll[0x44] = 0x64, dll[0x45] = 0xaa, dll[0x59] = 0x02;
+        ok(strcmp(arch_of(dll, sizeof dll), "0") == 0, "an arm64 one shows as not installed, as the run script skips it");
+        ok(strstr(feats_json(), "rn:1") != NULL, "and is still kept off the shared dylib list");
+        static const unsigned char bare[] = { 'M', 'Z', 0x90, 0 };
+        ok(strcmp(arch_of(bare, sizeof bare), "0") == 0, "as is a file that only starts like one");
     }
 
     puts("== env paths are filled in as the run script fills them");
