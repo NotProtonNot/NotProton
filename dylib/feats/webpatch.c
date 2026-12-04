@@ -1908,7 +1908,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "children:vids.map(V).concat(npIn(\"\").map(npR))})},\"dev\"):null," \
     "dev&&npGs.length?[...new Set(npGs.map(npTop))].map(t=>(0," RT ".jsx)(" BARREL ".J1,{children:(0," RT ".jsx)(" BARREL ".XY," \
     "{label:npD.get(t),children:npGs.filter(g=>npTop(g)===t).flatMap((g,i,a)=>{const p=g.split(\" / \"),q=(a[i-1]||\"\").split(\" / \")," \
-    "h=(c,x)=>(0," RT ".jsx)(\"div\",{className:c,children:x},c+g);" \
+    "h=(c,x)=>(0," RT ".jsx)(\"div\",{className:c,children:x},c+g)," \
     "d=n=>npD.get(p.slice(0,n).join(\" / \"));" \
     "return(p[1]&&p[1]!==q[1]?[h(\"MSCXSub\",d(2))]:[]).concat(p[2]?[h(\"MSCXSub MSCXSub2\",p.slice(2).map((x,j)=>d(j+3)).join(\" / \"))]:[],npIn(g).map(npR))})})},\"gr:\"+t)):null,npCx&&foot" \
     "].filter(Boolean);" \
