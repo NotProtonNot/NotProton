@@ -716,6 +716,7 @@ pe() {
 }
 pe "$work/lib/fix.dll" '\144\206' '\013\002'
 pe "$work/lib/fix32.dll" '\114\001' '\013\001'
+pe "$work/lib/arm.dll" '\144\252' '\013\002'
 mkdir -p "$work/lib/a|b"
 pe "$work/lib/a|b/fix.dll" '\144\206' '\013\002'
 conf 10-dll.conf <<EOF
@@ -725,6 +726,12 @@ requires = $work/lib/fix.dll
 inject = 1
 processes = Real Game.exe
 processes = other.exe
+apps = 71230
+[NOTPROTON_DLLGAME]
+label = Game only
+requires = $work/lib/fix.dll
+inject = 1
+processes = Real Game.exe
 [NOTPROTON_DLLSPACE]
 label = Space
 requires = $work/lib/a b/fix.dll
@@ -736,6 +743,16 @@ inject = 1
 [NOTPROTON_DLL32]
 label = DLL32
 requires = $work/lib/fix32.dll
+inject = 1
+[NOTPROTON_DLLBOTH]
+label = Both
+requires = $work/lib/fix.dll
+requires = $work/lib/missing.dll
+requires = $work/lib/fix32.dll
+inject = 1
+[NOTPROTON_DLLARM]
+label = Arm
+requires = $work/lib/arm.dll
 inject = 1
 [NOTPROTON_DLLPIPE]
 label = Pipe
@@ -756,16 +773,29 @@ run_game() {
 out=$(run_game NOTPROTON_DLL=1)
 tab=$(printf '\t')
 ok "a Windows DLL goes to plugin-host, not into the dylibs" "$(line "$out" 2)" "$host"
-ok "for the exe Steam starts and the ones the plugin names" \
+ok "on a game it isn't for, the exe Steam starts gets it as well as the ones it names" \
    "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=')" \
    "NOTPROTON_PLUGIN_DLLS=NOTPROTON_DLL${tab}Game_steam.exe,Real Game.exe,other.exe${tab}$work/lib/fix.dll"
+ok "on its own game, only the processes it names, so a launcher is left out" \
+   "$(run_game NOTPROTON_DLL=1 app_id=71230 | grep '^NOTPROTON_PLUGIN_DLLS=' | cut -f2)" "Real Game.exe,other.exe"
+ok "and with no apps, its processes are all it loads into" \
+   "$(run_game NOTPROTON_DLLGAME=1 | grep '^NOTPROTON_PLUGIN_DLLS=' | cut -f2)" "Real Game.exe"
 out=$(run_game NOTPROTON_DLL=1 wine_unix="$work/aarch64-unix")
 ok "FEX skips it" "$(printf '%s\n' "$out" | grep -c '^NOTPROTON_PLUGIN_DLLS=')" "0"
 ok "and says so" "$(grep -c 'DLL is skipped as Windows DLLs only load on Rosetta tools' "$work/log")" "1"
-out=$(run_game NOTPROTON_DLL32=1 NOTPROTON_DLLPIPE=1)
-ok "a 32-bit DLL or a path the list can't carry is skipped" "$(line "$out" 2)" ""
+out=$(run_game NOTPROTON_DLL32=1)
+ok "a 32-bit DLL goes to plugin-host too" \
+   "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=')" \
+   "NOTPROTON_PLUGIN_DLLS=NOTPROTON_DLL32${tab}Game_steam.exe${tab}$work/lib/fix32.dll"
+out=$(run_game NOTPROTON_DLLBOTH=1)
+ok "every DLL a row names that exists goes along, so each process can take its own" \
+   "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=')" \
+   "NOTPROTON_PLUGIN_DLLS=NOTPROTON_DLLBOTH${tab}Game_steam.exe${tab}$work/lib/fix.dll|NOTPROTON_DLLBOTH${tab}Game_steam.exe${tab}$work/lib/fix32.dll"
+: > "$work/log"
+out=$(run_game NOTPROTON_DLLARM=1 NOTPROTON_DLLPIPE=1)
+ok "an arm64 DLL or a path the list can't carry is skipped" "$(line "$out" 2)" ""
 ok "with the reasons logged" \
-   "$(grep -c 'DLL32 is skipped as .* isn.t a 64-bit Windows DLL\|DLLPIPE is skipped as .* has a character' "$work/log")" "2"
+   "$(grep -c 'DLLARM skips .* as it isn.t an x86_64 or i386 Windows DLL\|DLLPIPE skips .* as it has a character' "$work/log")" "2"
 mkdir -p "$work/lib/a b" "$work/lib/é"
 cp "$work/lib/fix.dll" "$work/lib/a b/fix.dll"
 cp "$work/lib/fix.dll" "$work/lib/é/fix.dll"
