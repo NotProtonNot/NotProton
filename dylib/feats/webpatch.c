@@ -302,12 +302,17 @@ static int has_suffix(const char *s, const char *suf);
 #define NP_FEAT_DIR  "Library/Application Support/notproton/plugins"
 
 static int feat_pe(const char *path) {
-    unsigned char h[2];
+    unsigned char h[4096 + 26];
     int fd = open(path, O_RDONLY | O_CLOEXEC);
     if (fd < 0) return 0;
     ssize_t n = read(fd, h, sizeof h);
     close(fd);
-    return n == 2 && h[0] == 'M' && h[1] == 'Z';
+    if (n < 2 || h[0] != 'M' || h[1] != 'Z') return 0;
+    if (n < 0x40) return 1;
+    uint32_t at = (uint32_t)h[0x3c] | (uint32_t)h[0x3d] << 8 | (uint32_t)h[0x3e] << 16 | (uint32_t)h[0x3f] << 24;
+    if (at > 4096 || (ssize_t)at + 26 > n || memcmp(h + at, "PE\0\0", 4) != 0) return 1;
+    unsigned machine = h[at + 4] | h[at + 5] << 8, magic = h[at + 24] | h[at + 25] << 8;
+    return (machine == 0x8664 && magic == 0x20b) || (machine == 0x14c && magic == 0x10b) ? 2 : 1;
 }
 
 // 1 = x86_64, 2 = arm64.
@@ -706,9 +711,9 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out) {
         if (!feat_put_list(&rows, ",va:[", rec, "variants")) goto done;
         // What the run script would have done, for a page that has to do it itself: the
         // dylib to insert, and whether anything here only our own runner can deliver.
-        int windll = *resolved && inj && strcmp(inj, "1") == 0 && feat_pe(resolved);
-        // A Windows DLL goes in through plugin-host, which only our Rosetta tools load.
-        if (windll && !out_put(&rows, ",ar:1,rn:1", 10)) goto done;
+        int pe = *resolved && inj && strcmp(inj, "1") == 0 ? feat_pe(resolved) : 0, windll = pe != 0;
+        // Windows DLLs load through plugin-host.
+        if (windll && !out_put(&rows, pe == 2 ? ",ar:3,rn:1" : ",ar:0,rn:1", 10)) goto done;
         if (!windll && *resolved && inj && strcmp(inj, "1") == 0) {
             char ar[16];
             int al = snprintf(ar, sizeof ar, ",ar:%d", feat_archs(resolved));

@@ -1028,8 +1028,11 @@ static void load_dlls(uintptr_t base) {
     static int done;
     int wow64 = is_wow64();
     if (wow64 && !g_wow64_apc) g_wow64_apc = pe_export(base, 0x8664, "wow64.dll", "Wow64ApcRoutine");
+    if (wow64 && !g_wow64_apc) g_wow64_apc = pe_export(base, 0xaa64, "wow64.dll", "Wow64ApcRoutine");
     unsigned machine = wow64 ? 0x14c : 0x8664;
     uintptr_t load = pe_export(base, machine, "KERNEL32.dll", "LoadLibraryW");
+    // FEX's 64-bit kernel32 is ARM64X and its header can say arm64.
+    if (!load && !wow64) load = pe_export(base, 0xaa64, "KERNEL32.dll", "LoadLibraryW");
     if (!load || __atomic_exchange_n(&done, 1, __ATOMIC_ACQ_REL)) return;
     if (wow64 && !g_wow64_apc) {
         host_log("Windows DLLs: wow64.dll's APC routine wasn't found, none loaded");
@@ -1068,6 +1071,28 @@ static void load_dlls(uintptr_t base) {
         if (st < 0) host_log("%s: its Windows DLL can't be queued for %s (status %#x)", g_dlls[i].plugin, exe, st);
         else host_log("%s: its Windows DLL loads into %s", g_dlls[i].plugin, exe);
     }
+}
+
+// On FEX, kernel32 and wow64.dll are already loaded when plugin-host starts.
+static void load_dlls_mapped(void) {
+    struct proc_regionwithpathinfo info;
+    uintptr_t k32[4];
+    unsigned char mz[2];
+    int nk = 0;
+    uint64_t addr = 0;
+    for (;;) {
+        memset(&info, 0, sizeof(info));
+        if (proc_pidinfo(getpid(), PROC_PIDREGIONPATHINFO, addr, &info, sizeof(info)) != (int)sizeof(info)) break;
+        uint64_t start = info.prp_prinfo.pri_address, size = info.prp_prinfo.pri_size;
+        if (!size || start + size <= addr) break;
+        const char *file = info.prp_vip.vip_path[0] ? base_name(info.prp_vip.vip_path) : "";
+        if (strcasecmp(file, "wow64.dll") == 0) load_dlls((uintptr_t)start);
+        else if (strcasecmp(file, "kernel32.dll") == 0 && nk < 4 && copy_in((uintptr_t)start, mz, 2)
+                 && mz[0] == 'M' && mz[1] == 'Z')
+            k32[nk++] = (uintptr_t)start;
+        addr = start + size;
+    }
+    for (int i = 0; i < nk; i++) load_dlls(k32[i]);
 }
 
 typedef int32_t (*map_fn)(void *section, void *process, void **addr, uintptr_t zero_bits, size_t commit,
@@ -1204,6 +1229,7 @@ static void watch_maps(const struct mach_header_64 *mh, intptr_t slide, const ch
     int map_ex = api_redirect(mh, slide, "_NtMapViewOfSectionEx", (uintptr_t)map_ex_hook, &g_map_ex);
     if (!map || !map_ex) host_log("%s: only modules with a unix half get their patches", path);
     if (g_late) after_map(NULL, NULL, -1);
+    if (g_late && g_ndlls) load_dlls_mapped();
 }
 
 static void watch_pe(int from, int to) {
