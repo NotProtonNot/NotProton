@@ -601,7 +601,7 @@ static int dismissed_put(np_out_t *o, const char *home, const char *file) {
     int ok = 0;
 
     np_support_path(path, sizeof(path), home, file);
-    buf = np_read_file_max(path, 256 * 1024, NP_FILE_NOFOLLOW, &len);
+    buf = np_read_file_max(path, NP_DISMISSED_MAX, NP_FILE_NOFOLLOW, &len);
     if (buf && !(rows = calloc(4096, sizeof(*rows)))) goto done;
     for (char *p = (char *)buf, *end = p + len; buf && p < end && n < 4096;) {
         char *nl = memchr(p, '\n', (size_t)(end - p)), *line_end = nl ? nl : end;

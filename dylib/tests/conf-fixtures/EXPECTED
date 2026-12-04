@@ -106,6 +106,7 @@ NOTPROTON_NEEDED	needed_for	631510 The game crashes when a cutscene plays.
 NOTPROTON_NEEDED	improves	287700
 !	NOTPROTON_NEEDED_TYPED	bad-value:needed_for
 !	NOTPROTON_NEEDED_BOTH	bad-value:needed_for
+!	NOTPROTON_NEEDED_BOTH_FIRST	bad-value:patch
 !	NOTPROTON_NEEDED_WORD	bad-value:needed_for
 !	NOTPROTON_NEEDED_LONG	bad-value:needed_for
 

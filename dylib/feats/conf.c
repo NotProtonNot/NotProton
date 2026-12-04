@@ -448,10 +448,6 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
             *detail = "needed_for";
             return NP_CONF_BAD_VALUE;
         }
-        if (strcmp(n, "needed_for") == 0 && conf_has_app(rec, "improves", v)) {
-            *detail = "needed_for";
-            return NP_CONF_BAD_VALUE;
-        }
         if (strcmp(n, "present") == 0 && !conf_present_ok(v)) {
             *detail = "present";
             return NP_CONF_BAD_VALUE;
@@ -486,6 +482,13 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
         }
         if (strcmp(n, "graphics_backends") == 0 && !conf_backends_ok(v)) {
             *detail = "graphics_backends";
+            return NP_CONF_BAD_VALUE;
+        }
+    }
+    // Checked last ala compat_run.sh
+    for (it = 0; np_conf_next(rec, &it, &n, &v);) {
+        if (strcmp(n, "needed_for") == 0 && conf_has_app(rec, "improves", v)) {
+            *detail = "needed_for";
             return NP_CONF_BAD_VALUE;
         }
     }
