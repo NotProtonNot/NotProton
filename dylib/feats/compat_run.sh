@@ -1699,8 +1699,7 @@ if [ "$verb" = waitforexitandrun ] && [ -f "$np_defaults_file" ] && [ -r "$np_de
   done < "$np_defaults_file"
 fi
 [ "${CX_GRAPHICS_BACKEND-}" != auto ] || unset -v CX_GRAPHICS_BACKEND
-# Only dylibs an installed plugin names are loaded from the saved list.
-unset -v NOTPROTON_PLUGIN_LIBS
+unset -v NOTPROTON_PLUGIN_LIBS NOTPROTON_PLUGIN_PATCHES NOTPROTON_PLUGIN_DLLS
 
 np_dropped=""
 if [ "${wine_unix##*/}" = aarch64-unix ]; then

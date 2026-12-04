@@ -129,11 +129,13 @@ is "nothing to ignore logs nothing" "" "$np_dropped"
 unset -v CX_GRAPHICS_BACKEND DXMT_CONFIG
 
 echo "== plugin libraries saved for another tool =="
-export NOTPROTON_PLUGIN_LIBS=/stale.dylib
+export NOTPROTON_PLUGIN_LIBS=/stale.dylib NOTPROTON_PLUGIN_PATCHES=X:a.dll:90=cc NOTPROTON_PLUGIN_DLLS="X	a.exe	/a.dll"
 eval "$defaults"
 is "a saved plugin list does not reach Wine" "unset" "$(sh -c 'printf %s "${NOTPROTON_PLUGIN_LIBS-unset}"')"
-unset -v NOTPROTON_PLUGIN_LIBS
-clear_at=$(grep -n '^unset -v NOTPROTON_PLUGIN_LIBS$' "$SRC" | cut -d: -f1)
+is "nor patches or Windows DLLs from launch options" "unset unset" \
+  "$(sh -c 'printf "%s %s" "${NOTPROTON_PLUGIN_PATCHES-unset}" "${NOTPROTON_PLUGIN_DLLS-unset}"')"
+unset -v NOTPROTON_PLUGIN_LIBS NOTPROTON_PLUGIN_PATCHES NOTPROTON_PLUGIN_DLLS
+clear_at=$(grep -n '^unset -v NOTPROTON_PLUGIN_LIBS NOTPROTON_PLUGIN_PATCHES NOTPROTON_PLUGIN_DLLS$' "$SRC" | cut -d: -f1)
 # shellcheck disable=SC2016
 wine_at=$(grep -nE '"\$(WINELOADER|WINESERVER)" ' "$SRC" | grep -v '\[ ' | head -1 | cut -d: -f1)
 [ "${clear_at:-999999}" -lt "$wine_at" ] ||
