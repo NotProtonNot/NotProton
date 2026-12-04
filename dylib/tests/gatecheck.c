@@ -214,10 +214,11 @@ static void check_captures(void) {
         int ci = cap_index((unsigned char)c);
         if (ci < 0) continue;
         seen |= 1 << ci;
-        if (ci >= NP_CAP_MAX || c == ' ' || (c >= '\t' && c <= '\r') || marker_text((char)c))
+        if (ci > NP_CAP_BYTES || (ci == NP_CAP_BYTES) != (c == NP_GAP[0]) || c == ' '
+            || (c >= '\t' && c <= '\r') || marker_text((char)c))
             wrong("byte %d reads as capture %d", c, ci + 1);
     }
-    if (seen != (1 << NP_CAP_MAX) - 1) wrong("captures bound by byte: %#x", seen);
+    if (seen != (1 << (NP_CAP_BYTES + 1)) - 1) wrong("captures bound by byte: %#x", seen);
 
     static const struct { const char *src, *find; size_t want; } cases[] = {
         { "(0,T.CI)()",  "(0," NP_C1 ".CI)()", 10 },
@@ -226,6 +227,12 @@ static void check_captures(void) {
         { "ab.CI",       NP_C1 ".CI",           5 },
         { "a.b(a)",      NP_C1 ".b(" NP_C1 ")", 6 },
         { "a.b(c)",      NP_C1 ".b(" NP_C1 ")", 0 },
+        { "f(){const R=B.tw.Get(T);x", "f(){" NP_GAP ".Get(" NP_C1 ");", 24 },
+        { "f(){let n=m9.Get(e);x",     "f(){" NP_GAP ".Get(" NP_C1 ");", 20 },
+        { "f(){}g(){a.Get(e);",        "f(){" NP_GAP ".Get(" NP_C1 ");", 0 },
+        { "t:(0,d.we)(\"#S\")}),",     "t:" NP_GAP "#S" NP_GAP "}),",   19 },
+        { "t:A(`#S`)}),",              "t:" NP_GAP "#S" NP_GAP "}),",   12 },
+        { "t:A(`#S`)}),",              "t:" NP_GAP NP_GAP NP_GAP "}),", 0 },
     };
     np_cap_t caps[NP_CAP_MAX];
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
@@ -233,6 +240,15 @@ static void check_captures(void) {
         size_t got = match_at(s, strlen(s), 0, cases[i].find, caps);
         if (got != cases[i].want) wrong("capture case %zu matched %zu bytes, wanted %zu",
                                         i, got, cases[i].want);
+    }
+    {
+        const char *s = "t:(0,d.we)(\"#S\")}),";
+        np_out_t o = {0};
+        if (!match_at(s, strlen(s), 0, "t:" NP_GAP "#S" NP_GAP "}),", caps)
+            || !out_expand(&o, "t: " NP_GAP "#S" NP_GAP "}),x", caps) || !o.buf
+            || strcmp(o.buf, "t: (0,d.we)(\"#S\")}),x") != 0)
+            wrong("gaps expand in order to %s", o.buf ? o.buf : "nothing");
+        free(o.buf);
     }
     if (match_at("xab.CI", 6, 1, NP_C1 ".CI", caps))
         wrong("a capture matched from the middle of a name");
@@ -260,6 +276,11 @@ static void check_gate(const char *nm, size_t i, const np_gate_t *a,
             wrong("[%s] gate %zu replacement reads capture %d, anchor never binds it",
                   nm, i, ci + 1);
     }
+    size_t fg = 0, rg = 0;
+    for (const char *f = a->find; f && *f; f++) fg += *f == NP_GAP[0];
+    for (const char *r = a->replace; r && *r; r++) rg += *r == NP_GAP[0];
+    if (fg > NP_GAPS || (a->replace && rg != fg))
+        wrong("[%s] gate %zu has %zu gaps in its anchor and %zu in its replacement", nm, i, fg, rg);
     for (size_t j = 0; j < group_n; j++) {
         if (i == j || !a->find || !group[j].find || !*group[j].find) continue;
         if (strstr(a->find, group[j].find))

@@ -37,7 +37,12 @@
 #define NP_S1 "\016"
 #define NP_S2 "\017"
 #define NP_S3 "\020"
-#define NP_CAP_MAX 15
+// Matches up to NP_GAP_MAX bytes in the same block and keeps them in the replacement.
+#define NP_GAP "\177"
+#define NP_GAP_MAX 160
+#define NP_GAPS 2
+#define NP_CAP_BYTES 15
+#define NP_CAP_MAX (NP_CAP_BYTES + NP_GAPS)
 
 // Stands for the name set by np_webpatch_set_fallback_tool.
 #define NP_FALLBACK_TOOL "\021"
@@ -118,6 +123,7 @@ static int cap_index(unsigned char c) {
     if (c >= (unsigned char)NP_C1[0] && c <= (unsigned char)NP_C8[0]) return c - NP_C1[0];
     if (c >= (unsigned char)NP_C9[0] && c <= (unsigned char)NP_C12[0]) return c - NP_C9[0] + 8;
     if (c >= (unsigned char)NP_S1[0] && c <= (unsigned char)NP_S3[0]) return c - NP_S1[0] + 12;
+    if (c == (unsigned char)NP_GAP[0]) return NP_CAP_BYTES;
     return -1;
 }
 
@@ -377,16 +383,8 @@ static const char *marker_text(char c) {
     return NULL;
 }
 
-static size_t match_at(const char *src, size_t len, size_t pos,
-                       const char *find, np_cap_t *caps) {
-    if (cap_index((unsigned char)find[0]) < 0 && !marker_text(find[0]) && src[pos] != find[0])
-        return 0;
-    for (int i = 0; i < NP_CAP_MAX; i++) { caps[i].at = NULL; caps[i].len = 0; }
-
-    if (cap_index((unsigned char)find[0]) >= 0 && pos &&
-        (is_ident_char((unsigned char)src[pos - 1]) || src[pos - 1] == '.')) return 0;
-
-    size_t s = pos;
+static size_t match_from(const char *src, size_t len, size_t pos, size_t s,
+                         const char *find, np_cap_t *caps, int gaps) {
     for (const char *f = find; *f; f++) {
         const char *text = marker_text(*f);
         if (text) {
@@ -400,6 +398,25 @@ static size_t match_at(const char *src, size_t len, size_t pos,
             if (s >= len || src[s] != *f) return 0;
             s++;
             continue;
+        }
+
+        if (ci == NP_CAP_BYTES) {
+            if (gaps == NP_GAPS) return 0;
+            ci += gaps;
+            for (size_t run = 0; run <= NP_GAP_MAX && s + run <= len; run++) {
+                if (run && (src[s + run - 1] == '{' || src[s + run - 1] == '}' || src[s + run - 1] == '\n'))
+                    break;
+                np_cap_t try_caps[NP_CAP_MAX];
+                memcpy(try_caps, caps, sizeof try_caps);
+                try_caps[ci].at = src + s;
+                try_caps[ci].len = run;
+                size_t used = match_from(src, len, pos, s + run, f + 1, try_caps, gaps + 1);
+                if (used) {
+                    memcpy(caps, try_caps, sizeof try_caps);
+                    return used;
+                }
+            }
+            return 0;
         }
 
         if (s >= len || (ci < 12 && src[s] >= '0' && src[s] <= '9')) return 0;
@@ -417,6 +434,17 @@ static size_t match_at(const char *src, size_t len, size_t pos,
         s += run;
     }
     return s - pos;
+}
+
+static size_t match_at(const char *src, size_t len, size_t pos,
+                       const char *find, np_cap_t *caps) {
+    if (cap_index((unsigned char)find[0]) < 0 && !marker_text(find[0]) && src[pos] != find[0])
+        return 0;
+    for (int i = 0; i < NP_CAP_MAX; i++) { caps[i].at = NULL; caps[i].len = 0; }
+
+    if (cap_index((unsigned char)find[0]) >= 0 && pos &&
+        (is_ident_char((unsigned char)src[pos - 1]) || src[pos - 1] == '.')) return 0;
+    return match_from(src, len, pos, pos, find, caps, 0);
 }
 
 static void mark_start(unsigned char *can_start, const char *find) {
@@ -1295,6 +1323,7 @@ done:
 }
 
 static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
+    int gaps = 0;
     for (const char *r = replace; *r; r++) {
         const char *text = marker_text(*r);
         if (text) {
@@ -1305,6 +1334,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
         if (ci < 0) {
             if (!out_put(o, r, 1)) return 0;
         } else {
+            if (ci == NP_CAP_BYTES && (ci += gaps++) >= NP_CAP_MAX) return 0;
             if (!caps[ci].at) return 0;
             if (!out_put(o, caps[ci].at, caps[ci].len)) return 0;
         }
@@ -2359,30 +2389,20 @@ static const np_gate_t g_fixes[] = {
     { "this.m_bServicesInitialized=!0,SteamClient.UI.NotifyAppInitialized()",
       "this.m_bServicesInitialized=!0," NP_LAUNCH_MIGRATION ",SteamClient.UI.NotifyAppInitialized()", 1, 0 },
     // Steam's launch option picker
-    { "async function " NP_C1 "(" NP_C2 "," NP_C3 "){const " NP_C4 "=" NP_C5 "." NP_C6
-      ".GetAppOverviewByAppID(" NP_C2 ".appid);if(console.log(\"showing launch options\",",
+    { "async function " NP_C1 "(" NP_C2 "," NP_C3 "){" NP_GAP "showing launch options",
       "globalThis.MSCXLaunchOptions=(t,l)=>" NP_C1 "({ownerWindow:" NP_LAUNCH_OWNER ",...t},l);"
-      NP_PLUGIN_LAUNCH_JS "async function  " NP_C1 "(" NP_C2 "," NP_C3 "){const " NP_C4 "=" NP_C5 "."
-      NP_C6 ".GetAppOverviewByAppID(" NP_C2 ".appid);if(console.log(\"showing launch options\",", 1, 0 },
-    { "async function " NP_C1 "(" NP_C2 "," NP_C3 "){const " NP_C4 "=" NP_C5 "." NP_C6
-      ".GetAppOverviewByAppID(" NP_C2 ".appid);if(console.log(`showing launch options`,",
-      "globalThis.MSCXLaunchOptions=(t,l)=>" NP_C1 "({ownerWindow:" NP_LAUNCH_OWNER ",...t},l);"
-      NP_PLUGIN_LAUNCH_JS "async function  " NP_C1 "(" NP_C2 "," NP_C3 "){const " NP_C4 "=" NP_C5 "."
-      NP_C6 ".GetAppOverviewByAppID(" NP_C2 ".appid);if(console.log(`showing launch options`,", 1, 0 },
+      NP_PLUGIN_LAUNCH_JS "async function  " NP_C1 "(" NP_C2 "," NP_C3 "){" NP_GAP "showing launch options", 1, 0 },
     // Steam's default launch option setting, shown on the shortcut page too
-    { "function " NP_C1 "(" NP_C2 "){const{details:" NP_C3 "}=" NP_C2 ",[" NP_C4 "," NP_C5 "]="
-      NP_C6 ".useState()," NP_C7 "=(0," NP_C8 "." NP_C9 ")(" NP_C3 ".unAppID," NP_C4 "),",
+    { "function " NP_C1 "(" NP_C2 "){" NP_GAP "{details:" NP_C3 "}=" NP_C2 ",[" NP_C4 "," NP_C5 "]="
+      NP_C6 ".useState()," NP_GAP "(" NP_C3 ".unAppID," NP_C4 "),",
       NP_UI_REG("DefaultLaunchOption", "(d=>" NP_C6 ".createElement(" NP_C1 ",{details:d}))")
-      ";function  " NP_C1 "(" NP_C2 "){const{details:" NP_C3 "}=" NP_C2 ",[" NP_C4 "," NP_C5 "]="
-      NP_C6 ".useState()," NP_C7 "=(0," NP_C8 "." NP_C9 ")(" NP_C3 ".unAppID," NP_C4 "),", 1, 0 },
+      ";function  " NP_C1 "(" NP_C2 "){" NP_GAP "{details:" NP_C3 "}=" NP_C2 ",[" NP_C4 "," NP_C5 "]="
+      NP_C6 ".useState()," NP_GAP "(" NP_C3 ".unAppID," NP_C4 "),", 1, 0 },
     { ",value:" NP_C1 ".strLaunchOptions,setValue:" NP_C2 "=>SteamClient.Apps.SetShortcutLaunchOptions("
-      NP_C3 "," NP_C2 "),title:(0," NP_C4 "." NP_C5 ")(\"#AppProperties_LaunchOptionsSection\")}),",
-      ",value:" NP_C1 ".strLaunchOptions,setValue:" NP_C2 "=>SteamClient.Apps.SetShortcutLaunchOptions("
-      NP_C3 "," NP_C2 "),title: (0," NP_C4 "." NP_C5 ")(\"#AppProperties_LaunchOptionsSection\")}),globalThis.MSCXUI?.DefaultLaunchOption?.(" NP_C1 ")??null,", 1, 0 },
-    { ",value:" NP_C1 ".strLaunchOptions,setValue:" NP_C2 "=>SteamClient.Apps.SetShortcutLaunchOptions("
-      NP_C3 "," NP_C2 "),title:(0," NP_C4 "." NP_C5 ")(`#AppProperties_LaunchOptionsSection`)}),",
-      ",value:" NP_C1 ".strLaunchOptions,setValue:" NP_C2 "=>SteamClient.Apps.SetShortcutLaunchOptions("
-      NP_C3 "," NP_C2 "),title: (0," NP_C4 "." NP_C5 ")(`#AppProperties_LaunchOptionsSection`)}),globalThis.MSCXUI?.DefaultLaunchOption?.(" NP_C1 ")??null,", 1, 0 },
+      NP_C3 "," NP_C2 "),title:" NP_GAP "#AppProperties_LaunchOptionsSection" NP_GAP "}),",
+      ",value: " NP_C1 ".strLaunchOptions,setValue:" NP_C2 "=>SteamClient.Apps.SetShortcutLaunchOptions("
+      NP_C3 "," NP_C2 "),title:" NP_GAP "#AppProperties_LaunchOptionsSection" NP_GAP
+      "}),globalThis.MSCXUI?.DefaultLaunchOption?.(" NP_C1 ")??null,", 1, 0 },
     { "(\"small_mode\")," NP_C1 "=!" NP_C2 "||" NP_C3 "," NP_C4 "=" NP_C1 "," NP_C5 "=200,",
       "(\"small_mode\")," NP_C1 "=!" NP_C2 "||" NP_C3 "," NP_C4 "=!!0," NP_C5 "=200,", 1, 0 },
     { "function " NP_C1 "(" NP_C2 "){let{label:" NP_C3 ",className:" NP_C4 ",children:" NP_C5 ",..." NP_C6
