@@ -29,6 +29,7 @@ for a in arm64 x86_64; do
   "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -dynamiclib -o "$d/np-unix/ntdll.so" plugin-host/tests/ntdllfixture.c
   "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -std=c17 -O1 -Wall -Wextra -o "$d/hostcheck" plugin-host/tests/hostcheck.c
   "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -std=c17 -O1 -Wall -Wextra -o "$d/apicheck" plugin-host/tests/apicheck.c
+  "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -std=c17 -O1 -Wall -Wextra -o "$d/dllcheck" plugin-host/tests/dllcheck.c
   "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -std=c17 -O1 -Wall -Wextra -dynamiclib -o "$d/sample.dylib" plugin-host/tests/sample.c
   "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -std=c17 -O2 -Wall -Wextra -dynamiclib -o "$d/npload.so" plugin-host/npload.c
   "$plugin_cc" -arch "$a" -mmacosx-version-min="$min" -std=c17 -O1 -Wall -Wextra -o "$d/nploadcheck" plugin-host/tests/nploadcheck.c
@@ -46,6 +47,7 @@ for a in arm64 x86_64; do
   plutil -convert binary1 "$d/bin/Versions/A/Resources/Info.plist"
   step "$d/hostcheck" "$host" "$d" "$d"
   step "$d/apicheck" "$host" "$d/sample.dylib" "$d" "$d"
+  step "$d/dllcheck" "$d"
   step sh plugin-host/tests/patchcheck.sh "$tool" "$d"
   step "$d/nploadcheck" "$d/npload.so" "$d"
 done
