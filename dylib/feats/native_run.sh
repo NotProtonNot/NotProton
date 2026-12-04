@@ -93,6 +93,20 @@ if [ -z "$np_open" ] && [ -f "${1-}" ]; then
   done
 fi
 
+# np-conf-reader
+
+np_conf_feat_table=$(np_conf_normalise "$HOME/Library/Application Support/notproton/plugins" "" plugin 2>/dev/null) ||
+  np_conf_feat_table=""
+np_owned=$(
+  np_conf_ids "$np_conf_feat_table" | while IFS= read -r np_id; do
+    [ "$(np_conf_value "$np_conf_feat_table" "$np_id" inject)" = 1 ] || continue
+    np_conf_values "$np_conf_feat_table" "$np_id" requires | while IFS= read -r np_req; do
+      np_home_path "$np_req"
+      echo
+    done
+  done
+)
+
 # dyld kills the game over an inserted library it can't load, so those are left out.
 np_plugins=""
 np_rest=${NOTPROTON_PLUGIN_LIBS-}
@@ -100,7 +114,9 @@ while [ -n "$np_rest" ]; do
   np_lib=${np_rest%%:*}
   case "$np_rest" in (*:*) np_rest=${np_rest#*:} ;; (*) np_rest="" ;; esac
   [ -n "$np_lib" ] || continue
-  if [ ! -f "$np_lib" ]; then
+  if ! printf '%s\n' "$np_owned" | grep -qxF -- "$np_lib"; then
+    np_say "skipped $np_lib, no installed plugin injects it"
+  elif [ ! -f "$np_lib" ]; then
     np_say "skipped $np_lib, it is not there"
   elif [ -n "$np_arch" ] && ! np_macho_has_arch "$np_lib" "$np_arch"; then
     np_say "skipped $np_lib, it has no $np_arch code"

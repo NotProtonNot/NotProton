@@ -66,6 +66,7 @@ TEST_CC     := $(CC) -arch $(ARCH) -mmacosx-version-min=$(MIN_VER) -std=c17 -g \
 GENERATED_DIR := $(OUT_DIR)/generated
 RUN_SCRIPT_H  := $(GENERATED_DIR)/compat_run.h
 NATIVE_RUN_H  := $(GENERATED_DIR)/native_run.h
+NATIVE_RUN_SH := $(GENERATED_DIR)/native_run.sh
 CFLAGS += -I$(GENERATED_DIR)
 
 ARM64_DYLIB := $(OUT_DIR)/notproton.arm64.dylib
@@ -107,12 +108,12 @@ runcheck:
 	@if ! command -v shellcheck >/dev/null 2>&1; then \
 		$(call SKIP,runcheck,shellcheck); exit 0; fi; \
 	shellcheck dylib/feats/compat_run.sh && sh -n dylib/feats/compat_run.sh && \
-	shellcheck dylib/feats/native_run.sh && sh -n dylib/feats/native_run.sh && \
+	$(MAKE) -s $(NATIVE_RUN_SH) && shellcheck $(NATIVE_RUN_SH) && sh -n $(NATIVE_RUN_SH) && \
 	echo "==> runcheck: the run scripts lint and parse clean"
 
 .PHONY: nativecheck
-nativecheck:
-	@sh dylib/tests/nativecheck.sh dylib/feats/native_run.sh
+nativecheck: $(NATIVE_RUN_SH)
+	@sh dylib/tests/nativecheck.sh $(NATIVE_RUN_SH)
 
 .PHONY: seedcheck
 seedcheck:
@@ -588,7 +589,16 @@ $(RUN_SCRIPT_H): dylib/feats/compat_run.sh dylib/embed_script.py
 	@mkdir -p $(GENERATED_DIR)
 	python3 dylib/embed_script.py $< $@ RUN_SCRIPT
 
-$(NATIVE_RUN_H): dylib/feats/native_run.sh dylib/embed_script.py
+# The tool reads plugins via compat_run.sh's reader.
+$(NATIVE_RUN_SH): dylib/feats/native_run.sh dylib/feats/compat_run.sh
+	@mkdir -p $(GENERATED_DIR)
+	@awk 'FNR == NR { if (/^np_conf_normalise\(\) \(/) r = 1; if (r) reader = reader $$0 "\n"; \
+		if (r && /^np_home_path\(\) \{/) h = 1; if (h && /^}/) r = h = 0; next } \
+		/^# np-conf-reader$$/ { printf "%s", reader; done = 1; next } { print } \
+		END { if (!done || reader == "") exit 1 }' dylib/feats/compat_run.sh dylib/feats/native_run.sh > $@.tmp
+	@mv $@.tmp $@
+
+$(NATIVE_RUN_H): $(NATIVE_RUN_SH) dylib/embed_script.py
 	@mkdir -p $(GENERATED_DIR)
 	python3 dylib/embed_script.py $< $@ NATIVE_RUN_SCRIPT
 
