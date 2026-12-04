@@ -1401,13 +1401,14 @@ np_tab=$(printf '\t')
 np_pe_file() {
   [ "$(od -An -v -tx1 -N2 "$1" 2>/dev/null | tr -d ' \n')" = 4d5a ]
 }
-# PE32+ with machine x86_64: the "PE\0\0" signature at e_lfanew, then 64 86, and 0b 02 after the file header.
-np_pe_x86_64() {
+# PE32+ x86_64 (64 86, then 0b 02) or PE32 i386 (4c 01, then 0b 01), after the "PE\0\0" at e_lfanew.
+np_pe_loadable() {
   np_pe_at=$(od -An -v -tu4 -j60 -N4 "$1" 2>/dev/null | tr -d ' \n')
   case "$np_pe_at" in ("" | *[!0-9]*) return 1 ;; esac
   [ "$np_pe_at" -le 4096 ] || return 1
-  [ "$(od -An -v -tx1 -j"$np_pe_at" -N6 "$1" 2>/dev/null | tr -d ' \n')" = 504500006486 ] || return 1
-  [ "$(od -An -v -tx1 -j$((np_pe_at + 24)) -N2 "$1" 2>/dev/null | tr -d ' \n')" = 0b02 ]
+  np_pe_m=$(od -An -v -tx1 -j"$np_pe_at" -N6 "$1" 2>/dev/null | tr -d ' \n')
+  np_pe_o=$(od -An -v -tx1 -j$((np_pe_at + 24)) -N2 "$1" 2>/dev/null | tr -d ' \n')
+  [ "$np_pe_m$np_pe_o" = 5045000064860b02 ] || [ "$np_pe_m$np_pe_o" = 504500004c010b01 ]
 }
 np_macho_has_arch() {
   case "$2" in
@@ -3770,38 +3771,49 @@ np_feat_windll() {
     np_feat_log "$1 is skipped as Windows DLLs only load on Rosetta tools"
     return
   fi
-  if ! np_pe_x86_64 "$2"; then
-    np_feat_log "$1 is skipped as $2 isn't a 64-bit Windows DLL"
-    return
-  fi
-  case "$2" in
-    (*"|"* | *"$np_tab"*)
-      np_feat_log "$1 is skipped as $2 has a character the loader can't pass"
-      return ;;
-  esac
-  if ! printf '%s' "$2" | /usr/bin/iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; then
-    np_feat_log "$1 is skipped as $2 isn't valid UTF-8"
-    return
-  fi
   np_feat_procs=""
-  np_feat_exe=$(basename "$3")
-  case "$np_feat_exe" in
-    (*[,"|"]* | *"$np_tab"*) np_feat_log "$1 can't name $np_feat_exe for the loader, only the processes it lists get it" ;;
-    (*) np_feat_procs=$np_feat_exe ;;
-  esac
   while IFS= read -r np_feat_proc; do
     [ -z "$np_feat_proc" ] || np_feat_procs="${np_feat_procs:+$np_feat_procs,}$np_feat_proc"
   done <<NP_FEAT_PROCS
 $(np_conf_values "$np_conf_feat_table" "$1" processes)
 NP_FEAT_PROCS
+  # A row's processes are for its own games; anywhere else the user turned it on, so the exe Steam starts gets it too.
+  np_feat_apps=$(np_conf_values "$np_conf_feat_table" "$1" apps)
+  if [ -z "$np_feat_procs" ] || { [ -n "$np_feat_apps" ] && ! printf '%s\n' "$np_feat_apps" | grep -qx "${app_id:-}"; }; then
+    np_feat_exe=$(basename "$2")
+    case "$np_feat_exe" in
+      (*[,"|"]* | *"$np_tab"*) np_feat_log "$1 can't name $np_feat_exe for the loader" ;;
+      (*) np_feat_procs="$np_feat_exe${np_feat_procs:+,$np_feat_procs}" ;;
+    esac
+  fi
   # Wine names processes in NFC and a name from the disk can be NFD.
   np_feat_procs=$(printf '%s' "$np_feat_procs" | /usr/bin/iconv -f UTF-8-MAC -t UTF-8 2>/dev/null) || np_feat_procs=""
   if [ -z "$np_feat_procs" ]; then
     np_feat_log "$1 is skipped as it has no process to load into"
     return
   fi
-  np_feat_windlls="${np_feat_windlls:+$np_feat_windlls|}$1$np_tab$np_feat_procs$np_tab$2"
-  np_feat_log "$1 loads $2 into $np_feat_procs"
+  while IFS= read -r np_feat_dll; do
+    [ -n "$np_feat_dll" ] || continue
+    np_feat_dll=$(np_home_path "$np_feat_dll")
+    { [ -f "$np_feat_dll" ] && np_pe_file "$np_feat_dll"; } || continue
+    if ! np_pe_loadable "$np_feat_dll"; then
+      np_feat_log "$1 skips $np_feat_dll as it isn't an x86_64 or i386 Windows DLL"
+      continue
+    fi
+    case "$np_feat_dll" in
+      (*"|"* | *"$np_tab"*)
+        np_feat_log "$1 skips $np_feat_dll as it has a character the loader can't pass"
+        continue ;;
+    esac
+    if ! printf '%s' "$np_feat_dll" | /usr/bin/iconv -f UTF-8 -t UTF-8 >/dev/null 2>&1; then
+      np_feat_log "$1 skips $np_feat_dll as it isn't valid UTF-8"
+      continue
+    fi
+    np_feat_windlls="${np_feat_windlls:+$np_feat_windlls|}$1$np_tab$np_feat_procs$np_tab$np_feat_dll"
+    np_feat_log "$1 loads $np_feat_dll into $np_feat_procs"
+  done <<NP_FEAT_DLLS
+$(np_conf_values "$np_conf_feat_table" "$1" requires)
+NP_FEAT_DLLS
 }
 np_prelaunch=""
 np_postexit=""
@@ -3842,7 +3854,7 @@ while IFS= read -r np_feat_key; do
     if [ ! -f "$np_feat_lib" ]; then
       np_feat_log "$np_feat_key is skipped as it asks to load a dylib but doesn't name one"
     elif np_pe_file "$np_feat_lib"; then
-      np_feat_windll "$np_feat_key" "$np_feat_lib" "${1:-}"
+      np_feat_windll "$np_feat_key" "${1:-}"
     elif [ "${np_feat_lib#*:}" != "$np_feat_lib" ]; then
       np_feat_log "$np_feat_key is skipped as $np_feat_lib has a colon in it"
     elif ! np_macho_has_arch "$np_feat_lib" "$np_feat_arch"; then
