@@ -124,7 +124,7 @@ static unsigned long offset_of(const struct image *img, uintptr_t site) {
 static int pe_file(const unsigned char *p, size_t len, struct image *img) {
     if (len < 0x40 || p[0] != 'M' || p[1] != 'Z') return 0;
     uint32_t pe = rd32(p + 0x3c);
-    if (pe > len - 24 || memcmp(p + pe, "PE\0\0", 4) != 0) return 0;
+    if (pe > len - 26 || memcmp(p + pe, "PE\0\0", 4) != 0) return 0;
     unsigned nsec = rd16(p + pe + 6), optsize = rd16(p + pe + 20), magic = rd16(p + pe + 24);
     size_t sec = pe + 24 + (size_t)optsize;
     if ((magic != 0x20b && magic != 0x10b) || optsize < 60 || sec + (size_t)nsec * 40 > len) return 0;

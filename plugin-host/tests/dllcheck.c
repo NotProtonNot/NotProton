@@ -2,6 +2,8 @@
 #include "../plugin_host.c"
 #include "check.h"
 
+#include <sys/mman.h>
+
 static void ok(const char *what, int cond) {
     expect(what, cond ? 0 : 1, "", 0, NULL, 0);
 }
@@ -163,6 +165,33 @@ static unsigned char *fake_image(uint16_t machine) {
     return m;
 }
 
+static void check_arch(void) {
+    size_t size = 0x8000;
+    unsigned char *m = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (m == MAP_FAILED) { ok("the test image maps", 0); return; }
+    m[0] = 'M'; m[1] = 'Z';
+    wr32(m + 0x3c, 0x80);
+    memcpy(m + 0x80, "PE\0\0", 4);
+    wr16(m + 0x84, 0x8664);
+    wr16(m + 0x86, 2);
+    wr16(m + 0x94, 120);
+    unsigned char *opt = m + 0x98, *sec = opt + 120;
+    wr16(opt, 0x20b);
+    wr32(opt + 56, (uint32_t)size);
+    wr32(sec + 8, 0x1000);
+    wr32(sec + 12, 0x4000);
+    wr32(sec + 36, 0x60000020);
+    wr16(sec + 40 + 32, 0x400);
+    wr32(sec + 40 + 36, 0x40000040);
+    wr32(m + 0x400, 0xd0);
+    wr32(m + 0x400 + 0xc8, 1);
+    mprotect(m, size, PROT_READ | PROT_EXEC);
+    struct image img;
+    ok("an image with few data directories keeps its machine", pe_image((uintptr_t)m, NULL, &img)
+       && img.arch == ARCH_X86_64);
+    munmap(m, size);
+}
+
 static void check_exports(void) {
     uintptr_t b = (uintptr_t)fake_image(0x8664);
     ok("an export is found by name", pe_export(b, 0x8664, "KERNEL32.dll", "LoadLibraryW") == b + 0x800);
@@ -196,5 +225,6 @@ int main(int argc, char **argv) {
     check_procs();
     check_files();
     check_exports();
+    check_arch();
     return finish("dllcheck", "Windows DLL entries, names and exports read as plugin-host reads them");
 }

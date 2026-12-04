@@ -294,7 +294,8 @@ static int pe_image(uintptr_t base, const char *name, struct image *img) {
     int chpe = 0;
     uint32_t cfg = rd32(opt + dirs + 80), cfg_size = rd32(opt + dirs + 84);
     unsigned char lc[0xd0];
-    if (magic == 0x20b && cfg && cfg_size >= sizeof(lc) && cfg < image_size && copy_in(base + cfg, lc, sizeof(lc)))
+    if (magic == 0x20b && optsize >= dirs + 88 && cfg && cfg_size >= sizeof(lc) && cfg < image_size
+        && copy_in(base + cfg, lc, sizeof(lc)))
         chpe = rd32(lc) >= sizeof(lc) && (rd32(lc + 0xc8) || rd32(lc + 0xcc));
     img->arch = pe_arch(rd16(h + pe + 4), chpe);
     img->base = base;
@@ -1097,7 +1098,7 @@ static void load_dlls(uintptr_t base) {
             if (g_dlls[i].machine == machine && proc_listed(g_dlls[i].procs, w16, n16))
                 need += (wlen(g_dlls[i].path) + 1) * 2;
         void *addr = NULL;
-        if (need && g_alloc && g_alloc((void *)~(uintptr_t)0, &addr, 0x7fffffff, &need, 0x3000, 0x04) >= 0) {
+        if (need && g_alloc && g_queue_apc && g_alloc((void *)~(uintptr_t)0, &addr, 0x7fffffff, &need, 0x3000, 0x04) >= 0) {
             if ((uintptr_t)addr < 0x80000000u) low = addr;
             else host_log("Windows DLLs: no memory below 2 GB for the paths, %s gets none", exe);
         }
@@ -1119,7 +1120,7 @@ static void load_dlls(uintptr_t base) {
     }
     // A thread's APCs run in order.
     uintptr_t release = low ? pe_export(base, machine, "KERNEL32.dll", "VirtualFree") : 0;
-    if (low && (!callable(release)
+    if (low && (!g_queue_apc || !callable(release)
                 || g_queue_apc((void *)(uintptr_t)-2, g_wow64_apc, release << 32 | (uintptr_t)low, 0, 0x8000) < 0))
         host_log("Windows DLLs: the paths' memory in %s can't be freed, it stays", exe);
 }
@@ -1358,20 +1359,26 @@ static int xml_string(const char *text, const char *key, char *out, size_t outsz
     return 1;
 }
 
+#define PLIST_MAX (64 * 1024)
+
 static int api_bundle_short_version(const char *image_path, char *out, size_t len) {
-    static unsigned char buf[64 * 1024 + 1];
     char plist[1024];
     const char *slash = image_path ? strrchr(image_path, '/') : NULL;
     if (!slash || !out || !len) return 0;
     snprintf(plist, sizeof(plist), "%.*s/Resources/Info.plist", (int)(slash - image_path), image_path);
     FILE *f = fopen(plist, "rb");
     if (!f) return 0;
-    size_t n = fread(buf, 1, sizeof(buf) - 1, f);
+    unsigned char *buf = malloc(PLIST_MAX + 1);
+    size_t n = buf ? fread(buf, 1, PLIST_MAX, f) : 0;
     fclose(f);
-    if (!n || n == sizeof(buf) - 1) return 0;
-    buf[n] = 0;
-    return bplist_string(buf, n, "CFBundleShortVersionString", out, len)
-           || xml_string((const char *)buf, "CFBundleShortVersionString", out, len);
+    int found = 0;
+    if (n && n < PLIST_MAX) {
+        buf[n] = 0;
+        found = bplist_string(buf, n, "CFBundleShortVersionString", out, len)
+                || xml_string((const char *)buf, "CFBundleShortVersionString", out, len);
+    }
+    free(buf);
+    return found;
 }
 
 __attribute__((format(printf, 2, 3)))
