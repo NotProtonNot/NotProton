@@ -2,6 +2,7 @@
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
 #include <dlfcn.h>
+#include <math.h>
 #include <stdint.h>
 
 #include "rounded_windows.h"
@@ -104,6 +105,9 @@ static void update_corners(NSWindow *window) {
         // The macOS 26 window design has larger corners.
         if (@available(macOS 26.0, *))
             radius = 17;
+        CGFloat override = [NSUserDefaults.standardUserDefaults floatForKey:@"NSConvolutionOverride1"];
+        if (isfinite(override) && override > 0)
+            radius = override;
         layer.cornerRadius = radius;
         layer.masksToBounds = YES;
     }
