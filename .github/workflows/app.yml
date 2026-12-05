@@ -71,7 +71,7 @@ jobs:
         run: make overlay-shim plugin-host
 
       - name: Build helpers
-        run: make iconmaker appinfo
+        run: make iconmaker appinfo ownlaunch
 
       - name: Build the bridge
         run: make bridge
@@ -158,6 +158,7 @@ jobs:
           make -s panel-behavior
           make -s spawn-env
           make -s access-check
+          make -s ownlaunch-check
           make -s spawn-live
           make -s activatecheck
           make -s compatcheck

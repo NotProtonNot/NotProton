@@ -159,7 +159,7 @@ enum DeploymentContent {
     static func files(
         payload: InstallPayload.Located, bridgePayload: BridgePayload.Located,
         app: URL, bridge: URL, signatures: URL, fonts: URL, overlayShim: URL, pluginHost: URL, iconmaker: URL,
-        appinfo: URL, compatTools: URL, tools: [InstalledTool], runners: URL
+        appinfo: URL, ownlaunch: URL, compatTools: URL, tools: [InstalledTool], runners: URL
     ) -> [File] {
         var files = [
             File(source: payload.dylib, destination: SupportPaths.Steam.deployedDylib(inBundle: app),
@@ -168,6 +168,7 @@ enum DeploymentContent {
             File(source: payload.pluginHost, destination: pluginHost, name: "plugin-host.dylib"),
             File(source: payload.iconmaker, destination: iconmaker, name: "iconmaker", executable: true),
             File(source: payload.appinfo, destination: appinfo, name: "appinfo", executable: true),
+            File(source: payload.ownlaunch, destination: ownlaunch, name: "ownlaunch", executable: true),
         ]
         files += payload.signatures.map {
             File(source: $0, destination: signatures.appending(path: $0.lastPathComponent),
@@ -210,7 +211,7 @@ enum DeploymentContent {
                               fonts: SupportPaths.fonts,
                               overlayShim: SupportPaths.overlayShim, pluginHost: SupportPaths.pluginHost,
                               iconmaker: SupportPaths.iconmaker,
-                              appinfo: SupportPaths.appinfo, compatTools: SupportPaths.Steam.compatTools,
+                              appinfo: SupportPaths.appinfo, ownlaunch: SupportPaths.ownlaunch, compatTools: SupportPaths.Steam.compatTools,
                               tools: CompatToolList.installed(), runners: SupportPaths.runners)
             return try inspect(files: files, bundled: Build(version: version, builtAt: payload.builtAt),
                                installed: readBuild(at: record(beside: SupportPaths.deployedVersion)),

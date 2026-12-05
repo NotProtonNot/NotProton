@@ -11,6 +11,7 @@ enum InstallPayload {
         let pluginHost: URL
         let iconmaker: URL
         let appinfo: URL
+        let ownlaunch: URL
         let run: URL
         let builtAt: Int64
 
@@ -41,6 +42,7 @@ enum InstallPayload {
         let pluginHost = root.appending(path: "plugin-host.dylib")
         let iconmaker = root.appending(path: "iconmaker")
         let appinfo = root.appending(path: "appinfo")
+        let ownlaunch = root.appending(path: "ownlaunch")
         let run = root.appending(path: "run")
         let stamp = try? String(contentsOf: root.appending(path: "build-time"), encoding: .utf8)
         let builtAt = stamp.flatMap { Int64($0.trimmingCharacters(in: .whitespacesAndNewlines)) }
@@ -60,6 +62,9 @@ enum InstallPayload {
         }
         if !files.fileExists(atPath: appinfo.path(percentEncoded: false)) {
             missing.append("appinfo")
+        }
+        if !files.fileExists(atPath: ownlaunch.path(percentEncoded: false)) {
+            missing.append("ownlaunch")
         }
         if !files.fileExists(atPath: run.path(percentEncoded: false)) { missing.append("run") }
         if (builtAt ?? 0) <= 0 { missing.append("build-time") }
@@ -85,7 +90,7 @@ enum InstallPayload {
 
         return Located(
             dylib: dylib, overlayShim: shim, pluginHost: pluginHost, iconmaker: iconmaker,
-            appinfo: appinfo, run: run, builtAt: builtAt, signatures: signatures,
+            appinfo: appinfo, ownlaunch: ownlaunch, run: run, builtAt: builtAt, signatures: signatures,
             fontsRoot: fontsRoot, fonts: fonts
         )
     }

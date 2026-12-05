@@ -64,6 +64,7 @@ enum SteamInstaller {
         pluginHost: URL = SupportPaths.pluginHost,
         iconmaker: URL = SupportPaths.iconmaker,
         appinfo: URL = SupportPaths.appinfo,
+        ownlaunch: URL = SupportPaths.ownlaunch,
         deployedVersion: URL = SupportPaths.deployedVersion,
         backups: URL = SupportPaths.backups,
         compatTools: URL = SupportPaths.Steam.compatTools,
@@ -106,7 +107,7 @@ enum SteamInstaller {
         let files = DeploymentContent.files(
             payload: payload, bridgePayload: bridgeLocated, app: app, bridge: bridge,
             signatures: signatures, fonts: fonts, overlayShim: overlayShim, pluginHost: pluginHost, iconmaker: iconmaker,
-            appinfo: appinfo,
+            appinfo: appinfo, ownlaunch: ownlaunch,
             compatTools: compatTools, tools: tools, runners: runners)
         let content = try DeploymentContent.inspect(files: files, bundled: build, installed: previousBuild,
                                                    legacyVersion: SteamBundle.deployedVersion(at: deployedVersion))

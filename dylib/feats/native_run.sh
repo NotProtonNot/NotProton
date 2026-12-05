@@ -163,8 +163,14 @@ if [ -n "$np_arch" ]; then
   if [ -n "$np_inserts" ]; then
     set -- -e "DYLD_INSERT_LIBRARIES=$np_inserts" "$@"
   fi
-  unset np_inserts
-  exec arch -"$np_arch" "$@"
+  set -- "$(command -v arch || echo /usr/bin/arch)" -"$np_arch" "$@"
 fi
-unset np_inserts
+np_ownlaunch="$HOME/Library/Application Support/notproton/ownlaunch"
+if [ -x "$np_ownlaunch" ] && [ "${1#/}" != "$1" ]; then
+  # ownlaunch is hardened and ignores DYLD_* in its environment.
+  [ -z "$np_inserts" ] || [ -n "$np_arch" ] || set -- "DYLD_INSERT_LIBRARIES=$np_inserts" "$@"
+  unset np_inserts
+  exec "$np_ownlaunch" "$@"
+fi
+unset np_inserts np_ownlaunch
 exec "$@"

@@ -202,5 +202,28 @@ mkdir -p "${lsp%/*}"
   -c "Add :Architectures(arm64):com.test.uni:1 string x86_64" "$lsp" >/dev/null
 ok "and so is Open using Rosetta" "$(picked "$work/Uni.app")" "-x86_64"
 
+own="$work/home/Library/Application Support/notproton/ownlaunch"
+cat > "$own" <<'OWN'
+#!/bin/sh
+printf '%s\n' "$*" > "$HOME/own-args"
+while [ "${1#/}" = "$1" ]; do export "${1?}"; shift; done
+exec "$@"
+OWN
+chmod +x "$own"
+W=$(cd "$work" && pwd)
+owned() { cat "$work/home/own-args" 2>/dev/null; rm -f "$work/home/own-args"; }
+env -i PATH="$work/bin:$PATH" HOME="$work/home" NP_TEST_OUT="$work/got" STEAM_DYLD_INSERT_LIBRARIES="$L/o.dylib" \
+  sh "$script" waitforexitandrun "$W/Game.app" -novid
+ok "with ownlaunch installed a bundle's executable is still exec'd with its insert" \
+   "$(cat "$work/got")" "-novid|$L/o.dylib"
+ok "through ownlaunch, the insert as an argument" \
+   "$(owned)" "DYLD_INSERT_LIBRARIES=$L/o.dylib $W/Game.app/Contents/MacOS/Game -novid"
+ok "arch goes through it too, with the insert left on arch's -e" \
+   "$(picked "$W/Uni.app" 1 "$L/o.dylib")|$(owned)" \
+   "-x86_64 DYLD_INSERT_LIBRARIES=$L/o.dylib|$W/ab/arch -x86_64 -e DYLD_INSERT_LIBRARIES=$L/o.dylib $W/Uni.app/Contents/MacOS/Uni"
+bundle Odd.app '' '' -novid >/dev/null
+ok "a bundle that is opened skips it, LaunchServices already makes the game its own" "$(owned)" ""
+rm -f "$own"
+
 [ "$failures" -eq 0 ] || exit 1
 echo "==> nativecheck: the shim joins the lists, skips plugins it cannot load, and runs a bundle"

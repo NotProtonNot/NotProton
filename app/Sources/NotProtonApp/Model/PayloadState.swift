@@ -10,6 +10,7 @@ struct PayloadState: Sendable {
     var pluginHostPresent: Bool
     var iconmakerPresent: Bool
     var appinfoPresent: Bool
+    var ownlaunchPresent: Bool
     var signatureDatabase: String?
     var legacyCompatPresent: Int
     var legacyCompatExpected: Int
@@ -29,6 +30,7 @@ struct PayloadState: Sendable {
         if !pluginHostPresent { names.append("plugin-host.dylib") }
         if !iconmakerPresent { names.append("iconmaker") }
         if !appinfoPresent { names.append("appinfo") }
+        if !ownlaunchPresent { names.append("ownlaunch") }
         return names
     }
 
@@ -38,7 +40,7 @@ struct PayloadState: Sendable {
 
     var isEmpty: Bool {
         present == 0 && !overlayShimPresent && !pluginHostPresent && !iconmakerPresent && !appinfoPresent
-            && signatureDatabase == nil
+            && !ownlaunchPresent && signatureDatabase == nil
     }
 
     func missing(origin: PayloadOrigin) -> [PayloadEntry] {
@@ -86,6 +88,7 @@ enum PayloadInspector {
             pluginHostPresent: fm.fileExists(atPath: SupportPaths.pluginHost.path(percentEncoded: false)),
             iconmakerPresent: fm.fileExists(atPath: SupportPaths.iconmaker.path(percentEncoded: false)),
             appinfoPresent: fm.fileExists(atPath: SupportPaths.appinfo.path(percentEncoded: false)),
+            ownlaunchPresent: fm.fileExists(atPath: SupportPaths.ownlaunch.path(percentEncoded: false)),
             signatureDatabase: newestSignatureDatabase(),
             legacyCompatPresent: legacyPresent,
             legacyCompatExpected: legacyNames.count,
