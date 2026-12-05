@@ -146,14 +146,18 @@ struct SteamRepairTests {
                                               legacyRecord: support.appending(path: "install-build.json"))
         try FileManager.default.createDirectory(at: drive, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: stock, to: app)
+        try Shell.check("/usr/bin/codesign", ["-f", "-s", "-", app.path(percentEncoded: false)])
         try Data("patched".utf8).write(to: SupportPaths.Steam.deployedDylib(inBundle: app))
         try modifications.mark(app)
 
+        var resets = 0
         _ = try await SteamRepair.run(
             app: app, innerPlist: work.appending(path: "inner.plist"), updateBlocks: [],
             backups: support.appending(path: "backups"), downloads: try isolatedValveDownloads(in: work),
-            modifications: modifications, stopClient: { _, _ in false }, register: { _ in })
+            modifications: modifications, stopClient: { _, _ in false }, register: { _ in },
+            resetPermissions: { resets += 1; return true })
 
+        #expect(resets == 1, "the ad-hoc launcher's grants don't apply to Valve's")
         #expect(try modifications.paths().isEmpty)
         try FileManager.default.moveItem(at: drive, to: work.appending(path: "disconnected"))
         let result = try await Uninstall.run(
@@ -161,7 +165,7 @@ struct SteamRepairTests {
             legacyCompat: work.appending(path: "legacycompat"), compatTools: [],
             directories: [support], libraries: [], modifications: modifications, lockFolder: work,
             repair: { _, _ in Issue.record("A disconnected repaired copy needs no repair") },
-            stop: { _, _ in false })
+            resetPermissions: { true }, stop: { _, _ in false })
 
         #expect(result.partialRemoval == nil)
         #expect(!result.steamNeedsRedownload)
