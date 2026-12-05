@@ -1472,8 +1472,10 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "renderValue:x=>{const c=ch.find(y=>y.v===x);return c?c.l:String(x)}," \
     "onChangeComplete:x=>s([[k,x===df?\"\":x]],pe)},k)}," \
     "w=(k,v,none)=>dflt&&v===(dflt(k)||none)?\"\":v," \
-    "T=(k,l)=>(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:l," \
-    "checked:\"1\"===G(k),onChange:v=>s([[k,w(k,v?\"1\":\"0\",\"0\")]])},k)," \
+    "T=(k,l,description)=>{const props={label:l,checked:\"1\"===G(k)," \
+    "onChange:v=>s([[k,w(k,v?\"1\":\"0\",\"0\")]])};" \
+    "return description?(0," RT ".jsx)(" BARREL ".J1,{children:(0," RT ".jsx)(" BARREL ".y4,{...props,description})},k)" \
+    ":(0," RT ".jsx)(" BARREL ".Yh,{...props,className:\"MSCXRow\"},k)}," \
     "D=(k,l)=>(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:l," \
     "checked:\"0\"!==G(k),onChange:v=>s([[k,w(k,v?\"1\":\"0\",\"1\")]])},k)," \
     "SL=(k,en)=>globalThis.LocalizationManager?.LocalizeString?.(k,!0)??en," \
@@ -1523,7 +1525,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "{data:\"144\",label:\"144 FPS\"}]," \
     "B=[{data:\"\",label:npL(\"Automatic\",\"自动\",\"Automatico\")}," \
     "{data:\"d3dmetal\",label:\"D3DMetal\"}," \
-    "{data:\"dxmt\",label:\"DXMT\"}," \
+    "{data:\"dxmt\",label:\"DXMT (DirectX 11)\"}," \
     "{data:\"dxvk\",label:\"DXVK\"}," \
     "{data:\"wined3d\",label:\"WineD3D\"}].filter(x=>!fex||x.data!==\"d3dmetal\")," \
     "pick=f=>\"1\"===f(\"DXMT_METALFX_SPATIAL_SWAPCHAIN\")?(U.find(u=>u.data&&+u.data===pf(f(\"DXMT_CONFIG\")||\"\"))" \
@@ -1547,10 +1549,10 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     ".concat(!clearUnused||\"dxmt\"===v.data?[]:[[\"DXMT_ENABLE_NVEXT\",\"\"]]))})," \
     "T(\"MTL_HUD_ENABLED\",npL(\"Metal HUD\",\"Metal 性能监视器\",\"Metal HUD\"))," \
     "dm&&T(\"D3DM_ENABLE_METALFX\",\"DLSS\")," \
-    "\"dxmt\"===b&&T(\"DXMT_ENABLE_NVEXT\",\"DLSS\")," \
-    "!dm&&\"dxmt\"!==b&&XF(\"dlss-help\",\"DLSS\",fex?" \
-    "npL(\"Choose DXMT, or switch to Rosetta to use D3DMetal.\",\"请选择 DXMT，或切换到 Rosetta 后使用 D3DMetal。\",\"Scegli DXMT o passa a Rosetta per usare D3DMetal.\"):" \
-    "npL(\"Choose D3DMetal or DXMT to enable DLSS.\",\"请选择 D3DMetal 或 DXMT 以启用 DLSS。\",\"Scegli D3DMetal o DXMT per attivare DLSS.\"))," \
+    "\"dxmt\"===b&&T(\"DXMT_ENABLE_NVEXT\",\"DLSS\",npL(" \
+    "\"For supported games, also enable DLSS in the game's graphics settings.\"," \
+    "\"对于支持 DLSS 的游戏，还需在游戏的图形设置中开启 DLSS。\"," \
+    "\"Nei giochi supportati, attiva DLSS anche nelle impostazioni grafiche del gioco.\"))," \
     "!fex&&D(\"ROSETTA_ADVERTISE_AVX\",npL(\"Advertise AVX2 to Rosetta\",\"向 Rosetta 声明 AVX2 支持\",\"Segnala AVX2 a Rosetta\"))," \
     "T(\"WINEMSYNC\",\"MSync\")," \
     "T(\"NOTPROTON_RETINA\",npL(\"High Resolution\",\"高分辨率\",\"Alta risoluzione\"))," \
