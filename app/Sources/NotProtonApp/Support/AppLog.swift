@@ -52,6 +52,7 @@ enum AppLog {
                 + "pluginHost=\(payload.pluginHostPresent) "
                 + "iconmaker=\(payload.iconmakerPresent) "
                 + "appinfo=\(payload.appinfoPresent) "
+                + "ownlaunch=\(payload.ownlaunchPresent) "
                 + "signatures=\(payload.signatureDatabase ?? "none") "
                 + "legacycompat=\(payload.legacyCompatPresent)/\(payload.legacyCompatExpected)"
         )

@@ -82,7 +82,7 @@ DEPS := $(OBJS:.o=.d)
         tests-list overlay-shim overlay-shim-install overlay-shim-tests \
         plugin-host plugin-host-install plugin-host-tests patchcheck npload \
         overlay-shim-bench iconmaker icon \
-        appinfo helpers-install ntdll-resolve bridge runcheck compatcheck envpasscheck \
+        appinfo ownlaunch ownlaunch-check helpers-install ntdll-resolve bridge runcheck compatcheck envpasscheck \
         compatsvc-check prefixstate-check defaults-check compatpage-check defaults-drift shortcutcheck scriptcheck envcheck buildcheck settingscheck routecheck bridgecheck gamedrivecheck extdrivecheck launchercheck bundlecheck launch-shell pluginlaunch-check activatecheck access-check nativecheck FORCE
 
 APP_PAYLOAD := app/Sources/NotProtonApp/Resources/payload
@@ -752,10 +752,33 @@ $(APPINFO): helpers/appinfo.swift
 	swiftc -O -target $(ARCH)-apple-macos$(MIN_VER) -o $@ $<
 	@echo "==> Built $@"
 
-helpers-install: $(ICONMAKER) $(APPINFO)
+OWNLAUNCH := $(OUT_DIR)/ownlaunch
+
+ownlaunch: $(OWNLAUNCH)
+
+# Hardened so the Steam Overlay and plugins don't load into ownlaunch before the game.
+$(OWNLAUNCH): helpers/ownlaunch.c
+	@mkdir -p $(OUT_DIR)
+	$(CC) -O2 -arch $(ARCH) -mmacosx-version-min=$(MIN_VER) -Wall -Wextra -o $@ $<
+	codesign -f -s - --options runtime $@
+	@echo "==> Built $@"
+
+OWNLAUNCH_CHECK := $(OUT_DIR)/ownlaunch-check
+
+ownlaunch-check: $(OWNLAUNCH)
+	@if [ ! -f dylib/tests/ownlaunch-check.c ]; then $(call SKIP,ownlaunch-check,dylib/tests/ownlaunch-check.c); exit 0; fi; \
+	mkdir -p $(OUT_DIR) && \
+	$(TEST_CC) -O1 -o $(OWNLAUNCH_CHECK) dylib/tests/ownlaunch-check.c && \
+	cp -f $(OWNLAUNCH_CHECK) $(OWNLAUNCH_CHECK)-hardened && \
+	codesign -f -s - --options runtime $(OWNLAUNCH_CHECK)-hardened 2>/dev/null && \
+	$(TEST_CC) -O1 -dynamiclib -DOWNLAUNCH_INSERT -o $(OUT_DIR)/ownlaunch-insert.dylib dylib/tests/ownlaunch-check.c && \
+	$(OWNLAUNCH_CHECK) $(OWNLAUNCH) $(OUT_DIR)/ownlaunch-insert.dylib
+
+helpers-install: $(ICONMAKER) $(APPINFO) $(OWNLAUNCH)
 	$(call install_atomically,$(ICONMAKER),$(SUPPORT_DIR)/iconmaker)
 	$(call install_atomically,$(APPINFO),$(SUPPORT_DIR)/appinfo)
-	@echo "==> Installed: $(SUPPORT_DIR)/{iconmaker,appinfo}"
+	$(call install_atomically,$(OWNLAUNCH),$(SUPPORT_DIR)/ownlaunch)
+	@echo "==> Installed: $(SUPPORT_DIR)/{iconmaker,appinfo,ownlaunch}"
 
 dobby:
 	@mkdir -p $(DOBBY_DIR)
@@ -827,7 +850,7 @@ bridge:
 fonts:
 	fonts/build.sh
 
-app-payload: $(TARGET) $(OVERLAY_SHIM) $(PLUGIN_HOST) $(NPLOAD) $(ICONMAKER) $(APPINFO)
+app-payload: $(TARGET) $(OVERLAY_SHIM) $(PLUGIN_HOST) $(NPLOAD) $(ICONMAKER) $(APPINFO) $(OWNLAUNCH)
 	@mkdir -p "$(APP_PAYLOAD)/signatures/macos.arm64"
 	@mkdir -p "$(APP_PAYLOAD)/bridge"
 	cp -f $(TARGET) "$(APP_PAYLOAD)/notproton.dylib"
@@ -835,6 +858,7 @@ app-payload: $(TARGET) $(OVERLAY_SHIM) $(PLUGIN_HOST) $(NPLOAD) $(ICONMAKER) $(A
 	cp -f $(PLUGIN_HOST) "$(APP_PAYLOAD)/plugin-host.dylib"
 	cp -f $(ICONMAKER) "$(APP_PAYLOAD)/iconmaker"
 	cp -f $(APPINFO) "$(APP_PAYLOAD)/appinfo"
+	cp -f $(OWNLAUNCH) "$(APP_PAYLOAD)/ownlaunch"
 	cp -f dylib/feats/compat_run.sh "$(APP_PAYLOAD)/run"
 	cp -f signatures/macos.arm64/*.json "$(APP_PAYLOAD)/signatures/macos.arm64/"
 	@set -e; for spec in $(BRIDGE_FILES); do \

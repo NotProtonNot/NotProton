@@ -751,5 +751,28 @@ rm -f "$T/gm/set"
 is "failed switch off is not noted" "" "$(gm)"
 rm -f "$T/gm/broken"
 
+echo "== game exec =="
+game_exec=$(sed -n '/^  (unset WINEDLLPATH WINELOADER$/,/^   exec "\$@") \\$/p' "$SRC" | sed '$s/ \\$//')
+[ -n "$game_exec" ] || { echo "FAIL: game exec code not found"; exit 1; }
+game_app="$T/exec/wine.app"
+mkdir -p "$game_app/Contents/MacOS"
+printf '#!/bin/sh\nprintf "%%s|%%s" "$*" "${FOO-}" > "%s/exec/ran"\n' "$T" > "$game_app/Contents/MacOS/wine"
+chmod +x "$game_app/Contents/MacOS/wine"
+ownlaunch="$T/exec/ownlaunch"
+printf '#!/bin/sh\nprintf "%%s" "$*" > "%s/exec/own"\nwhile [ "${1#/}" = "$1" ]; do case "$1" in (DYLD_*) ;; (*) export "$1" ;; esac; shift; done\nexec "$@"\n' "$T" > "$ownlaunch"
+run_game() (
+  shim_exe="C:\\shim.exe" inserts="$1" np_feat_envs="" np_env_names="FOO" NOTPROTON_ENV_FOO=bar
+  shift
+  rm -f "$T/exec/ran" "$T/exec/own"
+  eval "$game_exec"
+  wait
+  printf '%s#%s' "$(cat "$T/exec/ran" 2>/dev/null)" "$(cat "$T/exec/own" 2>/dev/null)"
+)
+is "no ownlaunch, the game runs as before" "C:\\shim.exe game.exe|bar#" "$(run_game "" game.exe)"
+chmod +x "$ownlaunch"
+is "ownlaunch gets the insert and the launch options as arguments" \
+   "C:\\shim.exe game.exe|bar#DYLD_INSERT_LIBRARIES=/s.dylib FOO=bar $game_app/Contents/MacOS/wine C:\\shim.exe game.exe" \
+   "$(run_game /s.dylib game.exe)"
+
 [ "$fails" -eq 0 ] || { echo "launchercheck: $fails failed"; exit 1; }
 echo "launchercheck: all passed"

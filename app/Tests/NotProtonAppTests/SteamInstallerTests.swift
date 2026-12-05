@@ -43,6 +43,7 @@ struct SteamInstallerTests {
 
         let appinfo = root.appending(path: "appinfo")
         try FileManager.default.copyItem(at: dylib, to: appinfo)
+        try FileManager.default.copyItem(at: dylib, to: root.appending(path: "ownlaunch"))
         try Data("#!/bin/sh\nexit 0\n".utf8).write(to: root.appending(path: "run"))
         try Data("100\n".utf8).write(to: root.appending(path: "build-time"))
 
@@ -70,6 +71,7 @@ struct SteamInstallerTests {
         var pluginHost: URL { support.appending(path: "plugin-host.dylib") }
         var iconmaker: URL { support.appending(path: "iconmaker") }
         var appinfo: URL { support.appending(path: "appinfo") }
+        var ownlaunch: URL { support.appending(path: "ownlaunch") }
         var deployedVersion: URL { support.appending(path: "dylib.version") }
         var backups: URL { support.appending(path: "backups") }
         var bridge: URL { support.appending(path: "bridge") }
@@ -119,6 +121,7 @@ struct SteamInstallerTests {
             pluginHost: fixture.pluginHost,
             iconmaker: fixture.iconmaker,
             appinfo: fixture.appinfo,
+            ownlaunch: fixture.ownlaunch,
             deployedVersion: fixture.deployedVersion,
             backups: fixture.backups,
             compatTools: fixture.work.appending(path: "compatibilitytools.d"),
@@ -158,6 +161,7 @@ struct SteamInstallerTests {
         #expect(files.fileExists(atPath: fixture.pluginHost.path(percentEncoded: false)))
         #expect(files.fileExists(atPath: fixture.iconmaker.path(percentEncoded: false)))
         #expect(files.fileExists(atPath: fixture.appinfo.path(percentEncoded: false)))
+        #expect(files.fileExists(atPath: fixture.ownlaunch.path(percentEncoded: false)))
         #expect(
             try String(contentsOf: fixture.deployedVersion, encoding: .utf8)
                 .trimmingCharacters(in: .whitespacesAndNewlines) == "9.9.9-test"
@@ -457,6 +461,7 @@ struct SteamInstallerTests {
         #expect(files.fileExists(atPath: fixture.overlayShim.path(percentEncoded: false)))
         #expect(files.fileExists(atPath: fixture.iconmaker.path(percentEncoded: false)))
         #expect(files.fileExists(atPath: fixture.appinfo.path(percentEncoded: false)))
+        #expect(files.fileExists(atPath: fixture.ownlaunch.path(percentEncoded: false)))
         #expect(
             try files.contentsOfDirectory(atPath: fixture.signatures.path(percentEncoded: false))
                 .sorted() == ["1788400362.json", "1788652215.json"]
@@ -648,7 +653,7 @@ struct SteamInstallerTests {
                                             bridge: fixture.bridge, signatures: fixture.signatures,
                                             fonts: fixture.fonts, overlayShim: fixture.overlayShim, pluginHost: fixture.pluginHost,
                                             iconmaker: fixture.iconmaker,
-                                            appinfo: fixture.appinfo, compatTools: work.appending(path: "compatibilitytools.d"),
+                                            appinfo: fixture.appinfo, ownlaunch: fixture.ownlaunch, compatTools: work.appending(path: "compatibilitytools.d"),
                                             tools: tools, runners: runners)
         #expect(try files.allSatisfy { try $0.matches() })
     }

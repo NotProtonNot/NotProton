@@ -35,6 +35,7 @@ enum SupportPaths {
     static var pluginHost: URL { support.appending(path: "plugin-host.dylib") }
     static var iconmaker: URL { support.appending(path: "iconmaker") }
     static var appinfo: URL { support.appending(path: "appinfo") }
+    static var ownlaunch: URL { support.appending(path: "ownlaunch") }
 
     static var packageDownloads: URL {
         home.appending(path: "Library/Caches/\(supportDirName)/valve-packages")

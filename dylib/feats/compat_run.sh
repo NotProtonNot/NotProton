@@ -19,6 +19,7 @@ esac
 
 np_support="$HOME/Library/Application Support/notproton"
 iconmaker="$np_support/iconmaker"
+ownlaunch="$np_support/ownlaunch"
 
 find_client_root() {
   client_root="$1"
@@ -3722,6 +3723,15 @@ install_game_runner() (
     cp "$runner_plist" "$contents/Info.plist" || exit 1
     echo "game's wine.app updated" >> "$log" 2>&1 || true
   fi
+  # Editing Info.plist breaks an ad-hoc signature and macOS "helpfully" denies permissions without ever asking.
+  if /usr/bin/codesign -dv "$game_app" 2>&1 | grep -qx 'Signature=adhoc' \
+    && ! /usr/bin/codesign -v "$game_app" 2>/dev/null; then
+    if /usr/bin/codesign -f -s - --preserve-metadata=entitlements,flags,runtime "$game_app" >> "$log" 2>&1; then
+      echo "game's wine.app re-signed" >> "$log" 2>&1 || true
+    else
+      echo "game's wine.app could not be re-signed" >> "$log" 2>&1 || true
+    fi
+  fi
   for b in "$loader_root"/*.app "$loader_root"/.[!.]*.app; do
     if [ "$b" != "$loader_app" ] && { [ -e "$b" ] || [ -L "$b" ]; }; then rm -rf "$b" || true; fi
   done
@@ -4134,7 +4144,7 @@ if [ -n "$game_runner" ]; then
   fi
   np_started=$(date +%s)
   np_terminated=0
-  (unset WINEDLLPATH WINELOADER; [ -z "$inserts" ] || export DYLD_INSERT_LIBRARIES="$inserts"
+  (unset WINEDLLPATH WINELOADER
    set -- "$game_app/Contents/MacOS/wine" "$shim_exe" "$@"
    while IFS= read -r np_feat_pair; do
      [ -z "$np_feat_pair" ] || set -- "$np_feat_pair" "$@"
@@ -4145,6 +4155,8 @@ NP_FEAT_PAIRS
      eval "value=\$NOTPROTON_ENV_$name"
      set -- "$name=$value" "$@"
    done
+   [ -z "$inserts" ] || set -- "DYLD_INSERT_LIBRARIES=$inserts" "$@"
+   if [ -x "$ownlaunch" ]; then unset DYLD_INSERT_LIBRARIES; exec "$ownlaunch" "$@"; fi
    # Can't use env here, it drops DYLD_INSERT_LIBRARIES
    while [ "${1#/}" = "$1" ]; do export "${1?}"; shift; done
    exec "$@") \
