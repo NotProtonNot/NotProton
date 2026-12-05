@@ -11,7 +11,7 @@ CFLAGS   := -arch $(ARCH) -mmacosx-version-min=$(MIN_VER) $(AVAIL) \
 LDFLAGS  := -arch $(ARCH) -mmacosx-version-min=$(MIN_VER) \
             -dynamiclib -install_name @rpath/notproton.dylib
 
-FRAMEWORKS := -framework CoreFoundation -framework CoreGraphics
+FRAMEWORKS := -framework CoreFoundation -framework CoreGraphics -framework ApplicationServices
 
 DOBBY_DIR  := build/dobby
 DOBBY_LIBS := $(DOBBY_DIR)/libdobby.a \
@@ -43,6 +43,7 @@ SRCS := \
 	dylib/hooks/hook_launch.c \
 	dylib/hooks/hook_activate.c \
 	dylib/hooks/hook_rumble.c \
+	dylib/hooks/hook_access.c \
 	dylib/hooks/hook_ceg.c \
 	dylib/feats/ceg.c \
 	dylib/feats/compat.c \
@@ -56,7 +57,6 @@ SRCS := \
 	dylib/feats/webpatch.c \
 	dylib/feats/pluginlaunch.c \
 	dylib/feats/nativeplatform.c \
-	dylib/feats/input_access.c \
 	vendor/cJSON.c
 
 OUT_DIR     := out
@@ -83,7 +83,7 @@ DEPS := $(OBJS:.o=.d)
         plugin-host plugin-host-install plugin-host-tests patchcheck npload \
         overlay-shim-bench iconmaker icon \
         appinfo helpers-install ntdll-resolve bridge runcheck compatcheck envpasscheck \
-        compatsvc-check prefixstate-check defaults-check compatpage-check defaults-drift shortcutcheck scriptcheck envcheck buildcheck settingscheck routecheck bridgecheck gamedrivecheck extdrivecheck launchercheck bundlecheck launch-shell pluginlaunch-check activatecheck nativecheck FORCE
+        compatsvc-check prefixstate-check defaults-check compatpage-check defaults-drift shortcutcheck scriptcheck envcheck buildcheck settingscheck routecheck bridgecheck gamedrivecheck extdrivecheck launchercheck bundlecheck launch-shell pluginlaunch-check activatecheck access-check nativecheck FORCE
 
 APP_PAYLOAD := app/Sources/NotProtonApp/Resources/payload
 
@@ -485,6 +485,14 @@ spawn-env:
 	mkdir -p $(OUT_DIR) && \
 	$(TEST_CC) -O1 -o $(SPAWN_ENV) dylib/tests/spawn-env.c && \
 	$(SPAWN_ENV)
+
+ACCESS_CHECK := $(OUT_DIR)/access-check
+
+access-check: $(DOBBY_LIBS)
+	@if [ ! -f dylib/tests/access-check.c ]; then $(call SKIP,access-check,dylib/tests/access-check.c); exit 0; fi; \
+	mkdir -p $(OUT_DIR) && \
+	$(TEST_CC) -O1 -o $(ACCESS_CHECK) dylib/tests/access-check.c $(DOBBY_LIBS) $(FRAMEWORKS) -framework IOKit -lc++ && \
+	$(ACCESS_CHECK)
 
 SPAWN_LIVE := dylib/tests/spawn-live
 
