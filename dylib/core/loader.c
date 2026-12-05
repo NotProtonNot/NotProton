@@ -8,7 +8,6 @@
 #include "../hooks/hooks.h"
 #include "../feats/ceg.h"
 #include "../feats/compat.h"
-#include "../feats/input_access.h"
 #include "dobby.h"
 
 #include <stdio.h>
@@ -163,8 +162,6 @@ static pthread_mutex_t g_client_lock = PTHREAD_MUTEX_INITIALIZER;
 static int g_client_done;
 
 static void install_steamclient_locked(const struct mach_header_64 *mh, intptr_t slide) {
-    np_input_access_check();
-
     uintptr_t text_base = 0;
     size_t text_size = 0;
 
@@ -259,6 +256,8 @@ static void install_dlopen_hook(void) {
 
 static void *install_thread(void *unused) {
     (void)unused;
+
+    np_hooks_access_install();
 
     NP_LOG("install_thread: waiting for %s", STEAMCLIENT_DYLIB);
 
