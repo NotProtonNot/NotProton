@@ -109,7 +109,20 @@ int main(int argc, char **argv) {
     check(WIFEXITED(r.status) && WEXITSTATUS(r.status) == 0, "it runs");
     check(has_line(&r, pid_line), "the game keeps the launcher's pid");
     check(has_line(&r, "foo=bar"), "NAME=VALUE reaches the game");
-    check(has_line(&r, "inserted=ownlaunch-check"), "the insert loads into the game and not the launcher");
+    char hardened[PROC_PIDPATHINFO_MAXSIZE + 16];
+    snprintf(hardened, sizeof hardened, "%s-hardened", self);
+    char *control[] = { hardened, (char *)"--report", NULL };
+    run_t c = run(control, envp);
+    if (!has_line(&c, "inserted=")) {
+        printf("  skip  dyld loads DYLD_* into hardened binaries here, so ownlaunch gets the insert too\n");
+        check(strstr(r.out, "ownlaunch-check\n") != NULL, "the insert loads into the game");
+    } else if (!has_line(&r, "inserted=ownlaunch-check")) {
+        const char *got = strstr(r.out, "inserted=");
+        printf("  got   %.*s\n", got ? (int)strcspn(got, "\n") : 4, got ? got : "none");
+        check(0, "the insert loads into the game and not the launcher");
+    } else {
+        check(1, "the insert loads into the game and not the launcher");
+    }
 
     puts("== bad arguments are refused ==");
     char *relative[] = { helper, (char *)"bin/game", NULL };

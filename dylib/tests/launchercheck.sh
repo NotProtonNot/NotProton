@@ -759,7 +759,7 @@ mkdir -p "$game_app/Contents/MacOS"
 printf '#!/bin/sh\nprintf "%%s|%%s" "$*" "${FOO-}" > "%s/exec/ran"\n' "$T" > "$game_app/Contents/MacOS/wine"
 chmod +x "$game_app/Contents/MacOS/wine"
 ownlaunch="$T/exec/ownlaunch"
-printf '#!/bin/sh\nprintf "%%s" "$*" > "%s/exec/own"\nwhile [ "${1#/}" = "$1" ]; do export "${1?}"; shift; done\nexec "$@"\n' "$T" > "$ownlaunch"
+printf '#!/bin/sh\nprintf "%%s" "$*" > "%s/exec/own"\nwhile [ "${1#/}" = "$1" ]; do case "$1" in (DYLD_*) ;; (*) export "$1" ;; esac; shift; done\nexec "$@"\n' "$T" > "$ownlaunch"
 run_game() (
   shim_exe="C:\\shim.exe" inserts="$1" np_feat_envs="" np_env_names="FOO" NOTPROTON_ENV_FOO=bar
   shift

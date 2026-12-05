@@ -4156,7 +4156,7 @@ NP_FEAT_PAIRS
      set -- "$name=$value" "$@"
    done
    [ -z "$inserts" ] || set -- "DYLD_INSERT_LIBRARIES=$inserts" "$@"
-   [ ! -x "$ownlaunch" ] || exec "$ownlaunch" "$@"
+   if [ -x "$ownlaunch" ]; then unset DYLD_INSERT_LIBRARIES; exec "$ownlaunch" "$@"; fi
    # Can't use env here, it drops DYLD_INSERT_LIBRARIES
    while [ "${1#/}" = "$1" ]; do export "${1?}"; shift; done
    exec "$@") \

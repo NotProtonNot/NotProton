@@ -167,9 +167,9 @@ if [ -n "$np_arch" ]; then
 fi
 np_ownlaunch="$HOME/Library/Application Support/notproton/ownlaunch"
 if [ -x "$np_ownlaunch" ] && [ "${1#/}" != "$1" ]; then
-  # ownlaunch is hardened and ignores DYLD_* in its environment.
+  # Hardening doesn't solve the issue if SIP is disabled.
   [ -z "$np_inserts" ] || [ -n "$np_arch" ] || set -- "DYLD_INSERT_LIBRARIES=$np_inserts" "$@"
-  unset np_inserts
+  unset np_inserts DYLD_INSERT_LIBRARIES
   exec "$np_ownlaunch" "$@"
 fi
 unset np_inserts np_ownlaunch

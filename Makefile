@@ -769,6 +769,8 @@ ownlaunch-check: $(OWNLAUNCH)
 	@if [ ! -f dylib/tests/ownlaunch-check.c ]; then $(call SKIP,ownlaunch-check,dylib/tests/ownlaunch-check.c); exit 0; fi; \
 	mkdir -p $(OUT_DIR) && \
 	$(TEST_CC) -O1 -o $(OWNLAUNCH_CHECK) dylib/tests/ownlaunch-check.c && \
+	cp -f $(OWNLAUNCH_CHECK) $(OWNLAUNCH_CHECK)-hardened && \
+	codesign -f -s - --options runtime $(OWNLAUNCH_CHECK)-hardened 2>/dev/null && \
 	$(TEST_CC) -O1 -dynamiclib -DOWNLAUNCH_INSERT -o $(OUT_DIR)/ownlaunch-insert.dylib dylib/tests/ownlaunch-check.c && \
 	$(OWNLAUNCH_CHECK) $(OWNLAUNCH) $(OUT_DIR)/ownlaunch-insert.dylib
 
