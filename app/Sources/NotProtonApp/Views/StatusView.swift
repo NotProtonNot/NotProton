@@ -337,12 +337,11 @@ struct StatusView: View {
                 )
                 .disabled(!status.isIdle)
                 StatusRow(
-                    title: String(localized: "Controller permission"),
-                    value: String(localized: "Clear Steam's controller permission so macOS asks for it again."),
+                    title: String(localized: "Reset Steam's macOS Privacy & Security permissions (Needed for Steam Input/Remote Play)"),
                     action: StatusAction(
                         label: String(localized: "Reset"),
                         isEnabled: status.isIdle
-                    ) { Task { await status.resetControllerPermission() } }
+                    ) { Task { await status.resetSteamPermissions() } }
                 )
             }
 

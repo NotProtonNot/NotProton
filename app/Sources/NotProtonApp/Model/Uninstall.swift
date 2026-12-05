@@ -25,6 +25,7 @@ struct UninstallOutcome: Sendable {
     let restoredValveSignature: Bool
     let removed: [String]
     var unreachableSteam: [URL] = []
+    var permissionsResetFailed = false
 
     var steamNeedsRedownload: Bool { steamInstalled && !restoredValveSignature }
 
@@ -68,6 +69,7 @@ enum Uninstall {
         lockFolder: URL = SupportPaths.applicationSupport,
         report: @escaping @Sendable (UninstallPhase) -> Void = { _ in },
         repair: Repair? = nil,
+        resetPermissions: @escaping @Sendable () -> Bool = { SteamBundle.resetPermissions() },
         stop: Stop = { app, onStopping in try SteamBundle.stopClient(app: app, step: step, onStopping: onStopping) },
         runners: URL = SupportPaths.runners,
         runnerIsRunning: @Sendable (URL) -> Bool = { RunnerInstaller.isRunning(from: $0) }
@@ -86,6 +88,7 @@ enum Uninstall {
         var detached = false
         var steamInstalled = false
         var restored = true
+        var resetFailed = false
         var missing: [URL] = []
         var failures: [any Error] = []
 
@@ -108,7 +111,9 @@ enum Uninstall {
                 stopped = try stop(target) { report(.stoppingClient) } || stopped
                 checkedClient = true
                 report(.detaching)
-                detached = try detach(from: target, innerPlist: innerPlist, updateBlocks: updateBlocks) || detached
+                detached = try SteamBundle.resettingPermissions(of: target, reset: resetPermissions, failed: &resetFailed) {
+                    try detach(from: target, innerPlist: innerPlist, updateBlocks: updateBlocks)
+                } || detached
                 steamInstalled = true
                 do {
                     if let repair {
@@ -116,6 +121,7 @@ enum Uninstall {
                     } else {
                         _ = try await SteamRepair.run(app: target, innerPlist: innerPlist,
                                                      updateBlocks: updateBlocks, modifications: modifications,
+                                                     resetPermissions: resetPermissions,
                                                      report: { report(.restoring($0)) })
                     }
                 } catch { restored = false }
@@ -160,7 +166,8 @@ enum Uninstall {
             steamInstalled: steamInstalled,
             restoredValveSignature: restored,
             removed: removed,
-            unreachableSteam: missing
+            unreachableSteam: missing,
+            permissionsResetFailed: resetFailed
         )
     }
 

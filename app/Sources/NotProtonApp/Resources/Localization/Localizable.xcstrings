@@ -3484,34 +3484,6 @@
         }
       }
     },
-    "Clear Steam's controller permission so macOS asks for it again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Die Controller-Berechtigung von Steam zurücksetzen, damit macOS erneut danach fragt."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Effacer l'autorisation des manettes de Steam pour que macOS la redemande."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Azzera il permesso dei controller di Steam, così macOS lo chiede di nuovo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "清除 Steam 的控制器权限，让 macOS 重新询问授权。"
-          }
-        }
-      }
-    },
     "Clone CrossOver" : {
       "localizations" : {
         "de" : {
@@ -3844,90 +3816,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "仍然继续"
-          }
-        }
-      }
-    },
-    "Controller permission" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Controller-Berechtigung"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Autorisation des manettes"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permesso dei controller"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "控制器权限"
-          }
-        }
-      }
-    },
-    "Controller permission reset. Restart Steam so macOS asks again." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Controller-Berechtigung zurückgesetzt. Starte Steam neu, damit macOS erneut fragt."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Autorisation des manettes réinitialisée. Redémarrez Steam pour que macOS la redemande."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permesso dei controller azzerato. Riavvia Steam perché macOS lo chieda di nuovo."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "控制器权限已重置。请重启 Steam，让 macOS 重新询问权限。"
-          }
-        }
-      }
-    },
-    "Controller permission reset. macOS asks again when Steam starts." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Controller-Berechtigung zurückgesetzt. macOS fragt beim nächsten Start von Steam erneut."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Autorisation des manettes réinitialisée. macOS la redemandera au démarrage de Steam."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Permesso dei controller azzerato. macOS lo chiederà di nuovo all'avvio di Steam."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "控制器权限已重置。下次启动 Steam 时，macOS 将重新询问权限。"
           }
         }
       }
@@ -9510,58 +9398,86 @@
         }
       }
     },
-    "Reset controller permission" : {
+    "Reset Steam's macOS Privacy & Security permissions (Needed for Steam Input/Remote Play)" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Controller-Berechtigung zurücksetzen"
+            "state" : "new",
+            "value" : "Reset Steam's macOS Privacy & Security permissions (Needed for Steam Input/Remote Play)"
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réinitialiser l'autorisation des manettes"
+            "state" : "new",
+            "value" : "Reset Steam's macOS Privacy & Security permissions (Needed for Steam Input/Remote Play)"
           }
         },
         "it" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Azzeramento del permesso dei controller"
+            "state" : "new",
+            "value" : "Reset Steam's macOS Privacy & Security permissions (Needed for Steam Input/Remote Play)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "重置控制器权限"
+            "state" : "new",
+            "value" : "Reset Steam's macOS Privacy & Security permissions (Needed for Steam Input/Remote Play)"
           }
         }
       }
     },
-    "Resetting Steam's controller permission" : {
+    "Reset Steam's permissions" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Controller-Berechtigung von Steam wird zurückgesetzt"
+            "state" : "new",
+            "value" : "Reset Steam's permissions"
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Réinitialisation de l'autorisation des manettes de Steam"
+            "state" : "new",
+            "value" : "Reset Steam's permissions"
           }
         },
         "it" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Azzeramento del permesso dei controller di Steam"
+            "state" : "new",
+            "value" : "Reset Steam's permissions"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "正在重置 Steam 的控制器权限"
+            "state" : "new",
+            "value" : "Reset Steam's permissions"
+          }
+        }
+      }
+    },
+    "Resetting Steam's permissions" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Resetting Steam's permissions"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Resetting Steam's permissions"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Resetting Steam's permissions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Resetting Steam's permissions"
           }
         }
       }
@@ -11161,6 +11077,62 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Steam 中已安装的动态库与当前账户的版本记录不一致。请使用上次执行安装的 NotProton 应用完成或修复安装。"
+          }
+        }
+      }
+    },
+    "Steam's permissions were reset. Restart Steam so macOS asks again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam's permissions were reset. Restart Steam so macOS asks again."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam's permissions were reset. Restart Steam so macOS asks again."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam's permissions were reset. Restart Steam so macOS asks again."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam's permissions were reset. Restart Steam so macOS asks again."
+          }
+        }
+      }
+    },
+    "Steam's permissions were reset. Steam asks for them again when it needs them." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam's permissions were reset. Steam asks for them again when it needs them."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam's permissions were reset. Steam asks for them again when it needs them."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam's permissions were reset. Steam asks for them again when it needs them."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam's permissions were reset. Steam asks for them again when it needs them."
           }
         }
       }
@@ -13470,30 +13442,58 @@
         }
       }
     },
-    "macOS did not reset %@ for Steam." : {
+    "macOS did not reset Steam's permissions, so Steam Input and Remote Play may not work. Reset them in Status." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS hat %@ für Steam nicht zurückgesetzt."
+            "state" : "new",
+            "value" : "macOS did not reset Steam's permissions, so Steam Input and Remote Play may not work. Reset them in Status."
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS n'a pas réinitialisé %@ pour Steam."
+            "state" : "new",
+            "value" : "macOS did not reset Steam's permissions, so Steam Input and Remote Play may not work. Reset them in Status."
           }
         },
         "it" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS non ha azzerato %@ per Steam."
+            "state" : "new",
+            "value" : "macOS did not reset Steam's permissions, so Steam Input and Remote Play may not work. Reset them in Status."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "macOS 未能重置 Steam 的 %@ 权限。"
+            "state" : "new",
+            "value" : "macOS did not reset Steam's permissions, so Steam Input and Remote Play may not work. Reset them in Status."
+          }
+        }
+      }
+    },
+    "macOS did not reset Steam's permissions." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "macOS did not reset Steam's permissions."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "macOS did not reset Steam's permissions."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "macOS did not reset Steam's permissions."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "macOS did not reset Steam's permissions."
           }
         }
       }

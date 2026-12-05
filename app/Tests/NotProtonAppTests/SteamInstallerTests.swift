@@ -95,8 +95,8 @@ struct SteamInstallerTests {
         func register(_ url: URL) { lock.lock(); registered.append(url); lock.unlock() }
         var registrations: [URL] { lock.lock(); defer { lock.unlock() }; return registered }
         private var resets = 0
-        func resetInputAccess() { lock.lock(); resets += 1; lock.unlock() }
-        var inputAccessResets: Int { lock.lock(); defer { lock.unlock() }; return resets }
+        func resetPermissions() -> Bool { lock.lock(); resets += 1; lock.unlock(); return true }
+        var permissionResets: Int { lock.lock(); defer { lock.unlock() }; return resets }
     }
 
     private func install(
@@ -129,7 +129,7 @@ struct SteamInstallerTests {
             patchRunner: { _, _, _ in },
             stopClient: { _, onStopping in if stopped { onStopping() }; return stopped },
             register: { calls.register($0) },
-            resetInputAccess: { calls.resetInputAccess() }
+            resetPermissions: { calls.resetPermissions() }
         )
         if recordBuild {
             try SteamInstaller.finish(outcome, deployedVersion: fixture.deployedVersion, isCurrent: { _ in true })
@@ -150,7 +150,7 @@ struct SteamInstallerTests {
         #expect(outcome.signatureDatabases == 2)
         #expect(outcome.backedUpPlist)
         #expect(!outcome.stoppedClient)
-        #expect(calls.inputAccessResets == 1)
+        #expect(calls.permissionResets == 1)
 
         let files = FileManager.default
         #expect(files.fileExists(atPath: fixture.deployedDylib.path(percentEncoded: false)))
@@ -445,7 +445,7 @@ struct SteamInstallerTests {
         let outcome = try install(fixture, calls: calls, stopped: true)
 
         #expect(!outcome.stoppedClient, "Steam was stopped for an install that changed nothing")
-        #expect(calls.inputAccessResets == 0)
+        #expect(calls.permissionResets == 0)
         #expect(!outcome.backedUpPlist)
         #expect(outcome.signatureDatabases == 2)
 
