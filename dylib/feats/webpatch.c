@@ -346,7 +346,30 @@ static int feat_exists(const char *home, const char *rel) {
     return stat(path, &st) == 0 && S_ISREG(st.st_mode);
 }
 
-typedef struct { np_conf_rec_t *list; int count; } feat_ctx_t;
+#define NP_REFUSED_SHOWN 8
+typedef struct {
+    char scope[NP_REFUSED_SHOWN][256];
+    char code[NP_REFUSED_SHOWN][96];
+    int count;
+    char file[256];
+} np_refused_t;
+
+static void refused_note(np_refused_t *r, const char *scope, const char *code, const char *detail) {
+    if (!r) return;
+    // A bad header can be empty or too long to show
+    if (strcmp(code, NP_CONF_BAD_ID) == 0 && *r->file) scope = r->file;
+    if (r->count < NP_REFUSED_SHOWN) {
+        snprintf(r->scope[r->count], sizeof(r->scope[0]), "%s", scope);
+        snprintf(r->code[r->count], sizeof(r->code[0]), "%s%s%s", code, detail ? ":" : "", detail ? detail : "");
+    }
+    r->count++;
+}
+
+static void refused_file(np_refused_t *r, const char *shown) {
+    if (r) snprintf(r->file, sizeof(r->file), "%s", shown);
+}
+
+typedef struct { np_conf_rec_t *list; int count; np_refused_t *why; } feat_ctx_t;
 
 // conf.c has already applied the schema, the repeated id and the record cap.
 static const char *feat_take(const np_conf_rec_t *rec, void *ctx, const char **detail) {
@@ -357,13 +380,17 @@ static const char *feat_take(const np_conf_rec_t *rec, void *ctx, const char **d
 }
 
 static void feat_refused(const char *scope, const char *code, const char *detail, void *ctx) {
-    (void)ctx;
     NP_WARN("plugins: %s refused, %s%s%s", scope, code, detail ? ":" : "", detail ? detail : "");
+    refused_note(((feat_ctx_t *)ctx)->why, scope, code, detail);
 }
 
-static int feat_load(const char *home, np_conf_rec_t *list) {
-    const np_conf_sink_t sink = { feat_take, feat_refused, NULL };
-    feat_ctx_t fc = { list, 0 };
+static void feat_file(const char *shown, void *ctx) {
+    refused_file(((feat_ctx_t *)ctx)->why, shown);
+}
+
+static int feat_load(const char *home, np_conf_rec_t *list, np_refused_t *why) {
+    const np_conf_sink_t sink = { feat_take, feat_refused, feat_file };
+    feat_ctx_t fc = { list, 0, why };
     char dir[2048];
 
     if (snprintf(dir, sizeof(dir), "%s/" NP_FEAT_DIR, home) >= (int)sizeof(dir)) return 0;
@@ -651,14 +678,14 @@ static int fix_notices_hidden(const char *home) {
     return flag_on(home, NP_HIDE_FIX_ALERTS_FILE) | flag_on(home, NP_HIDE_FIX_MARKS_FILE) << 1;
 }
 
-static int feat_rows(const char *home, char **ready_out, char **rows_out) {
+static int feat_rows(const char *home, char **ready_out, char **rows_out, np_refused_t *why) {
     np_conf_rec_t *list = NULL;
     np_out_t ready = { 0 }, rows = { 0 };
     int n = 0, wrote = 0, ok_all = 0;
 
     // 4K a record, too much for the stack of a thread Steam owns.
     if (!(list = calloc(NP_CONF_RECORDS_MAX, sizeof(*list)))) return 0;
-    n = feat_load(home, list);
+    n = feat_load(home, list, why);
     if (!out_put(&ready, "{", 1) || !out_put(&rows, "[", 1)) goto done;
     for (int i = 0; i < n; i++) {
         const np_conf_rec_t *rec = &list[i];
@@ -787,7 +814,7 @@ static void feat_build(void) {
     if (show_all_on(home)) set_input(IN_SHOW_ALL, strdup("1"));
     char hidden[2] = { (char)('0' + fix_notices_hidden(home)), 0 };
     set_input(IN_FIX_NOTICES, strdup(hidden));
-    if (!feat_rows(home, &ready, &rows)) return;
+    if (!feat_rows(home, &ready, &rows, NULL)) return;
     set_input(IN_READY, ready);
     set_input(IN_FEATS, rows);
 }
@@ -1139,7 +1166,7 @@ static int var_apple_hit(const np_var_t *v, const char *runner, const char *rel,
     return found;
 }
 
-typedef struct { np_var_t *list; int count; const char *home; } var_ctx_t;
+typedef struct { np_var_t *list; int count; const char *home; np_refused_t *why; } var_ctx_t;
 
 static const char *var_take(const np_conf_rec_t *rec, void *ctx, const char **detail) {
     var_ctx_t *vc = ctx;
@@ -1148,14 +1175,16 @@ static const char *var_take(const np_conf_rec_t *rec, void *ctx, const char **de
     size_t nb = 0, nr = 0, na = 0;
     int it = 0;
 
-    (void)detail;
     memset(v, 0, sizeof(*v));
     snprintf(v->name, sizeof(v->name), "%s", rec->id);
     while (np_conf_next(rec, &it, &n, &val)) {
         if (strcmp(n, "label") == 0) snprintf(v->label, sizeof(v->label), "%s", val);
         else if (strcmp(n, "variant") == 0) snprintf(v->variant, sizeof(v->variant), "%s", val);
         else if (strcmp(n, "src") == 0) {
-            if (!np_conf_home_path(v->src, sizeof(v->src), vc->home, val)) return NP_CONF_LIMIT;
+            if (!np_conf_home_path(v->src, sizeof(v->src), vc->home, val)) {
+                *detail = "src";
+                return NP_CONF_BAD_VALUE;
+            }
         } else if (strcmp(n, "dst") == 0) snprintf(v->dst, sizeof(v->dst), "%s", val);
         else if (strcmp(n, "build") == 0) {
             memcpy(v->builds + nb, val, strlen(val) + 1);
@@ -1175,13 +1204,17 @@ static const char *var_take(const np_conf_rec_t *rec, void *ctx, const char **de
 }
 
 static void var_refused(const char *scope, const char *code, const char *detail, void *ctx) {
-    (void)ctx;
     NP_WARN("variants: %s refused, %s%s%s", scope, code, detail ? ":" : "", detail ? detail : "");
+    refused_note(((var_ctx_t *)ctx)->why, scope, code, detail);
 }
 
-static int var_load(const char *home, np_var_t *list) {
-    const np_conf_sink_t sink = { var_take, var_refused, NULL };
-    var_ctx_t vc = { list, 0, home };
+static void var_file(const char *shown, void *ctx) {
+    refused_file(((var_ctx_t *)ctx)->why, shown);
+}
+
+static int var_load(const char *home, np_var_t *list, np_refused_t *why) {
+    const np_conf_sink_t sink = { var_take, var_refused, var_file };
+    var_ctx_t vc = { list, 0, home, why };
     char dir[2048];
 
     np_support_path(dir, sizeof(dir), home, "variants");
@@ -1189,7 +1222,7 @@ static int var_load(const char *home, np_var_t *list) {
     return vc.count;
 }
 
-static char *var_rows(const char *home, const var_tools_t *vt, int quiet) {
+static char *var_rows(const char *home, const var_tools_t *vt, int quiet, np_refused_t *why) {
     np_var_t *list = NULL;
     np_out_t rows = { 0 };
     char runners[2048];
@@ -1197,7 +1230,7 @@ static char *var_rows(const char *home, const var_tools_t *vt, int quiet) {
     int n, wrote = 0;
 
     if (!home || !(list = calloc(NP_CONF_RECORDS_MAX, sizeof(*list)))) return NULL;
-    n = var_load(home, list);
+    n = var_load(home, list, why);
     np_support_path(runners, sizeof(runners), home, "runners");
     if (!out_put(&rows, "[", 1)) goto done;
     for (int i = 0; i < n; i++) {
@@ -1270,7 +1303,7 @@ static void var_build(void) {
     set_input(IN_VARS, NULL);
     if (!vt) return;
     *vt = g_var_vt;
-    set_input(IN_VARS, var_rows(getenv("HOME"), vt, 0));
+    set_input(IN_VARS, var_rows(getenv("HOME"), vt, 0, NULL));
     free(vt);
 }
 
@@ -1311,12 +1344,13 @@ char *np_webpatch_live_json(const char *const *names, const char *const *builds,
                             const char *const *mac_tools, size_t mac_count) {
     const char *home = getenv("HOME");
     var_tools_t *vt = calloc(1, sizeof(*vt));
+    np_refused_t *why = calloc(1, sizeof(*why));
     char *ready = NULL, *rows = NULL, *vars = NULL, *ret = NULL;
     np_out_t o = { 0 };
 
-    if (!home || !vt) goto done;
+    if (!home || !vt || !why) goto done;
     var_tools_fill(vt, names, builds, archs, count);
-    if (!feat_rows(home, &ready, &rows) || !(vars = var_rows(home, vt, 1))) goto done;
+    if (!feat_rows(home, &ready, &rows, why) || !(vars = var_rows(home, vt, 1, why))) goto done;
     char hidden = (char)('0' + fix_notices_hidden(home));
     if (!out_put(&o, "{\"s\":", 5) || !out_put(&o, show_all_on(home) ? "1" : "0", 1)
         || !out_put(&o, ",\"h\":", 5) || !out_put(&o, &hidden, 1)
@@ -1325,7 +1359,13 @@ char *np_webpatch_live_json(const char *const *names, const char *const *builds,
         || !out_put(&o, ",\"v\":", 5) || !out_json_keys(&o, vars)
         || !out_put(&o, ",\"x\":", 5) || !dismissed_put(&o, home, NP_DISMISSED_FIXES_FILE)
         || !out_put(&o, ",\"y\":", 5) || !dismissed_put(&o, home, NP_DISMISSED_MARKS_FILE)
-        || !out_put(&o, ",\"m\":[", 6)) goto done;
+        || !out_put(&o, ",\"e\":[", 6)) goto done;
+    for (int i = 0; i < why->count && i < NP_REFUSED_SHOWN; i++)
+        if ((i && !out_put(&o, ",", 1)) || !out_put(&o, "{\"s\":", 5) || !out_jsstr(&o, why->scope[i])
+            || !out_put(&o, ",\"c\":", 5) || !out_jsstr(&o, why->code[i]) || !out_put(&o, "}", 1)) goto done;
+    char total[24];
+    snprintf(total, sizeof(total), "],\"en\":%d", why->count);
+    if (!out_put(&o, total, strlen(total)) || !out_put(&o, ",\"m\":[", 6)) goto done;
     for (size_t i = 0; i < mac_count; i++)
         if ((i && !out_put(&o, ",", 1)) || !out_jsstr(&o, mac_tools[i])) goto done;
     if (!out_put(&o, "]}", 2)) goto done;
@@ -1336,6 +1376,7 @@ done:
     free(rows);
     free(vars);
     free(vt);
+    free(why);
     return ret;
 }
 
@@ -1478,6 +1519,34 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 
 #define NP_WEB_TEXT(EN, ZH, IT) \
     "(" NP_WEB_IS_ZH "?\"" ZH "\":" NP_WEB_IS_IT "?\"" IT "\":\"" EN "\")"
+
+#define NP_WEB_EN(S) NP_WEB_TEXT(S, S, S)
+
+#define NP_CX_REFUSED_ROW(RT, BARREL) \
+    "(()=>{const EB=globalThis.MSCXLive||{},EL=EB.e||[],EN=+EB.en||0;if(!EN)return null;" \
+    "const T={\"unknown-field\":" NP_WEB_EN("%s is not a field that this version of NotProton recognizes") "," \
+    "\"empty-value\":" NP_WEB_EN("%s has no value") "," \
+    "\"tab-in-value\":" NP_WEB_EN("%s has an unsupported character as its value") "," \
+    "\"duplicate-field\":" NP_WEB_EN("%s is duplicated") "," \
+    "\"limit\":" NP_WEB_EN("%s is duplicated too many times") "," \
+    "\"row-too-long\":" NP_WEB_EN("The row is too long") "," \
+    "\"missing-required\":" NP_WEB_EN("%s is missing") "," \
+    "\"bad-value\":" NP_WEB_EN("%s has an invalid value") "," \
+    "\"bad-type\":" NP_WEB_EN("%s is not a row type that NotProton supports") "," \
+    "\"slider-shape\":" NP_WEB_EN("The slider's values are invalid") "," \
+    "\"bad-default\":" NP_WEB_EN("\\u201cdefault\\u201d has an invalid value") "," \
+    "\"bad-id\":" NP_WEB_EN("The ID is invalid") "," \
+    "\"duplicate-id\":" NP_WEB_EN("Another plugin uses this ID") "," \
+    "\"unreadable\":" NP_WEB_EN("The file cannot be read") "," \
+    "\"line-too-long\":" NP_WEB_EN("A line is over 2048 bytes") "," \
+    "\"no-header\":" NP_WEB_EN("The file doesn't start with a header") "}," \
+    "w=x=>{const i=x.c.indexOf(\":\"),c=i<0?x.c:x.c.slice(0,i),d=i<0?\"\":x.c.slice(i+1);" \
+    "if(\"limit\"===c&&!d)return " NP_WEB_EN("There are too many plugin rows") ";" \
+    "const t=T.hasOwnProperty(c)?T[c].replace(\"%s\",()=>\"\\u201c\"+d+\"\\u201d\"):x.c;return x.s+\": \"+t}," \
+    "L=[...new Set(EL.map(w))].concat(EN>EL.length?[" NP_WEB_EN("and %d more") ".replace(\"%d\",EN-EL.length)]:[]);" \
+    "return(0," RT ".jsx)(" BARREL ".D0,{label:1===EN?" NP_WEB_EN("A plugin was not loaded") ":" \
+    NP_WEB_EN("%d plugins were not loaded") ".replace(\"%d\",EN)," \
+    "description:L.map((t,i)=>(0," RT ".jsx)(\"div\",{children:t},i))},\"refused\")})()"
 
 #define NP_FIX_MARK_DESC "By default, a plugin in a game's Compatibility pane shows an alert if its author specified that the game needs it to work correctly, or that it fixes issues with the game. This option turns those alerts off."
 
@@ -2029,7 +2098,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     NP_WEB_TEXT(NP_FIX_MARK_DESC, NP_FIX_MARK_DESC, NP_FIX_MARK_DESC) "]]" \
     ".map(([bit,k,l,d])=>(0," RT ".jsx)(" BARREL ".y4,{label:l,description:d," \
     "checked:!!(+" NP_CX_FIX_NOTICES "&bit),onChange:v=>q(()=>{const h=v?+" NP_CX_FIX_NOTICES "|bit:+" NP_CX_FIX_NOTICES "&~bit;" \
-    "return send(\"NotProton.SetFixNotices#1\",h,\"\").then(x=>done(x,()=>{globalThis.MSCXFixNotices=h}))})},k))]})},\"plugins\");" \
+    "return send(\"NotProton.SetFixNotices#1\",h,\"\").then(x=>done(x,()=>{globalThis.MSCXFixNotices=h}))})},k))," \
+    NP_CX_REFUSED_ROW(RT, BARREL) "]})},\"plugins\");" \
     "return MSCXPanel({fex,get:G,saved:G,set:s,head:(0," RT ".jsxs)(" RT ".Fragment,{children:[NPS,(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
     "BL.length?(0," RT ".jsx)(" BARREL ".Vb,{label:" NP_WEB_TEXT("CrossOver version", "CrossOver version", "Versione di CrossOver") "," \
     "bMatchWidth:!1,rgOptions:BL.map(x=>({data:x.id,label:x.label}))," \

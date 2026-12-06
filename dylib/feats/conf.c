@@ -655,7 +655,7 @@ static void conf_read_file(const char *path, const char *shown, np_conf_kind kin
             continue;
         }
         if (rec.kvlen + (int)strlen(spec->name) + (int)strlen(v) + 2 > (int)sizeof(rec.kv)) {
-            code = NP_CONF_LIMIT;
+            code = NP_CONF_ROW_LONG;
             detail = spec->name;
             continue;
         }

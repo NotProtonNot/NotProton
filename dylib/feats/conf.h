@@ -70,6 +70,7 @@ void np_conf_read_dir(const char *dir, const char *shown_dir, np_conf_kind kind,
 #define NP_CONF_REQUIRED      "missing-required"
 #define NP_CONF_BAD_VALUE     "bad-value"
 #define NP_CONF_LIMIT         "limit"
+#define NP_CONF_ROW_LONG      "row-too-long"
 #define NP_CONF_BAD_TYPE      "bad-type"
 #define NP_CONF_SLIDER_SHAPE  "slider-shape"
 #define NP_CONF_BAD_DEFAULT   "bad-default"

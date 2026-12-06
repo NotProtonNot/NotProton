@@ -604,7 +604,7 @@ NP_CONF_NAMES
     if ((name in cnt ? cnt[name] : 0) >= most[name]) {
       code = (most[name] == 1 ? "duplicate-field" : "limit"); detail = name; next
     }
-    if (bytes + length(name) + length(val) + 2 > 4096) { code = "limit"; detail = name; next }
+    if (bytes + length(name) + length(val) + 2 > 4096) { code = "row-too-long"; detail = name; next }
     nkv++; names[nkv] = name; vals[nkv] = val
     bytes += length(name) + length(val) + 2
     if (!(name in cnt)) { cnt[name] = 0; first[name] = val }

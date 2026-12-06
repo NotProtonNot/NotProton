@@ -809,17 +809,17 @@ int main(void) {
         char *j = live_json();
         ok(j && strstr(j, "\"im\":[\"631510\"]") != NULL, "carries the games a plugin improves");
         ok(j && strstr(j, "\"nf\":[\"287700 It crashes.\"]") != NULL, "carries the games a plugin is needed for, with what it fixes");
-        ok(j && strstr(j, ",\"x\":{\"287700\":[\"NOTPROTON_C\"],\"631510\":[\"NOTPROTON_A\",\"NOTPROTON_B\"]},\"y\":{},\"m\":") != NULL,
+        ok(j && strstr(j, ",\"x\":{\"287700\":[\"NOTPROTON_C\"],\"631510\":[\"NOTPROTON_A\",\"NOTPROTON_B\"]},\"y\":{},\"e\":") != NULL,
            "carries what each game dismissed, once each, and nothing malformed");
         free(j);
         unlink(path);
         j = live_json();
-        ok(j && strstr(j, ",\"x\":{},\"y\":{},\"m\":") != NULL, "an empty dismissal list without the file");
+        ok(j && strstr(j, ",\"x\":{},\"y\":{},\"e\":") != NULL, "an empty dismissal list without the file");
         free(j);
         np_support_path(path, sizeof(path), g_home, NP_DISMISSED_MARKS_FILE);
         if ((f = fopen(path, "w"))) { fputs("287700\tNOTPROTON_C\n", f); fclose(f); }
         j = live_json();
-        ok(j && strstr(j, ",\"x\":{},\"y\":{\"287700\":[\"NOTPROTON_C\"]},\"m\":") != NULL,
+        ok(j && strstr(j, ",\"x\":{},\"y\":{\"287700\":[\"NOTPROTON_C\"]},\"e\":") != NULL,
            "carries the marks each game dismissed apart from its alerts");
         unlink(path);
         free(j);
@@ -836,6 +836,46 @@ int main(void) {
         char *j = live_json();
         ok(j && strstr(j, "\"k\":\"NOTPROTON_LATE\"") != NULL, "a plugin added since is in the next answer");
         free(j);
+    }
+
+    puts("== refusals for the defaults page");
+    clear_descs();
+    write_desc("50-live.conf", "[NOTPROTON_LIVE]\nlabel = Live\n");
+    {
+        char *j = live_json();
+        ok(j && strstr(j, ",\"e\":[],\"en\":0,") != NULL, "nothing refused, an empty list");
+        free(j);
+        write_desc("53-bad.conf", "[NOTPROTON_BAD]\nlabel = Bad\nnope = 1\n[bad id]\nlabel = X\n");
+        write_var("zz-bad.conf", "[zz]\nsrc = trees/one\n");
+        j = live_json();
+        ok(j && strstr(j, ",\"e\":[{\"s\":\"NOTPROTON_BAD\",\"c\":\"unknown-field:nope\"},"
+                          "{\"s\":\"53-bad.conf\",\"c\":\"bad-id\"},"
+                          "{\"s\":\"zz\",\"c\":\"missing-required:dst\"}],\"en\":3,") != NULL,
+           "each refusal with its reason, a bad id under its file, variants too");
+        free(j);
+        write_desc("53-bad.conf", "[NOTPROTON_B0]\nx = 1\n[NOTPROTON_B1]\nx = 1\n[NOTPROTON_B2]\nx = 1\n"
+                                  "[NOTPROTON_B3]\nx = 1\n[NOTPROTON_B4]\nx = 1\n[NOTPROTON_B5]\nx = 1\n"
+                                  "[NOTPROTON_B6]\nx = 1\n[NOTPROTON_B7]\nx = 1\n[NOTPROTON_B8]\nx = 1\n");
+        j = live_json();
+        ok(j && strstr(j, "\"NOTPROTON_B7\"") && !strstr(j, "\"NOTPROTON_B8\"") && strstr(j, "],\"en\":10,"),
+           "eight are named, all are counted");
+        free(j);
+        {
+            char body[1400];
+            memset(body, 0, sizeof(body));
+            strcpy(body, "[long]\ndst = lib/dxmt\nsrc = ");
+            memset(body + strlen(body), 'a', 1100);
+            strcat(body, "\n");
+            clear_vars();
+            write_desc("53-bad.conf", "# emptied\n");
+            write_var("long.conf", body);
+            j = live_json();
+            ok(j && strstr(j, "{\"s\":\"long\",\"c\":\"bad-value:src\"}") != NULL, "a src too long to use is a bad src");
+            free(j);
+            clear_vars();
+        }
+        write_desc("53-bad.conf", "# emptied\n");
+        clear_vars();
     }
 
     puts("== a missing variant directory");

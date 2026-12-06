@@ -149,6 +149,34 @@ async function showAllCases(form) {
   return t.failed;
 }
 
+async function refusedCases(form) {
+  const t = runner(form + ' refused plugins');
+  if (form === 'component') return t.failed;
+  const bad = () => r().find(x => x.type === 'Field' && / not loaded$/.test(x.props.label));
+  const lines = () => (bad().props.description || []).map(d => d.props.children);
+  let { g, r } = openPage(form, BUILDS);
+  t.ok(!bad(), 'nothing refused, no row');
+  const live = (e, en) => ({ s: 0, h: 0, r: {}, f: [], v: [], x: {}, y: {}, m: [], e, en });
+  g.MSCXLive = live([{ s: 'NOTPROTON_A', c: 'unknown-field:wibble' }], 1);
+  t.ok(bad() && bad().props.label === 'A plugin was not loaded'
+       && lines().join('|') === 'NOTPROTON_A: \u201cwibble\u201d is not a field that this version of NotProton recognizes',
+       `one refusal (${bad() && lines().join('|')})`);
+  g.MSCXLive = live([{ s: 'NOTPROTON_B', c: 'slider-shape' }, { s: 'NOTPROTON_C', c: 'bad-default' },
+                     { s: '10-x.conf', c: 'no-header' }, { s: 'NOTPROTON_D', c: 'limit' },
+                     { s: 'NOTPROTON_E', c: 'limit' }, { s: 'NOTPROTON_F', c: 'limit:build' },
+                     { s: 'NOTPROTON_G', c: 'row-too-long:env' }, { s: 'NOTPROTON_H', c: 'bad-type:toggle' }], 12);
+  t.ok(bad() && bad().props.label === '12 plugins were not loaded' && lines().join('|') === [
+    'NOTPROTON_B: The slider\'s values are invalid', 'NOTPROTON_C: \u201cdefault\u201d has an invalid value',
+    '10-x.conf: The file doesn\'t start with a header', 'There are too many plugin rows',
+    'NOTPROTON_F: \u201cbuild\u201d is duplicated too many times', 'NOTPROTON_G: The row is too long',
+    'NOTPROTON_H: \u201ctoggle\u201d is not a row type that NotProton supports', 'and 4 more'].join('|'),
+    `several, one line each (${bad() && lines().join('|')})`);
+  g.MSCXLive = live([{ s: 'NOTPROTON_I', c: "unknown-field:$'x" }], 1);
+  t.ok(bad() && lines().join('|') === 'NOTPROTON_I: \u201c$\'x\u201d is not a field that this version of NotProton recognizes',
+       `a $ in a field name is shown as written (${bad() && lines().join('|')})`);
+  return t.failed;
+}
+
 async function fixNoticeCases(form) {
   const t = runner(form + ' fix notices');
   if (form === 'component') return t.failed;
@@ -566,6 +594,7 @@ for (const form of Object.keys(FORMS)) {
   failed += await italianCases(form);
   failed += await showAllCases(form);
   failed += await fixNoticeCases(form);
+  failed += await refusedCases(form);
 }
 return failed;
 }
