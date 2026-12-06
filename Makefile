@@ -314,6 +314,10 @@ conf-fixtures:
 	@if [ ! -d $(CONF_FIXTURES) ] || [ ! -f dylib/tests/confdump.c ]; then \
 		$(call SKIP,conf-fixtures,$(CONF_FIXTURES)); exit 0; fi; \
 	$(MAKE) -s $(CONFDUMP) || exit 1; \
+	ex=$$($(CONFDUMP) examples) || exit 1; \
+	printf '%s\n' "$$ex" | grep -q '^== ' || { echo "FAIL: no example confs read"; exit 1; }; \
+	bad=$$(printf '%s\n' "$$ex" | grep '^!' || true); \
+	[ -z "$$bad" ] || { echo "FAIL: bad example conf"; echo "$$bad"; exit 1; }; \
 	tmp=$$(mktemp -d); \
 	grep -v '^\#' $(CONF_FIXTURES)/EXPECTED | grep -v '^$$' > $$tmp/want; \
 	$(CONFDUMP) $(CONF_FIXTURES) > $$tmp/got || { rm -rf $$tmp; exit 1; }; \
