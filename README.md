@@ -45,3 +45,5 @@ As far as the source structure goes, the macOS app itself is located in the ```a
 steam-helper from Proton 9.0. ntdll-patch patches the copy of CrossOver that the app
 makes/places in the ```~/Library/Application Support/notproton/runners/``` folder so that
 lsteamclient is loaded.
+
+Documentation for the plugin system is over at the Wiki. Example plugins are in ```examples```.
