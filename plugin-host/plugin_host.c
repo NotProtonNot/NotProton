@@ -164,7 +164,7 @@ static void drop_plugin(const char *plugin) {
 
 static const char *parse_patch(struct patch *p, const char *s, const char *end) {
     const char *colon = memchr(s, ':', (size_t)(end - s));
-    if (!colon) return "it names no module";
+    if (!colon) return "it names no component";
     const char *m = s, *me = colon;
     while (m < me && *m == ' ') m++;
     while (me > m && me[-1] == ' ') me--;
@@ -176,7 +176,7 @@ static const char *parse_patch(struct patch *p, const char *s, const char *end) 
         if (!p->arch) return "its architecture is not x86_64, arm64 or i386";
         me = slash;
     }
-    if (!name_ok(m, (size_t)(me - m), ".+-")) return "the module is not a file name";
+    if (!name_ok(m, (size_t)(me - m), ".+-")) return "the component is not a file name";
     memcpy(p->module, m, (size_t)(me - m));
     p->pe = pe_module(p->module, p->trigger);
     if (!p->pe) snprintf(p->trigger, sizeof(p->trigger), "%s", p->module);
@@ -1280,7 +1280,7 @@ static void watch_maps(const struct mach_header_64 *mh, intptr_t slide, const ch
     g_query_vm = (query_vm_fn)api_symbol(mh, slide, "_NtQueryVirtualMemory");
     int map = redirect_map(mh, slide);
     int map_ex = api_redirect(mh, slide, "_NtMapViewOfSectionEx", (uintptr_t)map_ex_hook, &g_map_ex);
-    if (!map || !map_ex) host_log("%s: only modules with a unix half get their patches", path);
+    if (!map || !map_ex) host_log("%s: only components with a unix half get their patches", path);
     if (g_late) after_map(NULL, NULL, -1);
     if (g_late && g_ndlls) load_dlls_mapped();
 }
