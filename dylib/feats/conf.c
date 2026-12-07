@@ -497,6 +497,8 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
         *detail = "compatible_with";
         return NP_CONF_REQUIRED;
     }
+    // plugin-host's names are 64 bytes
+    if (np_conf_get(rec, "patch") && strlen(rec->id) >= 64) return NP_CONF_BAD_ID;
     // A parent is looked up by id at launch, so it has to be one.
     v = np_conf_get(rec, "depends");
     if (v && !conf_id_ok(NP_CONF_PLUGIN, v)) {
