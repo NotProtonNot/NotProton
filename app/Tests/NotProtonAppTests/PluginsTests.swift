@@ -92,6 +92,76 @@ struct PluginsTests {
         #expect(model.missing(model.plugins[2]) == "plugins/gone.dylib")
     }
 
+    @Test("A translation file's name gives its language, as conf.c reads it")
+    func translationNames() {
+        #expect(PluginConf.language(of: "zh-Hans.lang") == "zh-hans")
+        #expect(PluginConf.language(of: "pt_BR.lang") == "pt-br")
+        #expect(PluginConf.language(of: "zh_TW.lang") == "zh-hant")
+        #expect(PluginConf.language(of: "zh.lang") == "zh-hans")
+        #expect(PluginConf.language(of: "es-419.lang") == "es-419")
+        #expect(PluginConf.language(of: "fil.lang") == "fil")
+        #expect(PluginConf.language(of: "EN_US.lang") == "en-us")
+        #expect(PluginConf.language(of: "en-aaaaaaaa-bbbbbbbb-cccccccc-ddddd.lang") != nil)
+        for bad in [".lang", "1x.lang", "en-abcdefghi.lang", "e.lang", "language.lang", "it.conf", "nothoyo.it.lang",
+                    "en-aaaaaaaa-bbbbbbbb-cccccccc-dddddd.lang"] {
+            #expect(PluginConf.language(of: bad) == nil, "\(bad)")
+        }
+    }
+
+    @Test("The Mac's languages pick a translation the way macOS picks the app's, never across Chinese scripts")
+    func picksALanguage() {
+        let offered = ["it", "zh-hans", "pt"]
+        #expect(PluginConf.pick(offered, for: ["zh-Hans-CN", "en"]) == "zh-hans")
+        #expect(PluginConf.pick(offered, for: ["zh-CN"]) == "zh-hans")
+        #expect(PluginConf.pick(offered, for: ["pt-BR"]) == "pt")
+        #expect(PluginConf.pick(offered, for: ["fr-FR", "it-IT"]) == "it")
+        #expect(PluginConf.pick(offered, for: ["zh-Hant-TW", "en"]) == nil)
+        #expect(PluginConf.pick(["zh-hans"], for: ["zh-TW"]) == nil)
+        #expect(PluginConf.pick(["zh-hans"], for: ["zh"]) == "zh-hans")
+        #expect(PluginConf.pick(["no"], for: ["nb-NO"]) == "no")
+        #expect(PluginConf.pick(["nb"], for: ["no"]) == "nb")
+        #expect(PluginConf.pick(["pt-br"], for: ["pt-PT"]) == "pt-br")
+        #expect(PluginConf.pick(["es", "es-419"], for: ["es-MX"]) == "es-419")
+        #expect(PluginConf.pick(offered, for: ["en", "zh-Hans"]) == nil)
+        #expect(PluginConf.pick(offered, for: []) == nil)
+        #expect(PluginConf.pick([], for: ["en"]) == nil)
+    }
+
+    @Test("A plugin is listed in the Mac's language, and its translations go with it")
+    func translatedPlugin() throws {
+        let home = try scratchDirectory("plugin-lang")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = home.appending(path: "plugins")
+        let tr = folder.appending(path: "translations")
+        for dir in ["10-a", "20-other"] {
+            try FileManager.default.createDirectory(at: tr.appending(path: dir), withIntermediateDirectories: true)
+        }
+        try "[NOTPROTON_A]\nname = Hoyo\ngroup = Games / Hoyo\nlabel = Enable\n[NOTPROTON_B]\nlabel = Fix\n"
+            .write(to: folder.appending(path: "10-a.conf"), atomically: true, encoding: .utf8)
+        try "[NOTPROTON_A]\nname = 米哈游\ngroup = 游戏 / 米哈游\n[NOTPROTON_B]\nlabel = 修复\n"
+            .write(to: tr.appending(path: "10-a/zh-Hans.lang"), atomically: true, encoding: .utf8)
+        try "[NOTPROTON_A]\nname = Hoyo IT\n"
+            .write(to: tr.appending(path: "10-a/it.lang"), atomically: true, encoding: .utf8)
+        try "[NOTPROTON_A]\nname = Elsewhere\n"
+            .write(to: tr.appending(path: "20-other/zh-Hans.lang"), atomically: true, encoding: .utf8)
+
+        let zh = try #require(PluginsModel.scan(folder, languages: ["zh-Hans-CN"]).first)
+        #expect(zh.title == "米哈游")
+        #expect(zh.category == "Games")
+        #expect(zh.categoryTitle == "游戏")
+        // An untranslated plugin in the same category still joins it, under the translated title.
+        let other = PluginFile(url: URL(filePath: "/p/05-b.conf"), records: PluginConf.parse("[NOTPROTON_C]\ngroup = Games / Other\n"))
+        let rows = PluginRow.rows([other, zh])
+        #expect(rows.map(\.title) == ["游戏"])
+        #expect(rows.first?.files.count == 2)
+        #expect(zh.records.map(\.label) == ["Enable", "修复"])
+        #expect(zh.translations?.lastPathComponent == "10-a")
+        #expect(try #require(PluginsModel.scan(folder, languages: ["it"]).first).title == "Hoyo IT")
+        #expect(try #require(PluginsModel.scan(folder, languages: ["en-US"]).first).title == "Hoyo")
+        let going = PluginsModel.removing([zh], among: [zh], folder: folder, home: home)
+        #expect(going.map(\.lastPathComponent) == ["10-a.conf", "10-a"])
+    }
+
     @Test("Plugins sharing a group's top level are listed under it, in load order")
     func groupsByCategory() {
         func file(_ name: String, _ group: String?) -> PluginFile {

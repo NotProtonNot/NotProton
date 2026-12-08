@@ -325,10 +325,10 @@ conf-fixtures:
 		echo "FAIL: webpatch.c's reader does not read the corpus as EXPECTED says"; \
 		head -40 $$tmp/diff; rm -rf $$tmp; exit 1; fi; \
 	n=$$(grep -c . $$tmp/got); \
-	exl=$$($(CONFDUMP) --lang examples/plugins/translations | grep '^!' || true); \
+	exl=$$($(CONFDUMP) --lang examples/plugins | grep '^!' || true); \
 	[ -z "$$exl" ] || { echo "FAIL: bad example translation"; echo "$$exl"; rm -rf $$tmp; exit 1; }; \
 	grep -v '^\#' $(CONF_FIXTURES)/LANG_EXPECTED | grep -v '^$$' > $$tmp/want; \
-	$(CONFDUMP) --lang $(CONF_FIXTURES)/translations > $$tmp/got || { rm -rf $$tmp; exit 1; }; \
+	$(CONFDUMP) --lang $(CONF_FIXTURES)/plugins > $$tmp/got || { rm -rf $$tmp; exit 1; }; \
 	if ! diff -u $$tmp/want $$tmp/got > $$tmp/diff; then \
 		echo "FAIL: translation files are not read as LANG_EXPECTED says"; \
 		head -40 $$tmp/diff; rm -rf $$tmp; exit 1; fi; \

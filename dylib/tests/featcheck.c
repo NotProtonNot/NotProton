@@ -878,6 +878,67 @@ int main(void) {
         clear_vars();
     }
 
+    puts("== a plugin translated into other languages");
+    {
+        clear_descs();
+        write_desc("60-tr.conf",
+                   "[NOTPROTON_TR]\nlabel = Hud\ndescription = Draws a HUD.\ngroup = Tools\n"
+                   "description_on = Ctrl+H hides it.\nimproves = 287700 Videos show.\nimproves = 631510\n"
+                   "[NOTPROTON_ENV_TR_POS]\nlabel = Position\ntype = choice\ndepends = NOTPROTON_TR\n"
+                   "choice = tl = Top left\nchoice = tr = Top right\n"
+                   "[NOTPROTON_PLAIN]\nlabel = Plain\n");
+        snprintf(cmd, sizeof(cmd), "mkdir -p '%s/translations/60-tr' '%s/translations/70-gone'", g_featdir, g_featdir);
+        ok(system(cmd) == 0, "made the translations folders");
+        write_desc("translations/60-tr/zh-Hans.lang",
+                   "[NOTPROTON_TR]\nlabel = 抬头显示\ngroup = 工具\ndescription_on = 按 Ctrl+H 隐藏。\n"
+                   "improves = 287700 视频正常显示。\n"
+                   "[NOTPROTON_ENV_TR_POS]\nchoice = tl = 左上\n");
+        write_desc("translations/60-tr/it.lang", "[NOTPROTON_TR]\nlabel = Indicatore\n[NOTPROTON_TR_BAD]\nenv = A=1\n");
+        write_desc("translations/60-tr/italian.lang", "[NOTPROTON_TR]\nlabel = No language\n");
+        write_desc("translations/60-tr.it.lang", "[NOTPROTON_TR]\nlabel = Loose file\n");
+        write_desc("translations/70-gone/it.lang", "[NOTPROTON_TR]\nlabel = No plugin\n");
+        const char *j = feats_json();
+        ok(strstr(j, "{k:\"NOTPROTON_TR\",l:\"Hud\",") != NULL, "a row keeps its own text");
+        ok(strstr(j, ",tr:{\"it\":{l:\"Indicatore\"},"
+                     "\"zh-hans\":{l:\"抬头显示\",gr:\"工具\",dn:[\"按 Ctrl+H 隐藏。\"],"
+                     "im:{\"287700\":\"视频正常显示。\"}}}") != NULL,
+           "and carries each language's, keyed by its lower-case tag");
+        ok(strstr(j, "tr:{\"zh-hans\":{ch:{\"tl\":\"左上\"}}}") != NULL, "a choice's label is keyed by its value");
+        ok(strstr(j, "No language") == NULL, "a file whose name gives no language is skipped");
+        ok(strstr(j, "Loose file") == NULL, "so is a file outside a plugin's folder");
+        ok(strstr(j, "No plugin") == NULL, "and a folder for a plugin that isn't there translates nothing");
+        ok(strstr(j, "{k:\"NOTPROTON_PLAIN\",l:\"Plain\",on:\"1\",off:\"\",dep:\"\",d:\"\"}") != NULL,
+           "a row nobody translated has no tr");
+        snprintf(cmd, sizeof(cmd), "rm -rf '%s/translations'", g_featdir);
+        ok(system(cmd) == 0, "removed the translations folder");
+        clear_descs();
+    }
+
+    puts("== more translations than one directory's records");
+    {
+        // 300 rows in two languages is past the 512 a directory of confs may hold.
+        static char conf[300 * 40], it[300 * 40], de[300 * 40];
+        size_t nc = 0, ni = 0, nd = 0;
+        clear_descs();
+        for (int i = 0; i < 300; i++) {
+            nc += (size_t)snprintf(conf + nc, sizeof(conf) - nc, "[NOTPROTON_MANY_%d]\nlabel = Row %d\n", i, i);
+            ni += (size_t)snprintf(it + ni, sizeof(it) - ni, "[NOTPROTON_MANY_%d]\nlabel = Riga %d\n", i, i);
+            nd += (size_t)snprintf(de + nd, sizeof(de) - nd, "[NOTPROTON_MANY_%d]\nlabel = Zeile %d\n", i, i);
+        }
+        write_desc("61-many.conf", conf);
+        snprintf(cmd, sizeof(cmd), "mkdir -p '%s/translations/61-many'", g_featdir);
+        ok(system(cmd) == 0, "made the translations folder");
+        write_desc("translations/61-many/de.lang", de);
+        write_desc("translations/61-many/it.lang", it);
+        const char *j = feats_json();
+        ok(strstr(j, "{k:\"NOTPROTON_MANY_299\",l:\"Row 299\",") != NULL, "every row is there");
+        ok(strstr(j, "tr:{\"de\":{l:\"Zeile 299\"},\"it\":{l:\"Riga 299\"}}") != NULL,
+           "and the last one still has both languages");
+        snprintf(cmd, sizeof(cmd), "rm -rf '%s/translations'", g_featdir);
+        ok(system(cmd) == 0, "removed the translations folder");
+        clear_descs();
+    }
+
     puts("== a missing variant directory");
     clear_vars();
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_vardir);
