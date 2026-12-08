@@ -600,6 +600,21 @@ static int feat_put_list(np_out_t *o, const char *key, const np_conf_rec_t *rec,
     return feat_put_lists(o, key, rec, field, NULL);
 }
 
+// im:{"287700":"..."}, each reason keyed by the game it's for.
+static int feat_put_reasons(np_out_t *o, const np_conf_rec_t *t, const char *field, const char *key) {
+    const char *n, *v;
+    int it = 0, c = 0;
+    if (!out_put(o, key, strlen(key))) return 0;
+    while (np_conf_next(t, &it, &n, &v)) {
+        const char *why = strchr(v, ' ');
+        if (strcmp(n, field) != 0) continue;
+        if ((c++ && !out_put(o, ",", 1)) || !out_jsstrn(o, v, (size_t)(why - v)) || !out_put(o, ":", 1)) return 0;
+        while (*why == ' ') why++;
+        if (!out_jsstr(o, why)) return 0;
+    }
+    return out_put(o, "}", 1);
+}
+
 // tr:{"zh-hans":{l:"...",ch:{<value>:"..."}}}. The panel picks the language.
 static int feat_put_tr(np_out_t *o, const np_conf_rec_t *rec, const np_conf_tr_t *tr, int ntr) {
     static const char *const text[][2] = {
@@ -633,6 +648,10 @@ static int feat_put_tr(np_out_t *o, const np_conf_rec_t *rec, const np_conf_tr_t
             }
             if (!out_put(o, "}", 1)) return 0;
         }
+        if (np_conf_get(t, "improves")
+            && ((put++ && !out_put(o, ",", 1)) || !feat_put_reasons(o, t, "improves", "im:{"))) return 0;
+        if (np_conf_get(t, "needed_for")
+            && ((put++ && !out_put(o, ",", 1)) || !feat_put_reasons(o, t, "needed_for", "nf:{"))) return 0;
         if (!out_put(o, "}", 1)) return 0;
     }
     return !langs || out_put(o, "}", 1);
@@ -1763,8 +1782,10 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     ":p===npTool||p===npFlav," \
     /* Plugin rows in Steam's language, where translated */ \
     "npTr=" NP_WEB_TR "," \
+    /* improves and needed_for are "<game> <reason>", and a translation swaps the reason */ \
+    "npRe=(l,m)=>l&&m?l.map(v=>{const a=v.split(\" \")[0];return m[a]===undefined?v:a+\" \"+m[a]}):l," \
     "npLoc=f=>{const t=npTr(f.tr);if(!t)return f;" \
-    "return{...f,l:t.l??f.l,d:t.d??f.d,gt:t.gr,sf:t.sf??f.sf,dn:t.dn??f.dn," \
+    "return{...f,l:t.l??f.l,d:t.d??f.d,gt:t.gr,sf:t.sf??f.sf,dn:t.dn??f.dn,im:npRe(f.im,t.im),nf:npRe(f.nf,t.nf)," \
     "ch:f.ch&&t.ch?f.ch.map(c=>t.ch[c.v]===undefined?c:{...c,l:t.ch[c.v]}):f.ch}}," \
     "npLv=globalThis.MSCXLive,npFeat0=(npLv?npLv.f:" NP_FEATS ").map(npLoc)," \
     "npCw=(f,n=0)=>f&&f.cw||f&&f.dep&&n<32&&npCw(npFeat0.find(x=>x.k===f.dep),n+1)||[\"rosetta\",\"fex\"]," \

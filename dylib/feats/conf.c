@@ -33,10 +33,12 @@ static const np_conf_spec_t kPlugin[] = {
     { NULL, 0, 0 }
 };
 
-// Only text. choice is matched on its value and launch on its file and arguments.
+// Only text. choice is matched on its value, launch on its file and arguments, and improves
+// and needed_for on their game.
 static const np_conf_spec_t kLang[] = {
     { "name", 1, 0 },    { "label", 1, 0 },  { "description", 1, 0 }, { "description_on", 16, 0 },
     { "group", 1, 0 },   { "suffix", 1, 0 }, { "choice", 16, 0 },     { "launch", 16, 0 },
+    { "improves", 16, 0 }, { "needed_for", 16, 0 },
     { NULL, 0, 0 }
 };
 
@@ -426,6 +428,12 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
             }
             if (strcmp(n, "name") == 0 && !conf_name_ok(v)) {
                 *detail = "name";
+                return NP_CONF_BAD_VALUE;
+            }
+            // A game with no reason has nothing to translate.
+            if ((strcmp(n, "improves") == 0 || strcmp(n, "needed_for") == 0)
+                && (!conf_for_ok(v) || !strchr(v, ' '))) {
+                *detail = n;
                 return NP_CONF_BAD_VALUE;
             }
         }
