@@ -7,6 +7,8 @@ struct PluginRecord: Equatable, Sendable {
     var label: String?
     var name: String?
     var group: String?
+    // group in the Mac's language. Only shown, so translating it never moves a plugin.
+    var shownGroup: String?
     var apps: [String] = []
     var requires: [String] = []
 }
@@ -41,6 +43,13 @@ struct PluginFile: Identifiable, Equatable, Sendable {
             }
         }
         return nil
+    }
+
+    // category as a translation names it.
+    var categoryTitle: String? {
+        guard let shown = records.first(where: { $0.group != nil })?.shownGroup else { return category }
+        let top = shown.components(separatedBy: " / ")[0].trimmingCharacters(in: .whitespaces)
+        return top.isEmpty ? category : top
     }
 
     var apps: [String] { records.flatMap(\.apps) }
@@ -111,17 +120,19 @@ enum PluginRow: Identifiable, Equatable, Sendable {
         }
     }
 
-    // Tools only join a category some plugin already opened.
+    // Tools only join a category some plugin already opened. Plugins are grouped on the conf's
+    // category, and the category shows the first translated title among them.
     static func rows(_ plugins: [PluginFile], tools: [ForeignTool] = []) -> [PluginRow] {
         var rows: [PluginRow] = []
         var at: [String: Int] = [:]
         for file in plugins {
-            guard let name = file.category else { rows.append(.file(file)); continue }
-            if let i = at[name], case .category(_, let files, _) = rows[i] {
-                rows[i] = .category(name, files + [file], [])
+            guard let key = file.category else { rows.append(.file(file)); continue }
+            let title = file.categoryTitle ?? key
+            if let i = at[key], case .category(let name, let files, _) = rows[i] {
+                rows[i] = .category(name == key ? title : name, files + [file], [])
             } else {
-                at[name] = rows.count
-                rows.append(.category(name, [file], []))
+                at[key] = rows.count
+                rows.append(.category(title, [file], []))
             }
         }
         for tool in tools {
@@ -200,7 +211,7 @@ enum PluginConf {
             guard let t = tr[rec.id] else { return rec }
             var r = rec
             r.name = t.name ?? r.name
-            r.group = t.group ?? r.group
+            r.shownGroup = t.group
             r.label = t.label ?? r.label
             return r
         }

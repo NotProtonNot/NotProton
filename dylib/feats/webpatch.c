@@ -1764,7 +1764,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     /* Plugin rows in Steam's language, where translated */ \
     "npTr=" NP_WEB_TR "," \
     "npLoc=f=>{const t=npTr(f.tr);if(!t)return f;" \
-    "return{...f,l:t.l??f.l,d:t.d??f.d,gr:t.gr??f.gr,sf:t.sf??f.sf,dn:t.dn??f.dn," \
+    "return{...f,l:t.l??f.l,d:t.d??f.d,gt:t.gr,sf:t.sf??f.sf,dn:t.dn??f.dn," \
     "ch:f.ch&&t.ch?f.ch.map(c=>t.ch[c.v]===undefined?c:{...c,l:t.ch[c.v]}):f.ch}}," \
     "npLv=globalThis.MSCXLive,npFeat0=(npLv?npLv.f:" NP_FEATS ").map(npLoc)," \
     "npCw=(f,n=0)=>f&&f.cw||f&&f.dep&&n<32&&npCw(npFeat0.find(x=>x.k===f.dep),n+1)||[\"rosetta\",\"fex\"]," \
@@ -1952,8 +1952,12 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npP=g=>g.split(\"/\").map(s=>s.trim().replace(/ +/g,\" \"))," \
     "npGr=f=>f.gr||f.dep&&(npRows.find(x=>x.k===f.dep)||{}).gr||\"\"," \
     "npG=f=>npP(npGr(f)).join(\" / \").toLowerCase()," \
-    "npD=npRows.reduce((m,f)=>(npP(npGr(f)).forEach((s,i,a)=>{const k=a.slice(0,i+1).join(\" / \").toLowerCase();" \
-    "m.has(k)||m.set(k,s)}),m),new Map)," \
+    /* Rows group on the conf's group. A translated group (gt) only names it, so plugins sharing
+       a group stay together; one with a different number of parts can't line up and is left out. */ \
+    "npD=npRows.flatMap(f=>f.gr&&f.gt&&npP(f.gt).length===npP(f.gr).length?[[f.gr,f.gt]]:[])" \
+    ".concat(npRows.map(f=>[npGr(f),npGr(f)]))" \
+    ".reduce((m,[g,n])=>(npP(g).forEach((s,i,a)=>{const k=a.slice(0,i+1).join(\" / \").toLowerCase();" \
+    "m.has(k)||m.set(k,npP(n)[i])}),m),new Map)," \
     "npName=g=>g.split(\" / \").map((x,i,a)=>npD.get(a.slice(0,i+1).join(\" / \"))).join(\" / \")," \
     /* graphics_backends rows sit in Graphics, shown only for a backend they list; a sub-option follows its parent. */ \
     "npGb=f=>npCx&&(f.gb||f.dep&&(npRows.find(x=>x.k===f.dep)||{}).gb)||\"\"," \
