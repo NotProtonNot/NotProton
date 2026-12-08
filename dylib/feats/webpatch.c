@@ -1868,10 +1868,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "pick=f=>\"1\"===f(\"DXMT_METALFX_SPATIAL_SWAPCHAIN\")?(U.find(u=>u.data&&+u.data===pf(f(\"DXMT_CONFIG\")||\"\"))" \
     "||{data:String(pf(f(\"DXMT_CONFIG\")||\"\"))}).data:\"\"," \
     "pickFps=f=>pfp(f(\"DXMT_CONFIG\")||\"\");" \
-    /* Without our run script behind it a row can only be what a launch option can carry,
-       so one asking for a staged DLL or an override is not offered, and neither is one
-       with nothing to deliver. */ \
-    "const npRows=ours?MSCXFeat:(npLv&&npLv.m||[]).indexOf(tool)<0?[]:MSCXFeat.filter(f=>!f.rn&&(f.ty" \
+    "const npRows=ours?MSCXFeat:!npLv?[]:MSCXFeat.filter(f=>((npLv.m||[]).indexOf(npTool)>=0||npCw(f).indexOf(npTool)>=0)&&!f.rn&&(f.ty" \
     "?/^NOTPROTON_ENV_/.test(f.k):f.rq||(f.ev||[]).length))," \
     "npP=g=>g.split(\"/\").map(s=>s.trim().replace(/ +/g,\" \"))," \
     "npGr=f=>f.gr||f.dep&&(npRows.find(x=>x.k===f.dep)||{}).gr||\"\"," \

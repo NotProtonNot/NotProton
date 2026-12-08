@@ -116,6 +116,10 @@ for (const form of Object.keys(FORMS)) {
     { k: 'NOTPROTON_WINEY', l: 'Winey', on: '1', off: '', dep: '', d: '', cw: ['*'],
       rq: '/lib/libwine.dylib', rn: 1 },
     { k: 'NOTPROTON_NOTHING', l: 'Nothing', on: '1', off: '', dep: '', d: '', cw: ['*'] },
+    { k: 'NOTPROTON_NAMED', l: 'Named', on: '1', off: '', dep: '', d: '', cw: ['winwine'],
+      ev: ['NAMED=1'] },
+    { k: 'NOTPROTON_NAMED_SUB', l: 'Named sub', on: '1', off: '', dep: 'NOTPROTON_NAMED', d: '',
+      ev: ['NAMED_SUB=1'] },
   ]).replace(/"(\w+)":/g, '$1:');
   {
     const { render: PO, written: owritten } = panel(emit, form, liveList(PORTABLE, ['fexmac']), { feats: PORTABLE });
@@ -130,8 +134,14 @@ for (const form of Object.keys(FORMS)) {
     t.ok(!labels('fexmac').includes('Nothing'), 'and neither is one with nothing to deliver');
     t.ok(!labels('fexmac').includes('Graphics'), 'the CrossOver sections stay behind');
 
-    t.ok(PO({ details: details('', { strCompatToolName: 'winwine' }) }) === null,
+    t.ok(PO({ details: details('', { strCompatToolName: 'otherwine' }) }) === null,
          'an unsupported tool shows no plugins');
+    t.ok(labels('winwine').filter(l => l !== 'Developer').join('|') === 'Named',
+         'one that isn\'t macOS to macOS shows only the rows that name it');
+    t.ok(walk(PO({ details: details('/usr/bin/env NAMED=1 %command%', { strCompatToolName: 'winwine' }) }))
+           .some(x => x.props && x.props.label === 'Named sub'),
+         'and their sub-options');
+    t.ok(!labels('fexmac').includes('Named'), 'a row naming another tool stays off a macOS one');
     t.ok(panel(emit, form, undefined, { feats: PORTABLE })
            .render({ details: details('', { strCompatToolName: 'fexmac' }) }) === null,
          'no plugins show until the tool list loads');
