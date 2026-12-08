@@ -1565,9 +1565,9 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "globalThis.navigator?.language||\"\").toLowerCase().replace(/_/g,\"-\");" \
     "return /^(it(-[a-z0-9]+)*|italian)$/.test(l)})()"
 
-// Plugin translation for Steam's language. pt-br falls back to pt, and nb and no are the same.
-// Chinese stops at its script, so Simplified and Traditional never stand in for each other.
-// S maps Steam's own language names.
+// Plugin translation for Steam's language, picked like the app's PluginConf.pick: pt-br falls
+// back to pt, then to another pt region, and nb and no are the same. Chinese stops at its
+// script, so Simplified and Traditional never stand in for each other. S maps Steam's names.
 #define NP_WEB_TR \
     "(tr=>{if(!tr)return;const l=(globalThis.document?.documentElement?.lang||" \
     "globalThis.navigator?.language||\"\").toLowerCase().replace(/_/g,\"-\")," \
@@ -1581,7 +1581,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     ".replace(/^zh-(tw|hk|mo)(?=-|$)/,\"zh-hant\");" \
     "for(let p=t;p&&p!==\"zh\";p=p.slice(0,Math.max(p.lastIndexOf(\"-\"),0)))" \
     "for(const q of[p,p.replace(/^nb(?=-|$)/,\"no\"),p.replace(/^no(?=-|$)/,\"nb\")])" \
-    "if(tr[q]!==undefined)return tr[q]})"
+    "if(tr[q]!==undefined)return tr[q];" \
+    "const b=t.split(\"-\")[0];if(b!==\"zh\")for(const k in tr)if(k.split(\"-\")[0]===b)return tr[k]})"
 
 #define NP_WEB_TEXT(EN, ZH, IT) \
     "(" NP_WEB_IS_ZH "?\"" ZH "\":" NP_WEB_IS_IT "?\"" IT "\":\"" EN "\")"

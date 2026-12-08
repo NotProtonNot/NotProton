@@ -187,20 +187,11 @@ enum PluginConf {
         return t
     }
 
-    // pt-BR falls back to pt, and nb and no are the same. Chinese stops at its script, so
-    // Simplified and Traditional never stand in for each other. Matches NP_WEB_TR in webpatch.c.
+    // Matched the way macOS picks the app's own language. en stands for the conf, which is
+    // English like the app, so a Mac that prefers English over the translations keeps it.
     static func pick(_ offered: [String], for preferred: [String]) -> String? {
-        let norwegian = ["nb": "no", "no": "nb"]
-        for want in preferred {
-            var tag = normalized(want)
-            while !tag.isEmpty && tag != "zh" {
-                var tags = [tag]
-                if let other = norwegian[String(tag.prefix { $0 != "-" })] { tags.append(other + tag.dropFirst(2)) }
-                if let match = tags.first(where: offered.contains) { return match }
-                tag = tag.contains("-") ? String(tag[..<tag.lastIndex(of: "-")!]) : ""
-            }
-        }
-        return nil
+        let match = Bundle.preferredLocalizations(from: offered + ["en"], forPreferences: preferred).first
+        return match == "en" ? nil : match
     }
 
     static func translate(_ records: [PluginRecord], with text: String) -> [PluginRecord] {
