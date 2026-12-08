@@ -897,6 +897,7 @@ int main(void) {
         write_desc("translations/60-tr/italian.lang", "[NOTPROTON_TR]\nlabel = No language\n");
         write_desc("translations/60-tr.it.lang", "[NOTPROTON_TR]\nlabel = Loose file\n");
         write_desc("translations/70-gone/it.lang", "[NOTPROTON_TR]\nlabel = No plugin\n");
+        write_desc("translations/60-tr/zh_CN.lang", "[NOTPROTON_TR]\nlabel = Second file\n");
         const char *j = feats_json();
         ok(strstr(j, "{k:\"NOTPROTON_TR\",l:\"Hud\",") != NULL, "a row keeps its own text");
         ok(strstr(j, ",tr:{\"it\":{l:\"Indicatore\"},"
@@ -907,6 +908,7 @@ int main(void) {
         ok(strstr(j, "No language") == NULL, "a file whose name gives no language is skipped");
         ok(strstr(j, "Loose file") == NULL, "so is a file outside a plugin's folder");
         ok(strstr(j, "No plugin") == NULL, "and a folder for a plugin that isn't there translates nothing");
+        ok(strstr(j, "Second file") == NULL, "a second file of the same language loses to the first, as in the app");
         ok(strstr(j, "{k:\"NOTPROTON_PLAIN\",l:\"Plain\",on:\"1\",off:\"\",dep:\"\",d:\"\"}") != NULL,
            "a row nobody translated has no tr");
         snprintf(cmd, sizeof(cmd), "rm -rf '%s/translations'", g_featdir);

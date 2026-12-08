@@ -131,7 +131,7 @@ static void put_tr(FILE *json, const np_conf_rec_t *rec, const np_conf_launch_t 
     int langs = 0;
     for (int i = 0; i < ntr; i++) {
         const char *name, *value;
-        if (strcmp(tr[i].rec.id, rec->id) != 0) continue;
+        if (strcmp(tr[i].rec.id, rec->id) != 0 || np_conf_tr_dup(tr, i)) continue;
         for (int it = 0; np_conf_next(&tr[i].rec, &it, &name, &value);) {
             np_conf_launch_t l;
             if (strcmp(name, "launch") != 0 || !np_conf_launch(value, &l) || !same_launch(&l, want)) continue;

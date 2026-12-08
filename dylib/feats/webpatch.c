@@ -625,7 +625,7 @@ static int feat_put_tr(np_out_t *o, const np_conf_rec_t *rec, const np_conf_tr_t
         const np_conf_rec_t *t = &tr[i].rec;
         const char *n, *v, *open = langs ? "," : ",tr:{";
         int it = 0, put = 0;
-        if (strcmp(t->id, rec->id) != 0) continue;
+        if (strcmp(t->id, rec->id) != 0 || np_conf_tr_dup(tr, i)) continue;
         langs++;
         if (!out_put(o, open, strlen(open)) || !out_jsstr(o, tr[i].lang) || !out_put(o, ":{", 2)) return 0;
         for (size_t k = 0; k < sizeof(text) / sizeof(text[0]); k++) {
@@ -1591,8 +1591,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "globalThis.navigator?.language||\"\").toLowerCase().replace(/_/g,\"-\");" \
     "return /^(it(-[a-z0-9]+)*|italian)$/.test(l)})()"
 
-// Plugin translation for Steam's language, picked like the app's PluginConf.pick: pt-br falls
-// back to pt, then to another pt region, and nb and no are the same. Chinese stops at its
+// Plugin translation for Steam's language, picked like PluginConf.pick. Chinese stops at its
 // script, so Simplified and Traditional never stand in for each other. S maps Steam's names.
 #define NP_WEB_TR \
     "(tr=>{if(!tr)return;const l=(globalThis.document?.documentElement?.lang||" \

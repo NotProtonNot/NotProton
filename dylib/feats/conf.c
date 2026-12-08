@@ -883,6 +883,12 @@ static void conf_tr_refused(const char *scope, const char *code, const char *det
     if (c->refused) c->refused(scope, code, detail, c->ctx);
 }
 
+int np_conf_tr_dup(const np_conf_tr_t *tr, int i) {
+    for (int j = 0; j < i; j++)
+        if (strcmp(tr[j].lang, tr[i].lang) == 0 && strcmp(tr[j].rec.id, tr[i].rec.id) == 0) return 1;
+    return 0;
+}
+
 np_conf_tr_t *np_conf_read_tr(const char *dir, int *count, np_conf_refused_fn refused, void *ctx) {
     const np_conf_sink_t sink = { conf_tr_take, conf_tr_refused, conf_tr_file };
     conf_tr_ctx_t c = { NULL, 0, 0, "", refused, ctx };

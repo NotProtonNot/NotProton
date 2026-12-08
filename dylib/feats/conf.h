@@ -44,6 +44,8 @@ typedef void (*np_conf_refused_fn)(const char *scope, const char *code, const ch
 // Every plugin's translations, from the translations folder in dir, with no cap on how many.
 // refused hears about what was skipped, and may be NULL. The caller frees the list.
 np_conf_tr_t *np_conf_read_tr(const char *dir, int *count, np_conf_refused_fn refused, void *ctx);
+// Whether an earlier file of the same language already translated tr[i]'s row, as the first wins.
+int np_conf_tr_dup(const np_conf_tr_t *tr, int i);
 
 // Keep in sync with np_home_path in compat_run.sh.
 int np_conf_home_path(char *out, size_t size, const char *home, const char *rel);
