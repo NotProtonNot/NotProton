@@ -398,10 +398,17 @@ static int feat_load(const char *home, np_conf_rec_t *list, np_refused_t *why) {
     return fc.count;
 }
 
-static int feat_load_tr(const char *home, np_conf_tr_t *tr) {
+// Only logged. A bad translation leaves that text in the plugin's own language.
+static void feat_tr_refused(const char *scope, const char *code, const char *detail, void *ctx) {
+    (void)ctx;
+    NP_WARN("plugins: translation %s skipped, %s%s%s", scope, code, detail ? ":" : "", detail ? detail : "");
+}
+
+static np_conf_tr_t *feat_load_tr(const char *home, int *count) {
     char dir[2048];
-    if (snprintf(dir, sizeof(dir), "%s/" NP_FEAT_DIR, home) >= (int)sizeof(dir)) return 0;
-    return np_conf_read_tr(dir, tr, NP_CONF_RECORDS_MAX);
+    *count = 0;
+    if (snprintf(dir, sizeof(dir), "%s/" NP_FEAT_DIR, home) >= (int)sizeof(dir)) return NULL;
+    return np_conf_read_tr(dir, count, feat_tr_refused, NULL);
 }
 
 static _Thread_local int g_feat_ready_done;
@@ -730,8 +737,8 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
     // 4K a record, too much for the stack of a thread Steam owns.
     if (!(list = calloc(NP_CONF_RECORDS_MAX, sizeof(*list)))) return 0;
     n = feat_load(home, list, why);
-    np_conf_tr_t *tr = calloc(NP_CONF_RECORDS_MAX, sizeof(*tr));
-    int ntr = tr ? feat_load_tr(home, tr) : 0;
+    int ntr;
+    np_conf_tr_t *tr = feat_load_tr(home, &ntr);
     if (!out_put(&ready, "{", 1) || !out_put(&rows, "[", 1)) goto done;
     for (int i = 0; i < n; i++) {
         const np_conf_rec_t *rec = &list[i];

@@ -102,15 +102,11 @@ static np_conf_rec_t *read_recs(const char *home, int *count) {
     return recs.list;
 }
 
-// Caller frees.
+// Caller frees. The panel already logs what was skipped.
 static np_conf_tr_t *read_tr(const char *home, int *count) {
     char plugins[PATH_MAX];
-    np_conf_tr_t *tr = calloc(NP_CONF_RECORDS_MAX, sizeof(*tr));
-    *count = 0;
-    if (!tr) return NULL;
     np_support_path(plugins, sizeof plugins, home, "plugins");
-    *count = np_conf_read_tr(plugins, tr, NP_CONF_RECORDS_MAX);
-    return tr;
+    return np_conf_read_tr(plugins, count, NULL, NULL);
 }
 
 static void json_str(FILE *f, const char *s, size_t n) {

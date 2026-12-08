@@ -677,6 +677,12 @@ static void conf_read_file(const char *path, const char *shown, np_conf_kind kin
         if (!(spec = conf_spec(kind, k))) {
             // k points into line, which the next read overwrites.
             snprintf(unknown, sizeof(unknown), "%s", k);
+            // Translations are only text, so a field from a newer NotProton costs that field
+            // rather than the record.
+            if (kind == NP_CONF_LANG) {
+                if (sink->refused) sink->refused(rec.id, NP_CONF_UNKNOWN, *unknown ? unknown : NULL, ctx);
+                continue;
+            }
             code = NP_CONF_UNKNOWN;
             detail = *unknown ? unknown : NULL;
             continue;
@@ -835,9 +841,11 @@ void np_conf_read_langs(const char *root, const char *shown_root, const char *pl
 }
 
 typedef struct {
-    np_conf_tr_t *out;
-    int           max, count;
-    char          lang[NP_CONF_LANG_MAX];
+    np_conf_tr_t      *list;
+    int                count, size;
+    char               lang[NP_CONF_LANG_MAX];
+    np_conf_refused_fn refused;
+    void              *ctx;
 } conf_tr_ctx_t;
 
 static void conf_tr_file(const char *path, void *ctx) {
@@ -845,21 +853,36 @@ static void conf_tr_file(const char *path, void *ctx) {
     if (!np_conf_lang_of(path, c->lang, sizeof(c->lang))) c->lang[0] = 0;
 }
 
+// Every plugin's languages share the list, so it grows rather than having a cap.
 static const char *conf_tr_take(const np_conf_rec_t *rec, void *ctx, const char **detail) {
     conf_tr_ctx_t *c = ctx;
     (void)detail;
-    if (c->count < c->max && c->lang[0]) {
-        memcpy(c->out[c->count].lang, c->lang, sizeof(c->lang));
-        c->out[c->count++].rec = *rec;
+    if (!c->lang[0]) return NULL;
+    if (c->count == c->size) {
+        int size = c->size ? c->size * 2 : 64;
+        np_conf_tr_t *grown = realloc(c->list, (size_t)size * sizeof(*grown));
+        if (!grown) return NULL;
+        c->list = grown;
+        c->size = size;
     }
+    memcpy(c->list[c->count].lang, c->lang, sizeof(c->lang));
+    c->list[c->count++].rec = *rec;
     return NULL;
 }
 
-int np_conf_read_tr(const char *dir, np_conf_tr_t *out, int max) {
-    const np_conf_sink_t sink = { conf_tr_take, NULL, conf_tr_file };
-    conf_tr_ctx_t c = { out, max, 0, "" };
+static void conf_tr_refused(const char *scope, const char *code, const char *detail, void *ctx) {
+    conf_tr_ctx_t *c = ctx;
+    if (c->refused) c->refused(scope, code, detail, c->ctx);
+}
+
+np_conf_tr_t *np_conf_read_tr(const char *dir, int *count, np_conf_refused_fn refused, void *ctx) {
+    const np_conf_sink_t sink = { conf_tr_take, conf_tr_refused, conf_tr_file };
+    conf_tr_ctx_t c = { NULL, 0, 0, "", refused, ctx };
     char root[2048];
-    if (snprintf(root, sizeof(root), "%s/" NP_CONF_TR_DIR, dir) >= (int)sizeof(root)) return 0;
+
+    *count = 0;
+    if (snprintf(root, sizeof(root), "%s/" NP_CONF_TR_DIR, dir) >= (int)sizeof(root)) return NULL;
     np_conf_read_langs(root, NULL, dir, &sink, &c);
-    return c.count;
+    *count = c.count;
+    return c.list;
 }

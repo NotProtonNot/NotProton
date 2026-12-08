@@ -40,8 +40,10 @@ typedef struct {
     char          lang[NP_CONF_LANG_MAX];
     np_conf_rec_t rec;
 } np_conf_tr_t;
-// Every plugin's translations, from the translations folder in dir. Returns how many were read.
-int np_conf_read_tr(const char *dir, np_conf_tr_t *out, int max);
+typedef void (*np_conf_refused_fn)(const char *scope, const char *code, const char *detail, void *ctx);
+// Every plugin's translations, from the translations folder in dir, with no cap on how many.
+// refused hears about what was skipped, and may be NULL. The caller frees the list.
+np_conf_tr_t *np_conf_read_tr(const char *dir, int *count, np_conf_refused_fn refused, void *ctx);
 
 // Keep in sync with np_home_path in compat_run.sh.
 int np_conf_home_path(char *out, size_t size, const char *home, const char *rel);
@@ -62,8 +64,8 @@ typedef struct {
     // A record that passed the grammar, its own schema, and the directory's rules (a
     // repeated id, the record limit). Returning a code refuses it all the same.
     const char *(*record)(const np_conf_rec_t *rec, void *ctx, const char **detail);
-    // A file or a record that was refused. scope is a path or an id.
-    void (*refused)(const char *scope, const char *code, const char *detail, void *ctx);
+    // A file or a record that was refused, or a field a .lang file skipped. scope is a path or an id.
+    np_conf_refused_fn refused;
     // Called as each file is opened, for checks that report per file.
     void (*file)(const char *path, void *ctx);
 } np_conf_sink_t;
