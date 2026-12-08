@@ -398,6 +398,12 @@ static int feat_load(const char *home, np_conf_rec_t *list, np_refused_t *why) {
     return fc.count;
 }
 
+static int feat_load_tr(const char *home, np_conf_tr_t *tr) {
+    char dir[2048];
+    if (snprintf(dir, sizeof(dir), "%s/" NP_FEAT_DIR, home) >= (int)sizeof(dir)) return 0;
+    return np_conf_read_tr(dir, tr, NP_CONF_RECORDS_MAX);
+}
+
 static _Thread_local int g_feat_ready_done;
 static _Thread_local int g_feat_pinned;
 static _Thread_local int g_var_done;
@@ -587,6 +593,44 @@ static int feat_put_list(np_out_t *o, const char *key, const np_conf_rec_t *rec,
     return feat_put_lists(o, key, rec, field, NULL);
 }
 
+// tr:{"zh-hans":{l:"...",ch:{<value>:"..."}}}. The panel picks the language.
+static int feat_put_tr(np_out_t *o, const np_conf_rec_t *rec, const np_conf_tr_t *tr, int ntr) {
+    static const char *const text[][2] = {
+        { "label", "l:" }, { "description", "d:" }, { "group", "gr:" }, { "suffix", "sf:" }
+    };
+    int langs = 0;
+    for (int i = 0; i < ntr; i++) {
+        const np_conf_rec_t *t = &tr[i].rec;
+        const char *n, *v, *open = langs ? "," : ",tr:{";
+        int it = 0, put = 0;
+        if (strcmp(t->id, rec->id) != 0) continue;
+        langs++;
+        if (!out_put(o, open, strlen(open)) || !out_jsstr(o, tr[i].lang) || !out_put(o, ":{", 2)) return 0;
+        for (size_t k = 0; k < sizeof(text) / sizeof(text[0]); k++) {
+            if (!(v = np_conf_get(t, text[k][0]))) continue;
+            if ((put++ && !out_put(o, ",", 1)) || !out_put(o, text[k][1], strlen(text[k][1]))
+                || !out_jsstr(o, v)) return 0;
+        }
+        if (np_conf_get(t, "description_on")
+            && ((put++ && !out_put(o, ",", 1)) || !feat_put_list(o, "dn:[", t, "description_on"))) return 0;
+        if (np_conf_get(t, "choice")) {
+            int c = 0;
+            if ((put++ && !out_put(o, ",", 1)) || !out_put(o, "ch:{", 4)) return 0;
+            while (np_conf_next(t, &it, &n, &v)) {
+                const char *lab;
+                size_t vlen;
+                if (strcmp(n, "choice") != 0) continue;
+                vlen = np_conf_choice(v, &lab);
+                if ((c++ && !out_put(o, ",", 1)) || !out_jsstrn(o, v, vlen) || !out_put(o, ":", 1)
+                    || !out_jsstr(o, lab)) return 0;
+            }
+            if (!out_put(o, "}", 1)) return 0;
+        }
+        if (!out_put(o, "}", 1)) return 0;
+    }
+    return !langs || out_put(o, "}", 1);
+}
+
 static int feat_put_env(np_out_t *o, const np_conf_rec_t *rec, const char *home) {
     const char *n, *v;
     int it = 0, wrote = 0, ok = 1;
@@ -686,6 +730,8 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
     // 4K a record, too much for the stack of a thread Steam owns.
     if (!(list = calloc(NP_CONF_RECORDS_MAX, sizeof(*list)))) return 0;
     n = feat_load(home, list, why);
+    np_conf_tr_t *tr = calloc(NP_CONF_RECORDS_MAX, sizeof(*tr));
+    int ntr = tr ? feat_load_tr(home, tr) : 0;
     if (!out_put(&ready, "{", 1) || !out_put(&rows, "[", 1)) goto done;
     for (int i = 0; i < n; i++) {
         const np_conf_rec_t *rec = &list[i];
@@ -730,6 +776,7 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
             if (!out_put(&rows, ",gb:", 4) || !out_jsstr(&rows, np_conf_get(rec, "graphics_backends"))) goto done;
         }
         if (!feat_put_list(&rows, ",dn:[", rec, "description_on")) goto done;
+        if (!feat_put_tr(&rows, rec, tr, ntr)) goto done;
         if (!feat_put_env(&rows, rec, home)) goto done;
         if (!feat_put_lists(&rows, ",cw:[", rec, "compatible_with", "tools")) goto done;
         if (!feat_put_list(&rows, ",ap:[", rec, "apps")) goto done;
@@ -798,6 +845,7 @@ done:
     free(ready.buf);
     free(rows.buf);
     free(list);
+    free(tr);
     return ok_all;
 }
 
@@ -1517,6 +1565,24 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "globalThis.navigator?.language||\"\").toLowerCase().replace(/_/g,\"-\");" \
     "return /^(it(-[a-z0-9]+)*|italian)$/.test(l)})()"
 
+// Plugin translation for Steam's language. pt-br falls back to pt, and nb and no are the same.
+// Chinese stops at its script, so Simplified and Traditional never stand in for each other.
+// S maps Steam's own language names.
+#define NP_WEB_TR \
+    "(tr=>{if(!tr)return;const l=(globalThis.document?.documentElement?.lang||" \
+    "globalThis.navigator?.language||\"\").toLowerCase().replace(/_/g,\"-\")," \
+    "S={schinese:\"zh-hans\",tchinese:\"zh-hant\",japanese:\"ja\",koreana:\"ko\",thai:\"th\"," \
+    "bulgarian:\"bg\",czech:\"cs\",danish:\"da\",german:\"de\",english:\"en\",spanish:\"es\"," \
+    "latam:\"es-419\",greek:\"el\",french:\"fr\",italian:\"it\",indonesian:\"id\",hungarian:\"hu\"," \
+    "dutch:\"nl\",norwegian:\"nb\",polish:\"pl\",portuguese:\"pt\",brazilian:\"pt-br\"," \
+    "romanian:\"ro\",russian:\"ru\",finnish:\"fi\",swedish:\"sv\",turkish:\"tr\",vietnamese:\"vi\"," \
+    "ukrainian:\"uk\",arabic:\"ar\"}," \
+    "t=(S[l]||l).replace(/^zh$/,\"zh-hans\").replace(/^zh-(cn|sg)(?=-|$)/,\"zh-hans\")" \
+    ".replace(/^zh-(tw|hk|mo)(?=-|$)/,\"zh-hant\");" \
+    "for(let p=t;p&&p!==\"zh\";p=p.slice(0,Math.max(p.lastIndexOf(\"-\"),0)))" \
+    "for(const q of[p,p.replace(/^nb(?=-|$)/,\"no\"),p.replace(/^no(?=-|$)/,\"nb\")])" \
+    "if(tr[q]!==undefined)return tr[q]})"
+
 #define NP_WEB_TEXT(EN, ZH, IT) \
     "(" NP_WEB_IS_ZH "?\"" ZH "\":" NP_WEB_IS_IT "?\"" IT "\":\"" EN "\")"
 
@@ -1687,7 +1753,12 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npFlav=(" NP_TOOL_FLAVORS ".find(x=>x[0]===npTool)||[0,\"\"])[1]," \
     "npFor=p=>\"*\"===p.slice(-1)?npTool.startsWith(p.slice(0,-1))||!!npFlav&&npFlav.startsWith(p.slice(0,-1))" \
     ":p===npTool||p===npFlav," \
-    "npLv=globalThis.MSCXLive,npFeat0=npLv?npLv.f:" NP_FEATS "," \
+    /* Plugin rows in Steam's language, where translated */ \
+    "npTr=" NP_WEB_TR "," \
+    "npLoc=f=>{const t=npTr(f.tr);if(!t)return f;" \
+    "return{...f,l:t.l??f.l,d:t.d??f.d,gr:t.gr??f.gr,sf:t.sf??f.sf,dn:t.dn??f.dn," \
+    "ch:f.ch&&t.ch?f.ch.map(c=>t.ch[c.v]===undefined?c:{...c,l:t.ch[c.v]}):f.ch}}," \
+    "npLv=globalThis.MSCXLive,npFeat0=(npLv?npLv.f:" NP_FEATS ").map(npLoc)," \
     "npCw=(f,n=0)=>f&&f.cw||f&&f.dep&&n<32&&npCw(npFeat0.find(x=>x.k===f.dep),n+1)||[\"rosetta\",\"fex\"]," \
     "MSCXReady=npLv?npLv.r:" NP_READY ",MSCXFeat=npFeat0.filter(f=>npCw(f).some(npFor)" \
     "&&(!f.ap||!app||" NP_CX_SHOW_ALL "||f.ap.includes(String(app)))" \
@@ -2178,7 +2249,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "Promise.all([det(id),globalThis.MSCXRoute(\"NotProton.PluginLaunch#1\",id)]).then(([d,j])=>{" \
     "const o=d?.strLaunchOptions||\"\",es=d?JSON.parse(j||\"[]\").filter(e=>on(o,e.k,e.on)):[];" \
     "return es.length?es:null}).catch(e=>(console.error(\"NotProton: no plugin launch choices\",e),null));" \
-    "const list=es=>es.map((e,i)=>({nIndex:i,strDescription:e.l,strGameName:\"\",eType:0}));" \
+    "const tr=" NP_WEB_TR "," \
+    "list=es=>es.map((e,i)=>({nIndex:i,strDescription:tr(e.tr)||e.l,strGameName:\"\",eType:0}));" \
     "A.GetLaunchOptionsForApp=function(id,...r){return pick(id).then(es=>es?.length>1?list(es):opts.call(A,id,...r))};" \
     "A.RunGame=function(g,x,n,...r){let id=0;try{id=Number(BigInt(g)>>32n)}catch(e){}" \
     "const go=()=>run.call(A,g,x,n,...r),L=globalThis.MSCXLaunchOptions,P=globalThis.MSCXSpecifyRoute;" \

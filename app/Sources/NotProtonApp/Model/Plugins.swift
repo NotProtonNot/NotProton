@@ -14,6 +14,8 @@ struct PluginRecord: Equatable, Sendable {
 struct PluginFile: Identifiable, Equatable, Sendable {
     let url: URL
     let records: [PluginRecord]
+    // Its translations folder, trashed along with it.
+    var translations: URL?
 
     var id: String { url.lastPathComponent }
 
@@ -159,6 +161,60 @@ enum PluginConf {
         return records
     }
 
+    // zh-Hans.lang is zh-hans. Keep in sync with np_conf_lang_of in conf.c.
+    static func language(of name: String) -> String? {
+        guard name.hasSuffix(".lang") else { return nil }
+        let tag = name.dropLast(5).replacingOccurrences(of: "_", with: "-")
+        guard !tag.isEmpty, tag.count < 36 else { return nil }
+        for (i, sub) in tag.split(separator: "-", omittingEmptySubsequences: false).enumerated() {
+            let letters = sub.allSatisfy { $0.isASCII && $0.isLetter }
+            let alnum = sub.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
+            guard i == 0 ? letters && (2...3).contains(sub.count) : alnum && (1...8).contains(sub.count)
+            else { return nil }
+        }
+        return normalized(tag)
+    }
+
+    // Chinese always names its script. Plain zh is Simplified, zh-CN is zh-Hans and zh-TW is zh-Hant.
+    static func normalized(_ tag: String) -> String {
+        var t = tag.lowercased().replacingOccurrences(of: "_", with: "-")
+        if t == "zh" { return "zh-hans" }
+        for (region, script) in [("zh-cn", "zh-hans"), ("zh-sg", "zh-hans"), ("zh-tw", "zh-hant"),
+                                 ("zh-hk", "zh-hant"), ("zh-mo", "zh-hant")]
+        where t == region || t.hasPrefix(region + "-") {
+            t = script + t.dropFirst(region.count)
+        }
+        return t
+    }
+
+    // pt-BR falls back to pt, and nb and no are the same. Chinese stops at its script, so
+    // Simplified and Traditional never stand in for each other. Matches NP_WEB_TR in webpatch.c.
+    static func pick(_ offered: [String], for preferred: [String]) -> String? {
+        let norwegian = ["nb": "no", "no": "nb"]
+        for want in preferred {
+            var tag = normalized(want)
+            while !tag.isEmpty && tag != "zh" {
+                var tags = [tag]
+                if let other = norwegian[String(tag.prefix { $0 != "-" })] { tags.append(other + tag.dropFirst(2)) }
+                if let match = tags.first(where: offered.contains) { return match }
+                tag = tag.contains("-") ? String(tag[..<tag.lastIndex(of: "-")!]) : ""
+            }
+        }
+        return nil
+    }
+
+    static func translate(_ records: [PluginRecord], with text: String) -> [PluginRecord] {
+        let tr = Dictionary(parse(text).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return records.map { rec in
+            guard let t = tr[rec.id] else { return rec }
+            var r = rec
+            r.name = t.name ?? r.name
+            r.group = t.group ?? r.group
+            r.label = t.label ?? r.label
+            return r
+        }
+    }
+
     static func resolve(_ path: String, home: URL) -> URL {
         if path.hasPrefix("/") { return URL(filePath: path) }
         var rel = Substring(path)
@@ -227,13 +283,32 @@ final class PluginsModel {
         hasLoaded = true
     }
 
-    nonisolated static func scan(_ folder: URL) -> [PluginFile] {
+    nonisolated static func scan(_ folder: URL, languages: [String] = Locale.preferredLanguages) -> [PluginFile] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
         return names.filter { !$0.hasPrefix(".") && $0.hasSuffix(".conf") }.sorted().map { name in
             let url = folder.appending(path: name)
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
-            return PluginFile(url: url, records: PluginConf.parse(text))
+            let translations = folder.appending(path: "translations").appending(path: String(name.dropLast(5)))
+            guard FileManager.default.fileExists(atPath: translations.path(percentEncoded: false)) else {
+                return PluginFile(url: url, records: PluginConf.parse(text))
+            }
+            let records = translated(PluginConf.parse(text), from: translations, languages: languages)
+            return PluginFile(url: url, records: records, translations: translations)
         }
+    }
+
+    // In the first of the Mac's languages that the folder has a file for.
+    nonisolated static func translated(_ records: [PluginRecord], from folder: URL,
+                                       languages: [String]) -> [PluginRecord] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path(percentEncoded: false))) ?? []
+        var files: [String: String] = [:]
+        for name in names.sorted() {
+            if let lang = PluginConf.language(of: name), files[lang] == nil { files[lang] = name }
+        }
+        guard let lang = PluginConf.pick(Array(files.keys), for: languages), let name = files[lang],
+              let text = try? String(contentsOf: folder.appending(path: name), encoding: .utf8)
+        else { return records }
+        return PluginConf.translate(records, with: text)
     }
 
     func missing(_ file: PluginFile) -> String? {
@@ -260,7 +335,7 @@ final class PluginsModel {
         outcome = nil
         failure = nil
         let files = row.files
-        let urls = files.map(\.url) + PluginConf.owned(by: files, among: plugins, folder: folder, home: home)
+        let urls = Self.removing(files, among: plugins, folder: folder, home: home)
         do {
             for url in urls { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
             outcome = String(localized: "Moved \(row.title) to the Trash.")
@@ -268,6 +343,12 @@ final class PluginsModel {
             failure = String(localized: "\(row.title) could not be moved to the Trash. \(error.localizedDescription)")
         }
         await load()
+    }
+
+    nonisolated static func removing(_ files: [PluginFile], among all: [PluginFile], folder: URL,
+                                     home: URL) -> [URL] {
+        files.map(\.url) + files.compactMap(\.translations)
+            + PluginConf.owned(by: files, among: all, folder: folder, home: home)
     }
 
     func reveal(_ row: PluginRow) {

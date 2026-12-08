@@ -102,6 +102,17 @@ static np_conf_rec_t *read_recs(const char *home, int *count) {
     return recs.list;
 }
 
+// Caller frees.
+static np_conf_tr_t *read_tr(const char *home, int *count) {
+    char plugins[PATH_MAX];
+    np_conf_tr_t *tr = calloc(NP_CONF_RECORDS_MAX, sizeof(*tr));
+    *count = 0;
+    if (!tr) return NULL;
+    np_support_path(plugins, sizeof plugins, home, "plugins");
+    *count = np_conf_read_tr(plugins, tr, NP_CONF_RECORDS_MAX);
+    return tr;
+}
+
 static void json_str(FILE *f, const char *s, size_t n) {
     fputc('"', f);
     for (size_t i = 0; i < n; i++) {
@@ -111,6 +122,31 @@ static void json_str(FILE *f, const char *s, size_t n) {
         else fputc(c, f);
     }
     fputc('"', f);
+}
+
+static int same_launch(const np_conf_launch_t *a, const np_conf_launch_t *b) {
+    return a->file_len == b->file_len && memcmp(a->file, b->file, a->file_len) == 0
+        && strcmp(a->args, b->args) == 0;
+}
+
+// "tr":{"zh-hans":"..."}. A translated launch line is matched on its file and arguments.
+static void put_tr(FILE *json, const np_conf_rec_t *rec, const np_conf_launch_t *want,
+                   const np_conf_tr_t *tr, int ntr) {
+    int langs = 0;
+    for (int i = 0; i < ntr; i++) {
+        const char *name, *value;
+        if (strcmp(tr[i].rec.id, rec->id) != 0) continue;
+        for (int it = 0; np_conf_next(&tr[i].rec, &it, &name, &value);) {
+            np_conf_launch_t l;
+            if (strcmp(name, "launch") != 0 || !np_conf_launch(value, &l) || !same_launch(&l, want)) continue;
+            fputs(langs++ ? "," : ",\"tr\":{", json);
+            json_str(json, tr[i].lang, strlen(tr[i].lang));
+            fputc(':', json);
+            json_str(json, value, l.label_len);
+            break;
+        }
+    }
+    if (langs) fputc('}', json);
 }
 
 #define PICK_ROWS_MAX 8
@@ -126,6 +162,8 @@ static int launch_entries(uint32_t appid, FILE *json, const char *want, pick_row
 
     if (!home || !tool || !shortcut_dir(appid, dir, sizeof dir)
         || !(list = read_recs(home, &count))) return 0;
+    int ntr = 0;
+    np_conf_tr_t *tr = json ? read_tr(home, &ntr) : NULL;
 
     if (strrchr(tool, '/')) tool = strrchr(tool, '/') + 1;
     const char *flavor = tool_flavor(tool);
@@ -156,10 +194,12 @@ static int launch_entries(uint32_t appid, FILE *json, const char *want, pick_row
             json_str(json, value, l.label_len);
             fputs(",\"a\":", json);
             json_str(json, l.args, strlen(l.args));
+            put_tr(json, &list[r], &l, tr, ntr);
             fputc('}', json);
         }
     }
     free(list);
+    free(tr);
     return found;
 }
 

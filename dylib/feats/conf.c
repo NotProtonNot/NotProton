@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 typedef struct {
     const char   *name;
@@ -31,6 +33,13 @@ static const np_conf_spec_t kPlugin[] = {
     { NULL, 0, 0 }
 };
 
+// Only text. choice is matched on its value and launch on its file and arguments.
+static const np_conf_spec_t kLang[] = {
+    { "name", 1, 0 },    { "label", 1, 0 },  { "description", 1, 0 }, { "description_on", 16, 0 },
+    { "group", 1, 0 },   { "suffix", 1, 0 }, { "choice", 16, 0 },     { "launch", 16, 0 },
+    { NULL, 0, 0 }
+};
+
 // label and variant fall back to the record's id, so a variant that is the only one in
 // its group says its name once.
 static const np_conf_spec_t kVariant[] = {
@@ -46,7 +55,7 @@ static void conf_trim(char *v) {
 }
 
 static const np_conf_spec_t *conf_spec(np_conf_kind kind, const char *name) {
-    const np_conf_spec_t *s = kind == NP_CONF_PLUGIN ? kPlugin : kVariant;
+    const np_conf_spec_t *s = kind == NP_CONF_PLUGIN ? kPlugin : kind == NP_CONF_LANG ? kLang : kVariant;
     for (; s->name; s++)
         if (strcmp(s->name, name) == 0) return s;
     return NULL;
@@ -112,7 +121,7 @@ int np_conf_for_tool(const np_conf_rec_t *list, int count, int r, const char *to
 
 static int conf_id_ok(np_conf_kind kind, const char *id) {
     if (strlen(id) >= NP_CONF_ID_MAX) return 0;
-    if (kind == NP_CONF_PLUGIN) {
+    if (kind != NP_CONF_VARIANT) {
         if (strncmp(id, "NOTPROTON_", 10) != 0 || !id[10]) return 0;
         for (const char *p = id + 10; *p; p++)
             if (!((*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '_')) return 0;
@@ -390,7 +399,7 @@ static int conf_build_ok(const char *v) {
 // rules a value has to keep. Returns a code, with *detail set when it names a field.
 static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
                                const char **detail) {
-    const np_conf_spec_t *s = kind == NP_CONF_PLUGIN ? kPlugin : kVariant;
+    const np_conf_spec_t *s = kind == NP_CONF_PLUGIN ? kPlugin : kind == NP_CONF_LANG ? kLang : kVariant;
     const char *type, *mn, *mx, *step, *dflt, *n, *v;
     int it = 0, values;
 
@@ -399,6 +408,29 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
             *detail = s->name;
             return NP_CONF_REQUIRED;
         }
+
+    if (kind == NP_CONF_LANG) {
+        while (np_conf_next(rec, &it, &n, &v)) {
+            const char *lab = NULL;
+            if (strcmp(n, "choice") == 0 && (!np_conf_choice(v, &lab) || !lab)) {
+                *detail = "choice";
+                return NP_CONF_BAD_VALUE;
+            }
+            if (strcmp(n, "launch") == 0 && !np_conf_launch(v, &(np_conf_launch_t){0})) {
+                *detail = "launch";
+                return NP_CONF_BAD_VALUE;
+            }
+            if (strcmp(n, "group") == 0 && !conf_group_ok(v)) {
+                *detail = "group";
+                return NP_CONF_BAD_VALUE;
+            }
+            if (strcmp(n, "name") == 0 && !conf_name_ok(v)) {
+                *detail = "name";
+                return NP_CONF_BAD_VALUE;
+            }
+        }
+        return NULL;
+    }
 
     if (kind == NP_CONF_VARIANT) {
         const char *dst = np_conf_get(rec, "dst");
@@ -680,35 +712,154 @@ static int conf_has_suffix(const char *s, const char *suf) {
     return n >= m && strcmp(s + n - m, suf) == 0;
 }
 
-void np_conf_read_dir(const char *dir, const char *shown_dir, np_conf_kind kind,
-                      const np_conf_sink_t *sink, void *ctx) {
+// The names in dir that end in suffix, sorted. The caller frees them.
+static char **conf_list(const char *dir, const char *suffix, int *count) {
     char **names = NULL;
-    int count = 0;
     struct dirent *de;
     DIR *d = opendir(dir);
 
-    if (!d) return;
+    *count = 0;
+    if (!d) return NULL;
     while ((de = readdir(d))) {
         char **grown;
-        if (de->d_name[0] == '.' || !conf_has_suffix(de->d_name, ".conf")) continue;
+        if (de->d_name[0] == '.' || !conf_has_suffix(de->d_name, suffix)) continue;
         // A tab or a newline in the name would break the normalised lines.
         if (strchr(de->d_name, '\t') || strchr(de->d_name, '\n')) continue;
-        if (!(grown = realloc(names, (size_t)(count + 1) * sizeof(*names)))) break;
+        if (!(grown = realloc(names, (size_t)(*count + 1) * sizeof(*names)))) break;
         names = grown;
-        if (!(names[count] = strdup(de->d_name))) break;
-        count++;
+        if (!(names[*count] = strdup(de->d_name))) break;
+        (*count)++;
     }
     closedir(d);
-    if (names) qsort(names, (size_t)count, sizeof(*names), conf_cmp);
+    if (names) qsort(names, (size_t)*count, sizeof(*names), conf_cmp);
+    return names;
+}
+
+void np_conf_read_dir(const char *dir, const char *shown_dir, np_conf_kind kind,
+                      const np_conf_sink_t *sink, void *ctx) {
+    int count;
+    char **names = conf_list(dir, kind == NP_CONF_LANG ? ".lang" : ".conf", &count);
     conf_seen_t *seen = calloc(1, sizeof(*seen));
     for (int i = 0; i < count; i++) {
         char path[2048], shown[2048];
         snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
         snprintf(shown, sizeof(shown), "%s%s%s", shown_dir ? shown_dir : "",
                  shown_dir && *shown_dir ? "/" : "", names[i]);
+        // Each .lang file is its own language, so ids only clash within a file.
+        if (seen && kind == NP_CONF_LANG) {
+            memset(seen, 0, sizeof(*seen));
+            if (!np_conf_lang_of(names[i], NULL, 0)) {
+                if (sink->refused) sink->refused(shown, NP_CONF_BAD_NAME, NULL, ctx);
+                free(names[i]);
+                continue;
+            }
+        }
         if (seen) conf_read_file(path, shown, kind, sink, ctx, seen);
         free(names[i]);
     }
     free(seen);
     free(names);
+}
+
+// A language of 2 or 3 letters, then subtags of up to 8 letters and digits: pt-br, zh-hant-tw.
+static int conf_tag_ok(const char *tag) {
+    size_t n = 0;
+    int first = 1;
+    for (const char *p = tag;; p++) {
+        if (*p == '-' || !*p) {
+            if (first ? n < 2 || n > 3 : n < 1 || n > 8) return 0;
+            if (!*p) return 1;
+            first = 0;
+            n = 0;
+        } else if ((*p >= 'a' && *p <= 'z') || (!first && *p >= '0' && *p <= '9')) {
+            n++;
+        } else {
+            return 0;
+        }
+    }
+}
+
+int np_conf_lang_of(const char *path, char *lang, size_t size) {
+    // Chinese always names its script, so the regions map to one. Plain zh is Simplified.
+    static const char *const kChinese[][2] = {
+        { "zh-cn", "zh-hans" }, { "zh-sg", "zh-hans" },
+        { "zh-tw", "zh-hant" }, { "zh-hk", "zh-hant" }, { "zh-mo", "zh-hant" },
+    };
+    const char *name = strrchr(path, '/') ? strrchr(path, '/') + 1 : path;
+    size_t len = strlen(name);
+    char tag[NP_CONF_LANG_MAX];
+
+    if (!conf_has_suffix(name, ".lang") || len == 5 || len - 5 >= sizeof(tag)) return 0;
+    len -= 5;
+    for (size_t i = 0; i < len; i++) {
+        char c = name[i];
+        tag[i] = c == '_' ? '-' : (c >= 'A' && c <= 'Z') ? (char)(c - 'A' + 'a') : c;
+    }
+    tag[len] = 0;
+    if (!conf_tag_ok(tag)) return 0;
+    if (!lang) return 1;
+
+    const char *script = strcmp(tag, "zh") == 0 ? "zh-hans" : NULL, *rest = "";
+    for (size_t i = 0; !script && i < sizeof(kChinese) / sizeof(kChinese[0]); i++) {
+        size_t n = strlen(kChinese[i][0]);
+        if (strncmp(tag, kChinese[i][0], n) == 0 && (tag[n] == 0 || tag[n] == '-')) {
+            script = kChinese[i][1];
+            rest = tag + n;
+        }
+    }
+    return snprintf(lang, size, "%s%s", script ? script : tag, rest) < (int)size;
+}
+
+static int conf_is_dir(const char *path) {
+    struct stat st;
+    return stat(path, &st) == 0 && S_ISDIR(st.st_mode);
+}
+
+void np_conf_read_langs(const char *root, const char *shown_root, const char *plugins,
+                        const np_conf_sink_t *sink, void *ctx) {
+    int count;
+    char **names = conf_list(root, "", &count);
+
+    for (int i = 0; i < count; i++) {
+        char path[2048], shown[2048], conf[2048];
+        snprintf(path, sizeof(path), "%s/%s", root, names[i]);
+        snprintf(shown, sizeof(shown), "%s%s%s", shown_root ? shown_root : "",
+                 shown_root && *shown_root ? "/" : "", names[i]);
+        // A removed plugin's translations stay behind, and shouldn't reach other plugins' rows.
+        if (plugins) snprintf(conf, sizeof(conf), "%s/%s.conf", plugins, names[i]);
+        if (conf_is_dir(path) && (!plugins || access(conf, R_OK) == 0))
+            np_conf_read_dir(path, shown, NP_CONF_LANG, sink, ctx);
+        free(names[i]);
+    }
+    free(names);
+}
+
+typedef struct {
+    np_conf_tr_t *out;
+    int           max, count;
+    char          lang[NP_CONF_LANG_MAX];
+} conf_tr_ctx_t;
+
+static void conf_tr_file(const char *path, void *ctx) {
+    conf_tr_ctx_t *c = ctx;
+    if (!np_conf_lang_of(path, c->lang, sizeof(c->lang))) c->lang[0] = 0;
+}
+
+static const char *conf_tr_take(const np_conf_rec_t *rec, void *ctx, const char **detail) {
+    conf_tr_ctx_t *c = ctx;
+    (void)detail;
+    if (c->count < c->max && c->lang[0]) {
+        memcpy(c->out[c->count].lang, c->lang, sizeof(c->lang));
+        c->out[c->count++].rec = *rec;
+    }
+    return NULL;
+}
+
+int np_conf_read_tr(const char *dir, np_conf_tr_t *out, int max) {
+    const np_conf_sink_t sink = { conf_tr_take, NULL, conf_tr_file };
+    conf_tr_ctx_t c = { out, max, 0, "" };
+    char root[2048];
+    if (snprintf(root, sizeof(root), "%s/" NP_CONF_TR_DIR, dir) >= (int)sizeof(root)) return 0;
+    np_conf_read_langs(root, NULL, dir, &sink, &c);
+    return c.count;
 }

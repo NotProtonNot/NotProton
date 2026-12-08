@@ -324,8 +324,16 @@ conf-fixtures:
 	if ! diff -u $$tmp/want $$tmp/got > $$tmp/diff; then \
 		echo "FAIL: webpatch.c's reader does not read the corpus as EXPECTED says"; \
 		head -40 $$tmp/diff; rm -rf $$tmp; exit 1; fi; \
-	n=$$(grep -c . $$tmp/got); rm -rf $$tmp; \
-	echo "==> conf fixtures: $$n normalised lines match EXPECTED"
+	n=$$(grep -c . $$tmp/got); \
+	exl=$$($(CONFDUMP) --lang examples/plugins/translations | grep '^!' || true); \
+	[ -z "$$exl" ] || { echo "FAIL: bad example translation"; echo "$$exl"; rm -rf $$tmp; exit 1; }; \
+	grep -v '^\#' $(CONF_FIXTURES)/LANG_EXPECTED | grep -v '^$$' > $$tmp/want; \
+	$(CONFDUMP) --lang $(CONF_FIXTURES)/translations > $$tmp/got || { rm -rf $$tmp; exit 1; }; \
+	if ! diff -u $$tmp/want $$tmp/got > $$tmp/diff; then \
+		echo "FAIL: translation files are not read as LANG_EXPECTED says"; \
+		head -40 $$tmp/diff; rm -rf $$tmp; exit 1; fi; \
+	l=$$(grep -c . $$tmp/got); rm -rf $$tmp; \
+	echo "==> conf fixtures: $$n normalised lines match EXPECTED, $$l match LANG_EXPECTED"
 
 confcheck:
 	@if [ ! -f dylib/tests/confcheck.sh ]; then \
@@ -547,7 +555,7 @@ app-tests:
 	cd app && swift test --manifest-cache none --no-parallel
 
 PANEL_TESTS := dylib/tests/panel-behavior
-PANEL_SCRIPTS := behavior switching launch-options shell migration localization fex prefix-row live defaults
+PANEL_SCRIPTS := behavior switching launch-options shell migration localization fex prefix-row live defaults plugin-translations
 
 panel-behavior:
 	@if [ ! -d $(PANEL_TESTS) ]; then $(call SKIP,panel-behavior,$(PANEL_TESTS)); exit 0; fi; \
