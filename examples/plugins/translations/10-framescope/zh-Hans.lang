@@ -1,0 +1,41 @@
+[NOTPROTON_FRAMESCOPE]
+description    = 添加 FrameScope 抬头显示，支持分辨率缩放、帧节奏控制和 HDR 功能。
+description_on = 在游戏中按住 Ctrl+Opt 再按：H 隐藏抬头显示，; 切换紧凑模式，D 切换详细程度，G 显示帧时间图表。
+description_on = HDR（显示器支持时）：E 切换模式，J/K 调整峰值，U/I 调整中间调增益，8/9 调整暗部提升，V 显示色彩分析。
+description_on = B 开始或停止基准测试 CSV，L 录制输入，Y 回放输入，R 将报告写入日志。
+
+[NOTPROTON_ENV_FRAMESCOPE_POSITION]
+label       = 抬头显示位置
+description = 抬头显示所在的屏幕角落，在游戏中按 Ctrl+Opt+P 可移动它。
+choice      = tl = 左上
+choice      = tr = 右上
+choice      = bl = 左下
+choice      = br = 右下
+
+[NOTPROTON_ENV_FRAMESCOPE_SCALE]
+label       = 抬头显示文字大小
+description = 缩放抬头显示的文字和面板。
+suffix      = 倍
+
+[NOTPROTON_ENV_FRAMESCOPE_HZ]
+label       = 帧节奏目标
+description = 启用帧节奏控制，在游戏中按 Ctrl+Opt+[ 和 ] 调整，按 Ctrl+Opt+0 关闭。
+choice      = off = 关闭
+
+[NOTPROTON_ENV_FRAMESCOPE_PACE_MODE]
+label       = 节奏模式
+description = 指定如何保持帧节奏目标：最短帧时长，或为每一帧安排呈现时间。在游戏中按 Ctrl+Opt+M 切换。
+choice      = duration = 最短时长
+choice      = attime = 定时呈现
+
+[NOTPROTON_ENV_FRAMESCOPE_DRAWABLE_SCALE]
+label       = 渲染缩放
+description = 以窗口尺寸的一定比例渲染游戏，并在呈现时放大。在游戏中按 Ctrl+Opt+- 和 Ctrl+Opt+= 调整。
+
+[NOTPROTON_ENV_FRAMESCOPE_HDR_COLORSPACE]
+label       = HDR 色彩空间
+description = HDR 使用的色彩空间，在游戏中按 Ctrl+Opt+C 切换。
+
+[NOTPROTON_ENV_FRAMESCOPE_HDR_GAMUT]
+label       = HDR 色域扩展
+description = 使用 sRGB 时无效。在游戏中按 Ctrl+Opt+, 和 Ctrl+Opt+. 调整。
