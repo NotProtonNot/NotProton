@@ -5,7 +5,7 @@
 
 #define NP_CONF_LINE     2048
 #define NP_CONF_ID_MAX    192
-#define NP_CONF_REC_BUF  4096   // a record's fields, names and values together
+#define NP_CONF_REC_BUF  32768  // a record's fields, names and values together
 #define NP_CONF_RECORDS_MAX 512  // per directory, counted across its files
 
 typedef enum { NP_CONF_PLUGIN, NP_CONF_VARIANT } np_conf_kind;
@@ -18,7 +18,7 @@ typedef struct {
     int  kvlen;
 } np_conf_rec_t;
 
-// Walks a record's fields. Returns 0 when there are no more.
+// Walks a record's fields from *iter = 0. Returns 0 when there are no more.
 int np_conf_next(const np_conf_rec_t *rec, int *iter, const char **name, const char **value);
 // The first value of a field, or NULL. Fields that may repeat have more than one.
 const char *np_conf_get(const np_conf_rec_t *rec, const char *name);

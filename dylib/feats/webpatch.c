@@ -683,7 +683,7 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
     np_out_t ready = { 0 }, rows = { 0 };
     int n = 0, wrote = 0, ok_all = 0;
 
-    // 4K a record, too much for the stack of a thread Steam owns.
+    // 32K a record, too much for the stack of a thread Steam owns.
     if (!(list = calloc(NP_CONF_RECORDS_MAX, sizeof(*list)))) return 0;
     n = feat_load(home, list, why);
     if (!out_put(&ready, "{", 1) || !out_put(&rows, "[", 1)) goto done;

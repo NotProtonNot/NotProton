@@ -566,7 +566,7 @@ NP_CONF_NAMES
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
       split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends processes", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 16 16 8 1 16 16 1 16 16 1 1 8 1 1 8", m, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 128 16 8 1 128 128 1 16 16 1 1 8 1 1 8", m, " ")
       split("label", req, " "); nreq = 1
     } else {
       split("label variant src dst build remove apps", f, " ")
@@ -605,7 +605,7 @@ NP_CONF_NAMES
     if ((name in cnt ? cnt[name] : 0) >= most[name]) {
       code = (most[name] == 1 ? "duplicate-field" : "limit"); detail = name; next
     }
-    if (bytes + length(name) + length(val) + 2 > 4096) { code = "row-too-long"; detail = name; next }
+    if (bytes + length(name) + length(val) + 2 > 32768) { code = "row-too-long"; detail = name; next }
     nkv++; names[nkv] = name; vals[nkv] = val
     bytes += length(name) + length(val) + 2
     if (!(name in cnt)) { cnt[name] = 0; first[name] = val }

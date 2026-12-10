@@ -96,6 +96,136 @@ NOTPROTON_FH6	present	games/*/game.exe
 !	NOTPROTON_LAUNCH_UP	bad-value:launch
 !	NOTPROTON_PRESENT_ABSOLUTE	bad-value:present
 !	NOTPROTON_PRESENT_UP	bad-value:present
+NOTPROTON_APPS_MAX	label	128 games
+NOTPROTON_APPS_MAX	apps	1
+NOTPROTON_APPS_MAX	apps	2
+NOTPROTON_APPS_MAX	apps	3
+NOTPROTON_APPS_MAX	apps	4
+NOTPROTON_APPS_MAX	apps	5
+NOTPROTON_APPS_MAX	apps	6
+NOTPROTON_APPS_MAX	apps	7
+NOTPROTON_APPS_MAX	apps	8
+NOTPROTON_APPS_MAX	apps	9
+NOTPROTON_APPS_MAX	apps	10
+NOTPROTON_APPS_MAX	apps	11
+NOTPROTON_APPS_MAX	apps	12
+NOTPROTON_APPS_MAX	apps	13
+NOTPROTON_APPS_MAX	apps	14
+NOTPROTON_APPS_MAX	apps	15
+NOTPROTON_APPS_MAX	apps	16
+NOTPROTON_APPS_MAX	apps	17
+NOTPROTON_APPS_MAX	apps	18
+NOTPROTON_APPS_MAX	apps	19
+NOTPROTON_APPS_MAX	apps	20
+NOTPROTON_APPS_MAX	apps	21
+NOTPROTON_APPS_MAX	apps	22
+NOTPROTON_APPS_MAX	apps	23
+NOTPROTON_APPS_MAX	apps	24
+NOTPROTON_APPS_MAX	apps	25
+NOTPROTON_APPS_MAX	apps	26
+NOTPROTON_APPS_MAX	apps	27
+NOTPROTON_APPS_MAX	apps	28
+NOTPROTON_APPS_MAX	apps	29
+NOTPROTON_APPS_MAX	apps	30
+NOTPROTON_APPS_MAX	apps	31
+NOTPROTON_APPS_MAX	apps	32
+NOTPROTON_APPS_MAX	apps	33
+NOTPROTON_APPS_MAX	apps	34
+NOTPROTON_APPS_MAX	apps	35
+NOTPROTON_APPS_MAX	apps	36
+NOTPROTON_APPS_MAX	apps	37
+NOTPROTON_APPS_MAX	apps	38
+NOTPROTON_APPS_MAX	apps	39
+NOTPROTON_APPS_MAX	apps	40
+NOTPROTON_APPS_MAX	apps	41
+NOTPROTON_APPS_MAX	apps	42
+NOTPROTON_APPS_MAX	apps	43
+NOTPROTON_APPS_MAX	apps	44
+NOTPROTON_APPS_MAX	apps	45
+NOTPROTON_APPS_MAX	apps	46
+NOTPROTON_APPS_MAX	apps	47
+NOTPROTON_APPS_MAX	apps	48
+NOTPROTON_APPS_MAX	apps	49
+NOTPROTON_APPS_MAX	apps	50
+NOTPROTON_APPS_MAX	apps	51
+NOTPROTON_APPS_MAX	apps	52
+NOTPROTON_APPS_MAX	apps	53
+NOTPROTON_APPS_MAX	apps	54
+NOTPROTON_APPS_MAX	apps	55
+NOTPROTON_APPS_MAX	apps	56
+NOTPROTON_APPS_MAX	apps	57
+NOTPROTON_APPS_MAX	apps	58
+NOTPROTON_APPS_MAX	apps	59
+NOTPROTON_APPS_MAX	apps	60
+NOTPROTON_APPS_MAX	apps	61
+NOTPROTON_APPS_MAX	apps	62
+NOTPROTON_APPS_MAX	apps	63
+NOTPROTON_APPS_MAX	apps	64
+NOTPROTON_APPS_MAX	apps	65
+NOTPROTON_APPS_MAX	apps	66
+NOTPROTON_APPS_MAX	apps	67
+NOTPROTON_APPS_MAX	apps	68
+NOTPROTON_APPS_MAX	apps	69
+NOTPROTON_APPS_MAX	apps	70
+NOTPROTON_APPS_MAX	apps	71
+NOTPROTON_APPS_MAX	apps	72
+NOTPROTON_APPS_MAX	apps	73
+NOTPROTON_APPS_MAX	apps	74
+NOTPROTON_APPS_MAX	apps	75
+NOTPROTON_APPS_MAX	apps	76
+NOTPROTON_APPS_MAX	apps	77
+NOTPROTON_APPS_MAX	apps	78
+NOTPROTON_APPS_MAX	apps	79
+NOTPROTON_APPS_MAX	apps	80
+NOTPROTON_APPS_MAX	apps	81
+NOTPROTON_APPS_MAX	apps	82
+NOTPROTON_APPS_MAX	apps	83
+NOTPROTON_APPS_MAX	apps	84
+NOTPROTON_APPS_MAX	apps	85
+NOTPROTON_APPS_MAX	apps	86
+NOTPROTON_APPS_MAX	apps	87
+NOTPROTON_APPS_MAX	apps	88
+NOTPROTON_APPS_MAX	apps	89
+NOTPROTON_APPS_MAX	apps	90
+NOTPROTON_APPS_MAX	apps	91
+NOTPROTON_APPS_MAX	apps	92
+NOTPROTON_APPS_MAX	apps	93
+NOTPROTON_APPS_MAX	apps	94
+NOTPROTON_APPS_MAX	apps	95
+NOTPROTON_APPS_MAX	apps	96
+NOTPROTON_APPS_MAX	apps	97
+NOTPROTON_APPS_MAX	apps	98
+NOTPROTON_APPS_MAX	apps	99
+NOTPROTON_APPS_MAX	apps	100
+NOTPROTON_APPS_MAX	apps	101
+NOTPROTON_APPS_MAX	apps	102
+NOTPROTON_APPS_MAX	apps	103
+NOTPROTON_APPS_MAX	apps	104
+NOTPROTON_APPS_MAX	apps	105
+NOTPROTON_APPS_MAX	apps	106
+NOTPROTON_APPS_MAX	apps	107
+NOTPROTON_APPS_MAX	apps	108
+NOTPROTON_APPS_MAX	apps	109
+NOTPROTON_APPS_MAX	apps	110
+NOTPROTON_APPS_MAX	apps	111
+NOTPROTON_APPS_MAX	apps	112
+NOTPROTON_APPS_MAX	apps	113
+NOTPROTON_APPS_MAX	apps	114
+NOTPROTON_APPS_MAX	apps	115
+NOTPROTON_APPS_MAX	apps	116
+NOTPROTON_APPS_MAX	apps	117
+NOTPROTON_APPS_MAX	apps	118
+NOTPROTON_APPS_MAX	apps	119
+NOTPROTON_APPS_MAX	apps	120
+NOTPROTON_APPS_MAX	apps	121
+NOTPROTON_APPS_MAX	apps	122
+NOTPROTON_APPS_MAX	apps	123
+NOTPROTON_APPS_MAX	apps	124
+NOTPROTON_APPS_MAX	apps	125
+NOTPROTON_APPS_MAX	apps	126
+NOTPROTON_APPS_MAX	apps	127
+NOTPROTON_APPS_MAX	apps	128
+!	NOTPROTON_APPS_OVER	limit:apps
 
 == plugins/38-improves.conf
 NOTPROTON_IMP	label	Improves
@@ -111,6 +241,265 @@ NOTPROTON_NEEDED	improves	287700
 !	NOTPROTON_NEEDED_BOTH_FIRST	bad-value:patch
 !	NOTPROTON_NEEDED_WORD	bad-value:needed_for
 !	NOTPROTON_NEEDED_LONG	bad-value:needed_for
+NOTPROTON_FOR_MAX	label	128 of each
+NOTPROTON_FOR_MAX	improves	1 Runs better.
+NOTPROTON_FOR_MAX	improves	2 Runs better.
+NOTPROTON_FOR_MAX	improves	3 Runs better.
+NOTPROTON_FOR_MAX	improves	4 Runs better.
+NOTPROTON_FOR_MAX	improves	5 Runs better.
+NOTPROTON_FOR_MAX	improves	6 Runs better.
+NOTPROTON_FOR_MAX	improves	7 Runs better.
+NOTPROTON_FOR_MAX	improves	8 Runs better.
+NOTPROTON_FOR_MAX	improves	9 Runs better.
+NOTPROTON_FOR_MAX	improves	10 Runs better.
+NOTPROTON_FOR_MAX	improves	11 Runs better.
+NOTPROTON_FOR_MAX	improves	12 Runs better.
+NOTPROTON_FOR_MAX	improves	13 Runs better.
+NOTPROTON_FOR_MAX	improves	14 Runs better.
+NOTPROTON_FOR_MAX	improves	15 Runs better.
+NOTPROTON_FOR_MAX	improves	16 Runs better.
+NOTPROTON_FOR_MAX	improves	17 Runs better.
+NOTPROTON_FOR_MAX	improves	18 Runs better.
+NOTPROTON_FOR_MAX	improves	19 Runs better.
+NOTPROTON_FOR_MAX	improves	20 Runs better.
+NOTPROTON_FOR_MAX	improves	21 Runs better.
+NOTPROTON_FOR_MAX	improves	22 Runs better.
+NOTPROTON_FOR_MAX	improves	23 Runs better.
+NOTPROTON_FOR_MAX	improves	24 Runs better.
+NOTPROTON_FOR_MAX	improves	25 Runs better.
+NOTPROTON_FOR_MAX	improves	26 Runs better.
+NOTPROTON_FOR_MAX	improves	27 Runs better.
+NOTPROTON_FOR_MAX	improves	28 Runs better.
+NOTPROTON_FOR_MAX	improves	29 Runs better.
+NOTPROTON_FOR_MAX	improves	30 Runs better.
+NOTPROTON_FOR_MAX	improves	31 Runs better.
+NOTPROTON_FOR_MAX	improves	32 Runs better.
+NOTPROTON_FOR_MAX	improves	33 Runs better.
+NOTPROTON_FOR_MAX	improves	34 Runs better.
+NOTPROTON_FOR_MAX	improves	35 Runs better.
+NOTPROTON_FOR_MAX	improves	36 Runs better.
+NOTPROTON_FOR_MAX	improves	37 Runs better.
+NOTPROTON_FOR_MAX	improves	38 Runs better.
+NOTPROTON_FOR_MAX	improves	39 Runs better.
+NOTPROTON_FOR_MAX	improves	40 Runs better.
+NOTPROTON_FOR_MAX	improves	41 Runs better.
+NOTPROTON_FOR_MAX	improves	42 Runs better.
+NOTPROTON_FOR_MAX	improves	43 Runs better.
+NOTPROTON_FOR_MAX	improves	44 Runs better.
+NOTPROTON_FOR_MAX	improves	45 Runs better.
+NOTPROTON_FOR_MAX	improves	46 Runs better.
+NOTPROTON_FOR_MAX	improves	47 Runs better.
+NOTPROTON_FOR_MAX	improves	48 Runs better.
+NOTPROTON_FOR_MAX	improves	49 Runs better.
+NOTPROTON_FOR_MAX	improves	50 Runs better.
+NOTPROTON_FOR_MAX	improves	51 Runs better.
+NOTPROTON_FOR_MAX	improves	52 Runs better.
+NOTPROTON_FOR_MAX	improves	53 Runs better.
+NOTPROTON_FOR_MAX	improves	54 Runs better.
+NOTPROTON_FOR_MAX	improves	55 Runs better.
+NOTPROTON_FOR_MAX	improves	56 Runs better.
+NOTPROTON_FOR_MAX	improves	57 Runs better.
+NOTPROTON_FOR_MAX	improves	58 Runs better.
+NOTPROTON_FOR_MAX	improves	59 Runs better.
+NOTPROTON_FOR_MAX	improves	60 Runs better.
+NOTPROTON_FOR_MAX	improves	61 Runs better.
+NOTPROTON_FOR_MAX	improves	62 Runs better.
+NOTPROTON_FOR_MAX	improves	63 Runs better.
+NOTPROTON_FOR_MAX	improves	64 Runs better.
+NOTPROTON_FOR_MAX	improves	65 Runs better.
+NOTPROTON_FOR_MAX	improves	66 Runs better.
+NOTPROTON_FOR_MAX	improves	67 Runs better.
+NOTPROTON_FOR_MAX	improves	68 Runs better.
+NOTPROTON_FOR_MAX	improves	69 Runs better.
+NOTPROTON_FOR_MAX	improves	70 Runs better.
+NOTPROTON_FOR_MAX	improves	71 Runs better.
+NOTPROTON_FOR_MAX	improves	72 Runs better.
+NOTPROTON_FOR_MAX	improves	73 Runs better.
+NOTPROTON_FOR_MAX	improves	74 Runs better.
+NOTPROTON_FOR_MAX	improves	75 Runs better.
+NOTPROTON_FOR_MAX	improves	76 Runs better.
+NOTPROTON_FOR_MAX	improves	77 Runs better.
+NOTPROTON_FOR_MAX	improves	78 Runs better.
+NOTPROTON_FOR_MAX	improves	79 Runs better.
+NOTPROTON_FOR_MAX	improves	80 Runs better.
+NOTPROTON_FOR_MAX	improves	81 Runs better.
+NOTPROTON_FOR_MAX	improves	82 Runs better.
+NOTPROTON_FOR_MAX	improves	83 Runs better.
+NOTPROTON_FOR_MAX	improves	84 Runs better.
+NOTPROTON_FOR_MAX	improves	85 Runs better.
+NOTPROTON_FOR_MAX	improves	86 Runs better.
+NOTPROTON_FOR_MAX	improves	87 Runs better.
+NOTPROTON_FOR_MAX	improves	88 Runs better.
+NOTPROTON_FOR_MAX	improves	89 Runs better.
+NOTPROTON_FOR_MAX	improves	90 Runs better.
+NOTPROTON_FOR_MAX	improves	91 Runs better.
+NOTPROTON_FOR_MAX	improves	92 Runs better.
+NOTPROTON_FOR_MAX	improves	93 Runs better.
+NOTPROTON_FOR_MAX	improves	94 Runs better.
+NOTPROTON_FOR_MAX	improves	95 Runs better.
+NOTPROTON_FOR_MAX	improves	96 Runs better.
+NOTPROTON_FOR_MAX	improves	97 Runs better.
+NOTPROTON_FOR_MAX	improves	98 Runs better.
+NOTPROTON_FOR_MAX	improves	99 Runs better.
+NOTPROTON_FOR_MAX	improves	100 Runs better.
+NOTPROTON_FOR_MAX	improves	101 Runs better.
+NOTPROTON_FOR_MAX	improves	102 Runs better.
+NOTPROTON_FOR_MAX	improves	103 Runs better.
+NOTPROTON_FOR_MAX	improves	104 Runs better.
+NOTPROTON_FOR_MAX	improves	105 Runs better.
+NOTPROTON_FOR_MAX	improves	106 Runs better.
+NOTPROTON_FOR_MAX	improves	107 Runs better.
+NOTPROTON_FOR_MAX	improves	108 Runs better.
+NOTPROTON_FOR_MAX	improves	109 Runs better.
+NOTPROTON_FOR_MAX	improves	110 Runs better.
+NOTPROTON_FOR_MAX	improves	111 Runs better.
+NOTPROTON_FOR_MAX	improves	112 Runs better.
+NOTPROTON_FOR_MAX	improves	113 Runs better.
+NOTPROTON_FOR_MAX	improves	114 Runs better.
+NOTPROTON_FOR_MAX	improves	115 Runs better.
+NOTPROTON_FOR_MAX	improves	116 Runs better.
+NOTPROTON_FOR_MAX	improves	117 Runs better.
+NOTPROTON_FOR_MAX	improves	118 Runs better.
+NOTPROTON_FOR_MAX	improves	119 Runs better.
+NOTPROTON_FOR_MAX	improves	120 Runs better.
+NOTPROTON_FOR_MAX	improves	121 Runs better.
+NOTPROTON_FOR_MAX	improves	122 Runs better.
+NOTPROTON_FOR_MAX	improves	123 Runs better.
+NOTPROTON_FOR_MAX	improves	124 Runs better.
+NOTPROTON_FOR_MAX	improves	125 Runs better.
+NOTPROTON_FOR_MAX	improves	126 Runs better.
+NOTPROTON_FOR_MAX	improves	127 Runs better.
+NOTPROTON_FOR_MAX	improves	128 Runs better.
+NOTPROTON_FOR_MAX	needed_for	1001 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1002 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1003 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1004 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1005 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1006 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1007 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1008 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1009 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1010 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1011 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1012 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1013 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1014 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1015 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1016 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1017 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1018 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1019 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1020 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1021 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1022 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1023 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1024 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1025 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1026 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1027 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1028 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1029 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1030 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1031 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1032 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1033 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1034 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1035 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1036 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1037 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1038 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1039 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1040 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1041 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1042 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1043 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1044 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1045 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1046 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1047 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1048 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1049 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1050 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1051 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1052 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1053 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1054 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1055 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1056 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1057 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1058 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1059 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1060 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1061 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1062 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1063 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1064 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1065 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1066 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1067 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1068 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1069 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1070 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1071 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1072 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1073 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1074 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1075 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1076 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1077 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1078 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1079 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1080 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1081 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1082 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1083 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1084 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1085 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1086 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1087 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1088 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1089 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1090 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1091 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1092 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1093 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1094 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1095 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1096 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1097 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1098 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1099 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1100 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1101 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1102 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1103 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1104 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1105 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1106 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1107 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1108 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1109 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1110 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1111 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1112 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1113 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1114 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1115 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1116 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1117 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1118 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1119 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1120 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1121 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1122 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1123 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1124 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1125 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1126 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1127 Crashes at the start.
+NOTPROTON_FOR_MAX	needed_for	1128 Crashes at the start.
+!	NOTPROTON_IMP_OVER	limit:improves
+!	NOTPROTON_NEEDED_OVER	limit:needed_for
 
 == plugins/39-graphics-backends.conf
 NOTPROTON_GB_VULKAN	label	Vulkan driver

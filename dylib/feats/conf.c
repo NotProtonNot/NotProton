@@ -22,9 +22,9 @@ static const np_conf_spec_t kPlugin[] = {
     { "choice", 16, 0 },
     { "min", 1, 0 },
     { "max", 1, 0 },       { "step", 1, 0 },        { "default", 1, 0 },
-    { "suffix", 1, 0 },    { "hide_crossover", 1, 0 }, { "apps", 16, 0 },
+    { "suffix", 1, 0 },    { "hide_crossover", 1, 0 }, { "apps", 128, 0 },
     { "patch", 16, 0 },    { "variants", 8, 0 },    { "group", 1, 0 },
-    { "improves", 16, 0 },  { "needed_for", 16, 0 }, { "launcher", 1, 0 },
+    { "improves", 128, 0 }, { "needed_for", 128, 0 }, { "launcher", 1, 0 },
     { "launch", 16, 0 },     { "present", 16, 0 },
     { "prelaunch", 1, 0 },   { "postexit", 1, 0 },    { "name", 1, 0 },
     { "graphics_backends", 1, 0 }, { "processes", 8, 0 },
@@ -52,16 +52,12 @@ static const np_conf_spec_t *conf_spec(np_conf_kind kind, const char *name) {
     return NULL;
 }
 
+// *iter is where the next pair starts, so a walk is one pass over the record.
 int np_conf_next(const np_conf_rec_t *rec, int *iter, const char **name, const char **value) {
-    const char *p = rec->kv;
-    if (*iter >= rec->nkv) return 0;
-    for (int i = 0; i < *iter; i++) {
-        p += strlen(p) + 1;
-        p += strlen(p) + 1;
-    }
-    *name = p;
-    *value = p + strlen(p) + 1;
-    (*iter)++;
+    if (*iter >= rec->kvlen) return 0;
+    *name = rec->kv + *iter;
+    *value = *name + strlen(*name) + 1;
+    *iter = (int)(*value - rec->kv) + (int)strlen(*value) + 1;
     return 1;
 }
 
@@ -576,7 +572,8 @@ static void conf_read_file(const char *path, const char *shown, np_conf_kind kin
                            const np_conf_sink_t *sink, void *ctx, conf_seen_t *seen) {
     char line[NP_CONF_LINE + 2];
     char unknown[64];
-    np_conf_rec_t rec;
+    // 32K, too much for the stack of a thread Steam owns.
+    static _Thread_local np_conf_rec_t rec;
     const char *code = NULL, *detail = NULL;
     int seen_header = 0;
     FILE *fp;
