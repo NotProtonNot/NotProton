@@ -95,4 +95,6 @@ void np_hooks_activate_install(void);
 void np_hooks_access_install(void);
 void np_hooks_rumble_install(const struct mach_header_64 *mh, intptr_t slide);
 
+void np_hooks_inputgen_install(const struct mach_header_64 *mh, intptr_t slide);
+
 #endif // NOTPROTON_HOOKS_HOOKS_H

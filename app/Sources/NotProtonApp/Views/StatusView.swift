@@ -337,6 +337,11 @@ struct StatusView: View {
                 )
                 .disabled(!status.isIdle)
                 StatusRow(
+                    title: String(localized: "Fix input when several controllers are connected to Steam Input"),
+                    toggle: inputgen
+                )
+                .disabled(!status.isIdle)
+                StatusRow(
                     title: String(localized: "Reset Steam's macOS Privacy & Security permissions (Needed for Steam Input/Remote Play)"),
                     action: StatusAction(
                         label: String(localized: "Reset"),
@@ -520,6 +525,13 @@ struct StatusView: View {
         Binding(
             get: { status.snapshot?.rumbleEnabled ?? true },
             set: { wanted in Task { await status.setRumble(wanted) } }
+        )
+    }
+
+    private var inputgen: Binding<Bool> {
+        Binding(
+            get: { status.snapshot?.inputgenEnabled ?? true },
+            set: { wanted in Task { await status.setInputgen(wanted) } }
         )
     }
 
