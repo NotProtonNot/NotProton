@@ -113,6 +113,23 @@ int main(void) {
     check(json && strcmp(json, "[]") == 0, "a Steam game offers nothing");
     free(json);
 
+    printf("== a choice carries its label in each language it was translated to ==\n");
+    put_file("Library/Application Support/notproton/plugins/translations/t/zh-Hans.lang",
+             "[NOTPROTON_T]\nlaunch = 启动器 = launcher.exe =\nlaunch = 游戏 = games/g.exe = --other\n");
+    put_file("Library/Application Support/notproton/plugins/translations/t/ja.lang",
+             "[NOTPROTON_T]\nlaunch = ゲーム = games/g.exe = --game=g \"two words\"\n");
+    json = np_pluginlaunch_json(LAUNCHER);
+    check(json && strcmp(json, "[{\"k\":\"NOTPROTON_T\",\"on\":\"1\",\"l\":\"Launcher\",\"a\":\"\",\"tr\":{\"zh-hans\":\"启动器\"}},"
+                               "{\"k\":\"NOTPROTON_T\",\"on\":\"1\",\"l\":\"Game\",\"a\":\"--game=g \\\"two words\\\"\","
+                               "\"tr\":{\"ja\":\"ゲーム\"}}]") == 0,
+          "matched by file and arguments, so a line for other arguments is no match");
+    free(json);
+    {
+        char cmd[PATH_MAX + 64];
+        snprintf(cmd, sizeof cmd, "rm -rf '%s/Library/Application Support/notproton/plugins/translations'", home);
+        if (system(cmd) != 0) { perror("rm"); exit(2); }
+    }
+
     printf("== rows show where one of their files is ==\n");
     json = np_pluginlaunch_present_json(LAUNCHER);
     check(json && strcmp(json, "[\"NOTPROTON_ANY_GAME\"]") == 0, "a wildcard matches a game a folder down");

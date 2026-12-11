@@ -1,0 +1,14 @@
+# Only some rows and choices, so the rest stay in English.
+[NOTPROTON_ENV_FRAMESCOPE_POSITION]
+label  = Posição do HUD
+choice = tl = Superior esquerdo
+choice = tr = Superior direito
+choice = bl = Inferior esquerdo
+choice = br = Inferior direito
+
+[NOTPROTON_ENV_FRAMESCOPE_SCALE]
+label = Tamanho do texto do HUD
+
+[NOTPROTON_ENV_FRAMESCOPE_HZ]
+label  = Alvo de ritmo de quadros
+choice = off = Desligado

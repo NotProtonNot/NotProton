@@ -188,6 +188,32 @@ async function run(file) {
   console.error = quiet;
   ok(name, c.shown.length === 0 && c.runs.length === 1, 'a bad answer means a plain launch');
 
+  const translated = JSON.stringify([
+    { k: 'NOTPROTON_HUB', on: '1', l: 'Launcher', a: '', tr: { 'zh-hans': '启动器', pt: 'Iniciador' } },
+    { k: 'NOTPROTON_HUB', on: '1', l: 'A game', a: '--game=a',
+      tr: { ja: 'ゲーム', no: 'Et spill', es: 'Un juego', 'pt-br': 'Um jogo' } },
+  ]);
+  for (const [lang, want] of [
+    ['schinese', ['启动器', 'A game']],
+    ['zh-CN', ['启动器', 'A game']],
+    ['zh', ['启动器', 'A game']],
+    ['tchinese', ['Launcher', 'A game']],
+    ['zh-TW', ['Launcher', 'A game']],
+    ['zh-HK', ['Launcher', 'A game']],
+    ['pt-BR', ['Iniciador', 'Um jogo']],
+    ['portuguese', ['Iniciador', 'Um jogo']],
+    ['latam', ['Launcher', 'Un juego']],
+    ['norwegian', ['Launcher', 'Et spill']],
+    ['ja', ['Launcher', 'ゲーム']],
+    ['', ['Launcher', 'A game']],
+  ]) {
+    globalThis.document = { documentElement: { lang } };
+    client(js, { json: translated });
+    const names = (await SteamClient.Apps.GetLaunchOptionsForApp(ID)).map(o => o.strDescription);
+    ok(name, same(names, want), `in ${lang || 'no language'}, the choices read ${want.join(', ')}`);
+  }
+  delete globalThis.document;
+
   c = client(js);
   const wrapped = SteamClient.Apps.RunGame;
   (0, eval)(js);

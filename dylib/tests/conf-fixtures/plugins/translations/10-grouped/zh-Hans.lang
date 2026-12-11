@@ -1,0 +1,14 @@
+[NOTPROTON_HUD]
+label          = 抬头显示
+description    = 绘制抬头显示。
+description_on = 按 Ctrl+Opt+H 隐藏。
+description_on = 按 Ctrl+Opt+G 显示图表。
+group          = 显示 / 抬头显示
+needed_for     = 287700 视频是黑屏。
+
+[NOTPROTON_ENV_HUD_POS]
+label  = 抬头显示位置
+choice = tl = 左上
+
+[NOTPROTON_ENV_HUD_SCALE]
+suffix = 倍

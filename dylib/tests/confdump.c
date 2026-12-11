@@ -1,6 +1,7 @@
 #include "../feats/conf.h"
 
 #include <stdio.h>
+#include <string.h>
 
 static void print_tsv(const char *a, const char *b, const char *c, const char *detail) {
     printf("%s\t%s\t%s%s%s\n", a, b, c, detail ? ":" : "", detail ? detail : "");
@@ -26,10 +27,22 @@ static void on_file(const char *path, void *ctx) {
     printf("== %s\n", path);
 }
 
+static void on_lang_file(const char *path, void *ctx) {
+    char lang[NP_CONF_LANG_MAX];
+    (void)ctx;
+    printf("== %s %s\n", path, np_conf_lang_of(path, lang, sizeof(lang)) ? lang : "?");
+}
+
 int main(int argc, char **argv) {
     const np_conf_sink_t sink = { on_record, on_refused, on_file };
     char dir[2048];
-    if (argc != 2) { fprintf(stderr, "usage: confdump <fixture-root>\n"); return 2; }
+    if (argc == 3 && strcmp(argv[1], "--lang") == 0) {
+        const np_conf_sink_t lang = { on_record, on_refused, on_lang_file };
+        snprintf(dir, sizeof(dir), "%s/" NP_CONF_TR_DIR, argv[2]);
+        np_conf_read_langs(dir, "", argv[2], &lang, NULL);
+        return 0;
+    }
+    if (argc != 2) { fprintf(stderr, "usage: confdump <fixture-root> | --lang <plugins dir>\n"); return 2; }
     for (int i = 0; i < 2; i++) {
         const char *name = i ? "variants" : "plugins";
         snprintf(dir, sizeof(dir), "%s/%s", argv[1], name);

@@ -8,7 +8,11 @@
 #define NP_CONF_ROW_MAX  65536  // a record's fields, names and values together
 #define NP_CONF_RECORDS_MAX 512  // per directory, counted across its files
 
-typedef enum { NP_CONF_PLUGIN, NP_CONF_VARIANT } np_conf_kind;
+// translations/<plugin>/<lang>.lang translates <plugin>.conf. Older versions ignore it.
+typedef enum { NP_CONF_PLUGIN, NP_CONF_VARIANT, NP_CONF_LANG } np_conf_kind;
+
+#define NP_CONF_LANG_MAX   36
+#define NP_CONF_TR_DIR     "translations"
 
 // One record's fields in the order they were read, as "name\0value\0" pairs.
 typedef struct {
@@ -33,6 +37,18 @@ int np_conf_num(const char *v);
 // The length of a choice's value, and its label, or NULL when it names none.
 size_t np_conf_choice(const char *v, const char **label);
 
+// zh-Hans.lang gives zh-hans. Returns 0 for a name that isn't a language.
+int np_conf_lang_of(const char *path, char *lang, size_t size);
+
+typedef struct {
+    char          lang[NP_CONF_LANG_MAX];
+    np_conf_rec_t rec;
+} np_conf_tr_t;
+typedef void (*np_conf_refused_fn)(const char *scope, const char *code, const char *detail, void *ctx);
+// Translations of the plugins in dir, one per row and language. refused may be NULL.
+np_conf_tr_t *np_conf_read_tr(const char *dir, int *count, np_conf_refused_fn refused, void *ctx);
+void np_conf_trs_free(np_conf_tr_t *list, int count);
+
 // Keep in sync with np_home_path in compat_run.sh.
 int np_conf_home_path(char *out, size_t size, const char *home, const char *rel);
 
@@ -52,16 +68,20 @@ typedef struct {
     // A record that passed the grammar, its own schema, and the directory's rules (a
     // repeated id, the record limit). Returning a code refuses it all the same.
     const char *(*record)(const np_conf_rec_t *rec, void *ctx, const char **detail);
-    // A file or a record that was refused. scope is a path or an id.
-    void (*refused)(const char *scope, const char *code, const char *detail, void *ctx);
+    // A file, record or .lang field that was refused. scope is a path or an id.
+    np_conf_refused_fn refused;
     // Called as each file is opened, for checks that report per file.
     void (*file)(const char *path, void *ctx);
 } np_conf_sink_t;
 
 // Every *.conf in dir, in LC_ALL=C name order. shown_dir prefixes the path a refusal
 // names, so a check can report where EXPECTED says rather than an absolute path.
+// NP_CONF_LANG reads *.lang instead.
 void np_conf_read_dir(const char *dir, const char *shown_dir, np_conf_kind kind,
                       const np_conf_sink_t *sink, void *ctx);
+// Each plugin's .lang folder under root. With plugins set, only for plugins that exist.
+void np_conf_read_langs(const char *root, const char *shown_root, const char *plugins,
+                        const np_conf_sink_t *sink, void *ctx);
 
 #define NP_CONF_UNREADABLE    "unreadable"
 #define NP_CONF_LINE_LONG     "line-too-long"
@@ -80,5 +100,7 @@ void np_conf_read_dir(const char *dir, const char *shown_dir, np_conf_kind kind,
 #define NP_CONF_SLIDER_SHAPE  "slider-shape"
 #define NP_CONF_BAD_DEFAULT   "bad-default"
 #define NP_CONF_NO_MEMORY     "out-of-memory"
+#define NP_CONF_BAD_NAME      "bad-name"
+#define NP_CONF_NOT_OWN       "not-in-plugin"
 
 #endif

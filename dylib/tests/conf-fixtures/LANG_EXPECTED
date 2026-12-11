@@ -1,0 +1,41 @@
+# 99-gone's plugin was deleted and stray.lang isn't in a plugin's folder, so neither should show up here.
+
+== 10-grouped/pt_BR.lang pt-br
+NOTPROTON_HUD	label	HUD
+== 10-grouped/zh-Hans.lang zh-hans
+NOTPROTON_HUD	label	抬头显示
+NOTPROTON_HUD	description	绘制抬头显示。
+NOTPROTON_HUD	description_on	按 Ctrl+Opt+H 隐藏。
+NOTPROTON_HUD	description_on	按 Ctrl+Opt+G 显示图表。
+NOTPROTON_HUD	group	显示 / 抬头显示
+NOTPROTON_HUD	needed_for	287700 视频是黑屏。
+NOTPROTON_ENV_HUD_POS	label	抬头显示位置
+NOTPROTON_ENV_HUD_POS	choice	tl = 左上
+NOTPROTON_ENV_HUD_SCALE	suffix	倍
+== 10-grouped/zh_TW.lang zh-hant
+NOTPROTON_HUD	label	抬頭顯示
+!	20-single/1x.lang	bad-name
+== 20-single/EN_US.lang en-us
+NOTPROTON_X	label	X
+== 20-single/en-aaaaaaaa-bbbbbbbb-cccccccc-ddddd.lang en-aaaaaaaa-bbbbbbbb-cccccccc-ddddd
+NOTPROTON_X	label	X
+!	20-single/en-aaaaaaaa-bbbbbbbb-cccccccc-dddddd.lang	bad-name
+!	20-single/en-abcdefghi.lang	bad-name
+== 20-single/es-419.lang es-419
+NOTPROTON_X	label	X
+== 20-single/fil.lang fil
+NOTPROTON_X	label	X
+!	20-single/language.lang	bad-name
+== 20-single/zh-HK.lang zh-hant
+NOTPROTON_HUD	label	抬頭顯示
+== 20-single/zh.lang zh-hans
+NOTPROTON_HUD	label	抬头显示
+== 70-field-faults/it.lang it
+!	NOTPROTON_ENV	unknown-field:env
+NOTPROTON_ENV	label	Ambiente
+!	NOTPROTON_CHOICE	bad-value:choice
+!	NOTPROTON_LAUNCH	bad-value:launch
+!	NOTPROTON_TWICE	duplicate-field:label
+NOTPROTON_TWICE	label	Di nuovo
+NOTPROTON_GOOD	launch	Gioco = game.exe = --flag
+!	NOTPROTON_REASONLESS	bad-value:needed_for
