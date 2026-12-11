@@ -85,6 +85,9 @@ static void valid_cases(void) {
           !valid(NP_DEFAULTS_ROSETTA, "FEX_X87REDUCEDPRECISION=1") &&
           valid(NP_DEFAULTS_FEX, "FEX_X87REDUCEDPRECISION=0"),
           "runner-only rows stay with their runner");
+    check(valid(NP_DEFAULTS_FEX, "CX_X86_EMULATOR=crossarch") && valid(NP_DEFAULTS_FEX, "CX_X86_EMULATOR=fex") &&
+          !valid(NP_DEFAULTS_FEX, "CX_X86_EMULATOR=auto") && !valid(NP_DEFAULTS_ROSETTA, "CX_X86_EMULATOR=fex"),
+          "only FEX saves an emulator, and Automatic is not saved");
     check(!valid(NP_DEFAULTS_ROSETTA, "WINEMSYNC=") && !valid(NP_DEFAULTS_ROSETTA, "WINEMSYNC=2") &&
           !valid(NP_DEFAULTS_ROSETTA, "WINEMSYNC=10"),
           "a row takes only 0 or 1");

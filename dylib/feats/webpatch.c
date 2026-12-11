@@ -289,7 +289,7 @@ void np_webpatch_set_builds(const np_webpatch_build_t *builds, size_t count) {
         js_puts(&j, "\",override:");
         js_settings(&j, b->override);
         if (b->d3dmetal) js_puts(&j, ",dm:1");
-        js_puts(&j, "}");
+        js_puts(&j, b->crossarch ? ",xa:1}" : "}");
     }
     js_put(&j, "]", 1);
     if (!j.ok) NP_WARN("webpatch: the CrossOver builds do not fit the page, it shows none");
@@ -1586,7 +1586,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "/_PATH$/.test(k)?put(k,x):M.set(k,x)})});" \
     "const ks=L.k.filter(k=>mac?/^(NOTPROTON_(?!PLUGIN_LIBS$)\\w+|CX_GRAPHICS_BACKEND|MTL_HUD_ENABLED|D3DM_ENABLE_METALFX" \
     "|DXMT_ENABLE_NVEXT|ROSETTA_ADVERTISE_AVX|WINEMSYNC|DXMT_METALFX_SPATIAL_SWAPCHAIN|DXMT_CONFIG" \
-    "|FEX_X87REDUCEDPRECISION)$/.test(k):k===\"ROSETTA_ADVERTISE_AVX\"||!dm&&(/^D3DM_[A-Z0-9_]*$/.test(k)" \
+    "|FEX_X87REDUCEDPRECISION|CX_X86_EMULATOR)$/.test(k):k===\"ROSETTA_ADVERTISE_AVX\"||!dm&&(/^D3DM_[A-Z0-9_]*$/.test(k)" \
     "||k===\"CX_GRAPHICS_BACKEND\"&&L.g(k)===\"d3dmetal\"));" \
     "(ks.length||M.size)&&L.s(ks.map(k=>[k,\"\"]).concat([...M]),mac?1:0)}"
 
@@ -1794,7 +1794,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_CX_FIX_NOTICES "(globalThis.MSCXFixNotices?\?(globalThis.MSCXFixNotices=" NP_FIX_NOTICES "))"
 
 #define NP_CX_PANEL(RT, BARREL) \
-    "({fex,d3dm=!fex,get:G,saved:readSaved,set:s,clearUnused,head,foot,dflt,dev,tool,app,ours=1,target:X})=>{" \
+    "({fex,d3dm=!fex,xa=0,get:G,saved:readSaved,set:s,clearUnused,head,foot,dflt,dev,tool,app,ours=1,target:X})=>{" \
     "const npZh=" NP_WEB_IS_ZH ",npIt=" NP_WEB_IS_IT ",npL=(en,zh,it)=>npZh?zh:npIt?it:en," \
     "npTool=tool||\"\",npArch=ours?(fex?2:1):3," \
     "npFlav=(" NP_TOOL_FLAVORS ".find(x=>x[0]===npTool)||[0,\"\"])[1]," \
@@ -2128,9 +2128,13 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "\"Lascia che i giochi leggano direttamente i controller (pu\\u00f2 interferire con Steam Input, sconsigliato)\"))," \
     "T(\"NOTPROTON_DISABLE_HIDRAW\",npL(\"Disable hidraw\",\"停用 hidraw\",\"Disattiva hidraw\"))" \
     "]},\"ctl\")," \
-    "npCx&&fex&&(0," RT ".jsx)(" BARREL ".XY,{label:\"FEX\"," \
-    "children:D(\"FEX_X87REDUCEDPRECISION\"," \
-    "\"Reduced x87 Precision (Reducing precision improves game performance, is enabled by default in CrossOver Preview)\")},\"fex\")," \
+    "npCx&&fex&&(0," RT ".jsxs)(" BARREL ".XY,{label:\"FEX\"," \
+    "children:[xa&&(0," RT ".jsx)(" BARREL ".Vb,{label:\"Emulation\",bMatchWidth:!1," \
+    "rgOptions:[{data:\"\",label:npL(\"Automatic\",\"自动\",\"Automatico\")},{data:\"fex\",label:\"FEX\"},{data:\"crossarch\",label:\"CrossArch\"}]," \
+    "selectedOption:\"auto\"===G(\"CX_X86_EMULATOR\")?\"\":G(\"CX_X86_EMULATOR\")," \
+    "onChange:v=>s([[\"CX_X86_EMULATOR\",w(\"CX_X86_EMULATOR\",v.data||\"auto\",\"auto\")]])},\"CX_X86_EMULATOR\")," \
+    "D(\"FEX_X87REDUCEDPRECISION\"," \
+    "\"Reduced x87 Precision (Reducing precision improves game performance, is enabled by default in CrossOver Preview)\")]},\"fex\")," \
     "npCx&&(0," RT ".jsxs)(" BARREL ".XY,{label:npL(\"Miscellaneous\",\"Miscellaneous\",\"Miscellaneous\"),children:[" \
     "(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:npL(\"Disable macOS Game Mode\",\"Disable macOS Game Mode\",\"Disable macOS Game Mode\")," \
     "checked:\"0\"===G(\"NOTPROTON_GAME_MODE\"),onChange:v=>s([[\"NOTPROTON_GAME_MODE\",w(\"NOTPROTON_GAME_MODE\",v?\"0\":\"1\",\"1\")]])},\"NOTPROTON_GAME_MODE\")," \
@@ -2170,7 +2174,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "G=k=>\"DXMT_CONFIG\"===k?mergedDxmt:has(k)?g(k):DF[k]||\"\";" \
     "if(!tc&&(t.unAppID<2147483648?(t.vecPlatforms||[]).indexOf(\"osx\")>=0" \
     ":!/\\.exe\"?$/i.test(t.strShortcutExe||\"\")))return null;" \
-    "return MSCXPanel({fex,d3dm:!fex||!!bd.dm,get:G,saved:g,set:L.s,clearUnused:1,dev:1,tool:tn,app:t.unAppID," \
+    "return MSCXPanel({fex,d3dm:!fex||!!bd.dm,xa:fex&&!!bd.xa,get:G,saved:g,set:L.s,clearUnused:1,dev:1,tool:tn,app:t.unAppID," \
     "ours:tn===\"" NP_FALLBACK_TOOL "\"||!!ot," \
     "dflt:lost?null:k=>DF[k],target:(" NP_CX_TARGET ")(o,t.unAppID,t.strInstallFolder||\"\"),head:" \
     "typeof MSCXPrefixRow==\"function\"&&(0," RT ".jsx)(\"div\",{className:\"MSCXRow\",ref:e=>e&&MSCXPrefixRow(e,t.unAppID)},\"npstate\")" \
@@ -2220,7 +2224,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "checked:!!(+" NP_CX_FIX_NOTICES "&bit),onChange:v=>q(()=>{const h=v?+" NP_CX_FIX_NOTICES "|bit:+" NP_CX_FIX_NOTICES "&~bit;" \
     "return send(\"NotProton.SetFixNotices#1\",h,\"\").then(x=>done(x,()=>{globalThis.MSCXFixNotices=h}))})},k))," \
     NP_CX_REFUSED_ROW(RT, BARREL) "]})},\"plugins\");" \
-    "return MSCXPanel({fex,d3dm:!fex||!!(b?b.dm:BL.some(x=>\"fex\"===x.runner&&x.dm)),get:G,saved:G,set:s,head:(0," RT ".jsxs)(" RT ".Fragment,{children:[NPS,(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
+    "return MSCXPanel({fex,d3dm:!fex||!!(b?b.dm:BL.some(x=>\"fex\"===x.runner&&x.dm)),xa:fex&&!!(b?b.xa:BL.some(x=>\"fex\"===x.runner&&x.xa)),get:G,saved:G,set:s,head:(0," RT ".jsxs)(" RT ".Fragment,{children:[NPS,(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
     "BL.length?(0," RT ".jsx)(" BARREL ".Vb,{label:" NP_WEB_TEXT("CrossOver version", "CrossOver version", "Versione di CrossOver") "," \
     "bMatchWidth:!1,rgOptions:BL.map(x=>({data:x.id,label:x.label}))," \
     "selectedOption:b?b.id:\"\",onChange:v=>{const p=BL.find(x=>x.id===v.data);if(!p)return;" \

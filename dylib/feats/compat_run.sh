@@ -1622,6 +1622,8 @@ if [ "$verb" = waitforexitandrun ] && [ -f "$np_defaults_file" ] && [ -r "$np_de
         [ "${wine_unix##*/}" != aarch64-unix ] || continue ;;
       FEX_X87REDUCEDPRECISION=[01])
         [ "${wine_unix##*/}" = aarch64-unix ] || continue ;;
+      CX_X86_EMULATOR=fex | CX_X86_EMULATOR=crossarch)
+        [ "${wine_unix##*/}" = aarch64-unix ] || continue ;;
       MTL_HUD_ENABLED=[01] | DXMT_ENABLE_NVEXT=[01] | DXMT_METALFX_SPATIAL_SWAPCHAIN=[01] | \
       WINEMSYNC=[01] | NOTPROTON_RETINA=[01] | NOTPROTON_RETINA_DPI=[01] | NOTPROTON_RAW_CONTROLLERS=[01] | NOTPROTON_DISABLE_HIDRAW=[01] | \
       NOTPROTON_GAME_MODE=[01]) ;;
@@ -1676,6 +1678,7 @@ if [ "$verb" = waitforexitandrun ] && [ -f "$np_defaults_file" ] && [ -r "$np_de
   done < "$np_defaults_file"
 fi
 [ "${CX_GRAPHICS_BACKEND-}" != auto ] || unset -v CX_GRAPHICS_BACKEND
+[ "${CX_X86_EMULATOR-}" != auto ] || unset -v CX_X86_EMULATOR
 unset -v NOTPROTON_PLUGIN_LIBS NOTPROTON_PLUGIN_PATCHES NOTPROTON_PLUGIN_DLLS
 
 np_dropped=""
@@ -1742,6 +1745,22 @@ else
   [ -x "$WINESERVER" ] || WINESERVER="$CX_ROOT/bin/wineserver-x86"
 fi
 export WINELOADER WINESERVER
+
+# CrossArch hangs with 16K pages and CrossOver can pick it based on the compat db.
+np_4k=""
+if [ "${wine_unix##*/}" = aarch64-unix ] && [ -d "$CX_ROOT/lib/apple_crossarchitecture" ] &&
+   [ "$(sw_vers -productVersion 2>/dev/null | cut -d. -f1)" -ge 27 ] 2>/dev/null; then
+  np_4k=1
+fi
+np_loader() {
+  if [ -n "$np_4k" ] && [ -x "$ownlaunch" ]; then
+    set -- NOTPROTON_4K_PAGES=1 NOTPROTON_NO_DISCLAIM=1 \
+      ${DYLD_INSERT_LIBRARIES:+"DYLD_INSERT_LIBRARIES=$DYLD_INSERT_LIBRARIES"} "$@"
+    (unset DYLD_INSERT_LIBRARIES; exec "$ownlaunch" "$@")
+  else
+    "$@"
+  fi
+}
 
 # Keeps Wine from inheriting the prefix and template locks (fd 8 and 9).
 without_lock_fds() {
@@ -3480,12 +3499,12 @@ if [ "$foreground" = 0 ]; then
     # runinprefix is the one verb the Linux client keeps on the raw loader.
     runinprefix)
       echo "=== running helper on raw loader: $* ===" >> "$log" 2>&1 || true
-      "$WINELOADER" "$@" >> "$log" 2>&1 || status=$?
+      np_loader "$WINELOADER" "$@" >> "$log" 2>&1 || status=$?
       ;;
     *)
       # A helper target can be a URL, which steam.exe resolves.
       echo "=== running helper through the shim: $* ===" >> "$log" 2>&1 || true
-      "$WINELOADER" "$shim_exe" "$@" >> "$log" 2>&1 || status=$?
+      np_loader "$WINELOADER" "$shim_exe" "$@" >> "$log" 2>&1 || status=$?
       ;;
   esac
   echo "=== helper exited status=$status ===" >> "$log" 2>&1 || true
@@ -3606,7 +3625,13 @@ if [ -n "\$NOTPROTON_FEATURE_DYLIBS" ]; then
   export DYLD_INSERT_LIBRARIES="\${DYLD_INSERT_LIBRARIES:+\$DYLD_INSERT_LIBRARIES:}\$NOTPROTON_FEATURE_DYLIBS"
 fi
 [ -n "\$NOTPROTON_GAME_CWD" ] && cd "\$NOTPROTON_GAME_CWD"
-exec "$WINELOADER" "\$@"
+$(if [ -n "$np_4k" ] && [ -x "$ownlaunch" ]; then
+  printf '%s\n' 'set -- NOTPROTON_4K_PAGES=1 NOTPROTON_NO_DISCLAIM=1 ${DYLD_INSERT_LIBRARIES:+"DYLD_INSERT_LIBRARIES=$DYLD_INSERT_LIBRARIES"} "$WINELOADER" "$@"'
+  printf '%s\n' 'unset DYLD_INSERT_LIBRARIES'
+  printf 'exec "%s" "$@"\n' "$ownlaunch"
+else
+  printf 'exec "%s" "$@"\n' "$WINELOADER"
+fi)
 LAUNCHER
   chmod +x "$loader_macos/launcher"
 fi
@@ -4230,6 +4255,7 @@ NP_FEAT_PAIRS
      set -- "$name=$value" "$@"
    done
    [ -z "$inserts" ] || set -- "DYLD_INSERT_LIBRARIES=$inserts" "$@"
+   [ -z "$np_4k" ] || set -- NOTPROTON_4K_PAGES=1 "$@"
    if [ -x "$ownlaunch" ]; then unset DYLD_INSERT_LIBRARIES; exec "$ownlaunch" "$@"; fi
    # Can't use env here, it drops DYLD_INSERT_LIBRARIES
    while [ "${1#/}" = "$1" ]; do export "${1?}"; shift; done
@@ -4247,7 +4273,7 @@ NP_FEAT_ENVS
     eval "value=\$NOTPROTON_ENV_$name"
     set -- --env "$name=$value" "$@"
   done
-  for name in $(env | LC_ALL=C sed -nE 's/^(CX_APPLEGPTK_LIBD3DSHARED_PATH|Steam[A-Za-z0-9]*|(CX_GRAPHICS|D3DM_|DXMT_|DXVK_|FEX_|MTL_|ROSETTA_)[A-Z0-9_]*)=.*/\1/p'); do
+  for name in $(env | LC_ALL=C sed -nE 's/^(CX_APPLEGPTK_LIBD3DSHARED_PATH|Steam[A-Za-z0-9]*|(CX_GRAPHICS|CX_X86_EMULATOR|D3DM_|DXMT_|DXVK_|FEX_|MTL_|ROSETTA_)[A-Z0-9_]*)=.*/\1/p'); do
     eval "value=\$$name"
     # shellcheck disable=SC2154 # eval assigns value on the line above
     set -- --env "$name=$value" "$@"

@@ -35,6 +35,7 @@ typedef struct {
     int         fex;
     const char *override; // KEY=VALUE lines, NULL when the build has no own set
     int         d3dmetal;
+    int         crossarch;
 } np_webpatch_build_t;
 
 void np_webpatch_set_builds(const np_webpatch_build_t *builds, size_t count);

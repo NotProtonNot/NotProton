@@ -57,6 +57,7 @@ static run_t run(char *const argv[], char *const envp[]) {
     posix_spawn_file_actions_t fa;
     posix_spawn_file_actions_init(&fa);
     posix_spawn_file_actions_adddup2(&fa, fds[1], STDOUT_FILENO);
+    posix_spawn_file_actions_adddup2(&fa, fds[1], STDERR_FILENO);
     posix_spawn_file_actions_addclose(&fa, fds[0]);
     if (posix_spawn(&r.spawned, argv[0], &fa, NULL, argv, envp) == 0) {
         close(fds[1]);
@@ -85,8 +86,9 @@ static int has_line(const run_t *r, const char *line) {
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--report") == 0) {
         const char *foo = getenv("OWNLAUNCH_FOO"), *seen = getenv("OWNLAUNCH_INSERTED");
-        printf("pid=%d\nfoo=%s\ninserted=%s\nowns=%d\n", getpid(), foo ? foo : "",
-               seen ? seen : "", owns_itself(getpid()));
+        printf("pid=%d\nfoo=%s\ninserted=%s\nowns=%d\npage=%d\nflag=%s\n", getpid(), foo ? foo : "",
+               seen ? seen : "", owns_itself(getpid()), getpagesize(),
+               getenv("NOTPROTON_4K_PAGES") ? "left" : "gone");
         return 0;
     }
     if (argc < 3) {
@@ -124,6 +126,24 @@ int main(int argc, char **argv) {
         check(1, "the insert loads into the game and not the launcher");
     }
 
+    puts("== a game asked to have 4K pages gets them ==");
+    check(has_line(&r, "page=16384"), "without asking, the page size stays 16K");
+    if (!dlsym(RTLD_DEFAULT, "posix_spawnattr_set_4k_page_size_np")) {
+        printf("  skip  this macOS cannot start a process with 4K pages\n");
+    } else {
+        // The kernel may kill an unentitled 4K process, run it, or refuse the request.
+        char *small[] = { helper, (char *)"NOTPROTON_4K_PAGES=1", self, (char *)"--report", NULL };
+        run_t k = run(small, envp);
+        int killed = WIFSIGNALED(k.status) && WTERMSIG(k.status) == SIGKILL && !strstr(k.out, "page=");
+        int small_pages = has_line(&k, "page=4096") && has_line(&k, "flag=gone");
+        int refused = strstr(k.out, "did not start with 4K pages") && has_line(&k, "page=16384") &&
+                      has_line(&k, "flag=gone");
+        check(killed || small_pages || refused, "asking for 4K pages reaches posix_spawn");
+        char *other[] = { helper, (char *)"NOTPROTON_4K_PAGES=0", self, (char *)"--report", NULL };
+        k = run(other, envp);
+        check(has_line(&k, "page=16384") && has_line(&k, "flag=gone"), "any value but 1 keeps 16K");
+    }
+
     puts("== bad arguments are refused ==");
     char *relative[] = { helper, (char *)"bin/game", NULL };
     r = run(relative, envp);
@@ -145,7 +165,7 @@ int main(int argc, char **argv) {
         printf("==> ownlaunch-check: %d check(s) failed\n", failures);
         return 1;
     }
-    puts("==> ownlaunch-check: games start in place, on their own, with their environment");
+    puts("==> ownlaunch-check: games start in place, on their own, with their environment and page size");
     return 0;
 }
 #endif

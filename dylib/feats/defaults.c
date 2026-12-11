@@ -20,6 +20,7 @@
 static const char *const g_bools[]    = { "0", "1", NULL };
 static const char *const g_backends[] = { "d3dmetal", "dxmt", "dxvk", "wined3d", NULL };
 static const char *const g_factors[]  = { "1.5", "1.72", "2.0", "3.0", NULL };
+static const char *const g_emulators[] = { "fex", "crossarch", NULL };
 static const char *const g_fps[]      = { "30", "40", "60", "120", "144", NULL };
 
 static const struct {
@@ -42,6 +43,7 @@ static const struct {
     { "NOTPROTON_DISABLE_HIDRAW",       ROSETTA | FEX, "", g_bools },
     { "NOTPROTON_GAME_MODE",            ROSETTA | FEX, "", g_bools },
     { "FEX_X87REDUCEDPRECISION",        FEX,           "", g_bools },
+    { "CX_X86_EMULATOR",                FEX,           "", g_emulators },
 };
 #define SETTING_COUNT (sizeof(g_settings) / sizeof(g_settings[0]))
 

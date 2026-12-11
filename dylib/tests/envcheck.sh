@@ -303,6 +303,13 @@ is "FEX takes the D3DMetal defaults when the runner has an arm64 D3DMetal" "1 d3
   "${D3DM_ENABLE_METALFX-unset} ${CX_GRAPHICS_BACKEND-unset} ${ROSETTA_ADVERTISE_AVX-unset}"
 wine_unix="/R R/lib/wine/aarch64-unix"
 clear
+printf 'CX_X86_EMULATOR=crossarch\n' > "$np_support/defaults-fex"
+eval "$defaults"
+is "FEX takes the emulator default" "crossarch" "${CX_X86_EMULATOR-unset}"
+export CX_X86_EMULATOR=auto
+eval "$defaults"
+is "Automatic leaves the emulator unset" "unset" "${CX_X86_EMULATOR-unset}"
+clear
 rm -f "$np_support/defaults-fex"
 eval "$defaults"
 is "no file sets nothing" "unset" "${WINEMSYNC-unset}"

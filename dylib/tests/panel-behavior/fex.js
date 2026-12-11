@@ -278,5 +278,32 @@ for (const form of Object.keys(FORMS)) {
   failed += t.failed;
 }
 
+for (const form of Object.keys(FORMS)) {
+  const tool = 'notproton-fex-41428', old = 'notproton-fex-41303';
+  const globals = { document: { documentElement: { lang: 'en' } },
+                    MSCXBuilds: [{ id: tool, build: '27.0.0.41428-fex', runner: 'fex', label: 'X', override: null, dm: 1, xa: 1 },
+                                 { id: old, build: '27.0.0.41303-fex', runner: 'fex', label: 'Y', override: null }] };
+  const { render: P, written } = panel(emit, form, globals, { fexTools: [...FEX_TOOLS, tool, old] });
+  const t = runner(`${form}, the Emulation row`);
+  const nodes = (opts, tn = tool) => walk(P({ details: details(opts + ' %command%', { strCompatToolName: tn }) }));
+  const emu = ns => ns.find(x => x.type === 'FieldDropdown' && x.props.label === 'Emulation');
+  let r = nodes('');
+  t.ok(!!emu(r), 'a runner with CrossArch shows it');
+  t.ok(emu(r) && emu(r).props.rgOptions.map(o => o.label).join(',') === 'Automatic,FEX,CrossArch',
+       'with Automatic, FEX and CrossArch');
+  t.ok(emu(r) && emu(r).props.selectedOption === '', 'Automatic when nothing is set');
+  t.ok(!emu(nodes('', old)), 'a runner without CrossArch does not');
+  r = nodes('CX_X86_EMULATOR=crossarch');
+  t.ok(emu(r).props.selectedOption === 'crossarch', 'a game set to CrossArch shows it');
+  written.length = 0;
+  emu(nodes('')).props.onChange({ data: 'crossarch' });
+  const last = () => written.length ? written[written.length - 1].opts : null;
+  t.ok(/CX_X86_EMULATOR=crossarch/.test(last() || ''), `picking CrossArch writes it (${last()})`);
+  written.length = 0;
+  emu(r).props.onChange({ data: '' });
+  t.ok(!/CX_X86_EMULATOR/.test(last() || ''), `picking Automatic clears it (${last()})`);
+  failed += t.failed;
+}
+
 console.log(failed ? `\n${failed} failure(s)` : '\nFEX hides what it cannot run, Rosetta keeps everything');
 process.exit(failed ? 1 : 0);
