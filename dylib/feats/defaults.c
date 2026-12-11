@@ -18,8 +18,7 @@
 #define FEX     (1u << NP_DEFAULTS_FEX)
 
 static const char *const g_bools[]    = { "0", "1", NULL };
-static const char *const g_backends[] = { "dxmt", "dxvk", "wined3d", NULL };
-static const char *const g_d3dmetal[] = { "d3dmetal", NULL };
+static const char *const g_backends[] = { "d3dmetal", "dxmt", "dxvk", "wined3d", NULL };
 static const char *const g_factors[]  = { "1.5", "1.72", "2.0", "3.0", NULL };
 static const char *const g_fps[]      = { "30", "40", "60", "120", "144", NULL };
 
@@ -28,22 +27,21 @@ static const struct {
     unsigned           runners;
     const char        *prefix;
     const char *const *values;
-    const char *const *rosetta_values; // on top of `values`, for Rosetta only
 } g_settings[] = {
-    { "CX_GRAPHICS_BACKEND",            ROSETTA | FEX, "", g_backends, g_d3dmetal },
-    { "MTL_HUD_ENABLED",                ROSETTA | FEX, "", g_bools, NULL },
-    { "D3DM_ENABLE_METALFX",            ROSETTA,       "", g_bools, NULL },
-    { "DXMT_ENABLE_NVEXT",              ROSETTA | FEX, "", g_bools, NULL },
-    { "ROSETTA_ADVERTISE_AVX",          ROSETTA,       "", g_bools, NULL },
-    { "WINEMSYNC",                      ROSETTA | FEX, "", g_bools, NULL },
-    { "NOTPROTON_RETINA",               ROSETTA | FEX, "", g_bools, NULL },
-    { "NOTPROTON_RETINA_DPI",           ROSETTA | FEX, "", g_bools, NULL },
-    { "DXMT_METALFX_SPATIAL_SWAPCHAIN", ROSETTA | FEX, "", g_bools, NULL },
-    { "DXMT_CONFIG",                    ROSETTA | FEX, "d3d11.metalSpatialUpscaleFactor=", g_factors, NULL },
-    { "NOTPROTON_RAW_CONTROLLERS",      ROSETTA | FEX, "", g_bools, NULL },
-    { "NOTPROTON_DISABLE_HIDRAW",       ROSETTA | FEX, "", g_bools, NULL },
-    { "NOTPROTON_GAME_MODE",            ROSETTA | FEX, "", g_bools, NULL },
-    { "FEX_X87REDUCEDPRECISION",        FEX,           "", g_bools, NULL },
+    { "CX_GRAPHICS_BACKEND",            ROSETTA | FEX, "", g_backends },
+    { "MTL_HUD_ENABLED",                ROSETTA | FEX, "", g_bools },
+    { "D3DM_ENABLE_METALFX",            ROSETTA | FEX, "", g_bools },
+    { "DXMT_ENABLE_NVEXT",              ROSETTA | FEX, "", g_bools },
+    { "ROSETTA_ADVERTISE_AVX",          ROSETTA,       "", g_bools },
+    { "WINEMSYNC",                      ROSETTA | FEX, "", g_bools },
+    { "NOTPROTON_RETINA",               ROSETTA | FEX, "", g_bools },
+    { "NOTPROTON_RETINA_DPI",           ROSETTA | FEX, "", g_bools },
+    { "DXMT_METALFX_SPATIAL_SWAPCHAIN", ROSETTA | FEX, "", g_bools },
+    { "DXMT_CONFIG",                    ROSETTA | FEX, "d3d11.metalSpatialUpscaleFactor=", g_factors },
+    { "NOTPROTON_RAW_CONTROLLERS",      ROSETTA | FEX, "", g_bools },
+    { "NOTPROTON_DISABLE_HIDRAW",       ROSETTA | FEX, "", g_bools },
+    { "NOTPROTON_GAME_MODE",            ROSETTA | FEX, "", g_bools },
+    { "FEX_X87REDUCEDPRECISION",        FEX,           "", g_bools },
 };
 #define SETTING_COUNT (sizeof(g_settings) / sizeof(g_settings[0]))
 
@@ -88,13 +86,12 @@ static int valid_dxmt_config(const char *v, size_t len) {
     return seen_factor || seen_fps;
 }
 
-static int valid_value(size_t i, uint32_t runner, const char *v, size_t len) {
+static int valid_value(size_t i, const char *v, size_t len) {
     if (is(g_settings[i].key, strlen(g_settings[i].key), "DXMT_CONFIG"))
         return valid_dxmt_config(v, len);
     size_t pre = strlen(g_settings[i].prefix);
     if (len <= pre || memcmp(v, g_settings[i].prefix, pre) != 0) return 0;
-    return is_one_of(g_settings[i].values, v + pre, len - pre)
-        || (runner == NP_DEFAULTS_ROSETTA && is_one_of(g_settings[i].rosetta_values, v + pre, len - pre));
+    return is_one_of(g_settings[i].values, v + pre, len - pre);
 }
 
 static int setting_index(uint32_t runner, const char *key, size_t key_len) {
@@ -122,7 +119,7 @@ static int each_line(uint32_t runner, const char *text, size_t len, line_fn fn, 
         size_t key_len = eq ? (size_t)(eq - line) : n;
         int i = eq ? setting_index(runner, line, key_len) : -1;
         if (i < 0 || (seen & (1u << i)) ||
-            !valid_value((size_t)i, runner, eq + 1, n - key_len - 1)) {
+            !valid_value((size_t)i, eq + 1, n - key_len - 1)) {
             bad++;
             continue;
         }

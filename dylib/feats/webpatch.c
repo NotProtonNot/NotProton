@@ -268,7 +268,7 @@ void np_webpatch_set_builds(const np_webpatch_build_t *builds, size_t count) {
     if (count > NP_WEBPATCH_BUILDS_MAX) count = NP_WEBPATCH_BUILDS_MAX;
     size_t size = 3;
     for (size_t i = 0; builds && i < count; i++)
-        size += 64 + strlen(builds[i].tool ? builds[i].tool : "") + strlen(builds[i].build ? builds[i].build : "")
+        size += 72 + strlen(builds[i].tool ? builds[i].tool : "") + strlen(builds[i].build ? builds[i].build : "")
               + strlen(builds[i].label ? builds[i].label : "")
               + (builds[i].override ? 3 * strlen(builds[i].override) + 8 : 4);
     np_js_t j = js_alloc(size);
@@ -288,6 +288,7 @@ void np_webpatch_set_builds(const np_webpatch_build_t *builds, size_t count) {
         js_puts(&j, b->label);
         js_puts(&j, "\",override:");
         js_settings(&j, b->override);
+        if (b->d3dmetal) js_puts(&j, ",dm:1");
         js_puts(&j, "}");
     }
     js_put(&j, "]", 1);
@@ -1575,6 +1576,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "fl=(" NP_TOOL_FLAVORS ".find(x=>x[0]===n)||[0,\"\"])[1]," \
     "fr=p=>\"*\"===p.slice(-1)?n.startsWith(p.slice(0,-1))||!!fl&&fl.startsWith(p.slice(0,-1)):p===n||p===fl," \
     "cw=(f,d=0)=>f&&f.cw||f&&f.dep&&d<32&&cw(F.find(x=>x.k===f.dep),d+1)||[\"rosetta\",\"fex\"]," \
+    "dm=!!(" NP_CX_BUILDS ".find(x=>x.id===n)||{}).dm," \
     "M=new Map,gt=k=>M.has(k)?M.get(k):L.g(k)," \
     "put=(k,x)=>{const c=gt(k).split(\":\").filter(y=>y&&y!==x);c.push(x);M.set(k,c.join(\":\"))};" \
     "mac&&F.forEach(f=>{if(f.rn||!cw(f).some(fr))return;const v=L.g(f.k);if(!v)return;" \
@@ -1584,8 +1586,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "/_PATH$/.test(k)?put(k,x):M.set(k,x)})});" \
     "const ks=L.k.filter(k=>mac?/^(NOTPROTON_(?!PLUGIN_LIBS$)\\w+|CX_GRAPHICS_BACKEND|MTL_HUD_ENABLED|D3DM_ENABLE_METALFX" \
     "|DXMT_ENABLE_NVEXT|ROSETTA_ADVERTISE_AVX|WINEMSYNC|DXMT_METALFX_SPATIAL_SWAPCHAIN|DXMT_CONFIG" \
-    "|FEX_X87REDUCEDPRECISION)$/.test(k):/^D3DM_[A-Z0-9_]*$/.test(k)||k===\"ROSETTA_ADVERTISE_AVX\"" \
-    "||k===\"CX_GRAPHICS_BACKEND\"&&L.g(k)===\"d3dmetal\");" \
+    "|FEX_X87REDUCEDPRECISION)$/.test(k):k===\"ROSETTA_ADVERTISE_AVX\"||!dm&&(/^D3DM_[A-Z0-9_]*$/.test(k)" \
+    "||k===\"CX_GRAPHICS_BACKEND\"&&L.g(k)===\"d3dmetal\"));" \
     "(ks.length||M.size)&&L.s(ks.map(k=>[k,\"\"]).concat([...M]),mac?1:0)}"
 
 // The picker refetches after the client's state notification, by which point the mapping
@@ -1791,9 +1793,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_CX_SHOW_ALL "(globalThis.MSCXShowAllPlugins?\?(globalThis.MSCXShowAllPlugins=!!" NP_SHOW_ALL "))"
 #define NP_CX_FIX_NOTICES "(globalThis.MSCXFixNotices?\?(globalThis.MSCXFixNotices=" NP_FIX_NOTICES "))"
 
-// FEX runs arm64 Wine, which has no D3DMetal and never runs under Rosetta.
 #define NP_CX_PANEL(RT, BARREL) \
-    "({fex,get:G,saved:readSaved,set:s,clearUnused,head,foot,dflt,dev,tool,app,ours=1,target:X})=>{" \
+    "({fex,d3dm=!fex,get:G,saved:readSaved,set:s,clearUnused,head,foot,dflt,dev,tool,app,ours=1,target:X})=>{" \
     "const npZh=" NP_WEB_IS_ZH ",npIt=" NP_WEB_IS_IT ",npL=(en,zh,it)=>npZh?zh:npIt?it:en," \
     "npTool=tool||\"\",npArch=ours?(fex?2:1):3," \
     "npFlav=(" NP_TOOL_FLAVORS ".find(x=>x[0]===npTool)||[0,\"\"])[1]," \
@@ -1944,8 +1945,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "bt(br,()=>pk({strTitle:SL(\"#AppProperties_Shortcut_ChooseStartDirectoryDialogTitle\",\"Choose Start Directory\")," \
     "strInitialFile:sd,bChooseDirectory:!0},p=>{const n=p.replace(/\\/+$/,\"\")||\"/\";X.write(ex,n===exd?\"\":n)}),\"pick\")])" \
     "]},\"exe\")," \
-    "bv=G(\"CX_GRAPHICS_BACKEND\"),b=\"auto\"===bv||fex&&\"d3dmetal\"===bv?\"\":bv," \
-    "dm=!fex&&(\"\"===b||\"d3dmetal\"===b)," \
+    "bv=G(\"CX_GRAPHICS_BACKEND\"),b=\"auto\"===bv||!d3dm&&\"d3dmetal\"===bv?\"\":bv," \
+    "dm=d3dm&&(\"\"===b||\"d3dmetal\"===b)," \
     "dx=\"\"===b||\"dxmt\"===b," \
     "sw=\"1\"===G(\"DXMT_METALFX_SPATIAL_SWAPCHAIN\")," \
     "F=\"d3d11.metalSpatialUpscaleFactor=\",fk=" NP_CX_FACTOR_ENTRY "," \
@@ -1974,7 +1975,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "{data:\"d3dmetal\",label:\"D3DMetal\"}," \
     "{data:\"dxmt\",label:\"DXMT\"}," \
     "{data:\"dxvk\",label:\"DXVK\"}," \
-    "{data:\"wined3d\",label:\"WineD3D\"}].filter(x=>!fex||x.data!==\"d3dmetal\")" \
+    "{data:\"wined3d\",label:\"WineD3D\"}].filter(x=>d3dm||x.data!==\"d3dmetal\")" \
     ".flatMap(x=>[x].concat(gvar.filter(v=>v.b===x.data).map(v=>({data:\"var:\"+v.k,label:v.l}))))," \
     "bsel=gcur&&gcur.b===b?\"var:\"+gcur.k:b," \
     /* Picking a backend drops any other backend's variant; picking a variant also sets its backend. */ \
@@ -2158,9 +2159,10 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "tn=tc||\"" NP_FALLBACK_TOOL "\"," \
     "fex=" NP_FEX_TOOLS ".indexOf(tn)>=0,ot=" NP_OUR_TOOLS ".find(x=>x[0]===tn)," \
     "L=MSCXLaunch(o,t.unAppID),g=L.g,has=k=>L.k.includes(k)," \
-    "lost=globalThis.MSCXDefaultsLost,DF=lost||!(tn===\"" NP_FALLBACK_TOOL "\"||ot)?{}:(" NP_CX_BUILDS ".find(x=>x.id===tn)" \
-    "||ot&&" NP_CX_BUILDS ".find(x=>x.build===ot[1]&&x.runner===(fex?\"fex\":\"rosetta\"))" \
-    "||{}).override||" NP_CX_DEFAULTS "[fex?\"fex\":\"rosetta\"]||{}," \
+    "bd=" NP_CX_BUILDS ".find(x=>x.id===tn)" \
+    "||ot&&" NP_CX_BUILDS ".find(x=>x.build===ot[1]&&x.runner===(fex?\"fex\":\"rosetta\"))||{}," \
+    "lost=globalThis.MSCXDefaultsLost,DF=lost||!(tn===\"" NP_FALLBACK_TOOL "\"||ot)?{}:" \
+    "bd.override||" NP_CX_DEFAULTS "[fex?\"fex\":\"rosetta\"]||{}," \
     "fk=" NP_CX_FACTOR_ENTRY ",fpk=" NP_CX_FPS_ENTRY "," \
     "own=g(\"DXMT_CONFIG\").split(\";\").filter(e=>e.trim())," \
     "dfe=(DF[\"DXMT_CONFIG\"]||\"\").split(\";\").filter(e=>e.trim())," \
@@ -2168,7 +2170,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "G=k=>\"DXMT_CONFIG\"===k?mergedDxmt:has(k)?g(k):DF[k]||\"\";" \
     "if(!tc&&(t.unAppID<2147483648?(t.vecPlatforms||[]).indexOf(\"osx\")>=0" \
     ":!/\\.exe\"?$/i.test(t.strShortcutExe||\"\")))return null;" \
-    "return MSCXPanel({fex,get:G,saved:g,set:L.s,clearUnused:1,dev:1,tool:tn,app:t.unAppID," \
+    "return MSCXPanel({fex,d3dm:!fex||!!bd.dm,get:G,saved:g,set:L.s,clearUnused:1,dev:1,tool:tn,app:t.unAppID," \
     "ours:tn===\"" NP_FALLBACK_TOOL "\"||!!ot," \
     "dflt:lost?null:k=>DF[k],target:(" NP_CX_TARGET ")(o,t.unAppID,t.strInstallFolder||\"\"),head:" \
     "typeof MSCXPrefixRow==\"function\"&&(0," RT ".jsx)(\"div\",{className:\"MSCXRow\",ref:e=>e&&MSCXPrefixRow(e,t.unAppID)},\"npstate\")" \
@@ -2218,7 +2220,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "checked:!!(+" NP_CX_FIX_NOTICES "&bit),onChange:v=>q(()=>{const h=v?+" NP_CX_FIX_NOTICES "|bit:+" NP_CX_FIX_NOTICES "&~bit;" \
     "return send(\"NotProton.SetFixNotices#1\",h,\"\").then(x=>done(x,()=>{globalThis.MSCXFixNotices=h}))})},k))," \
     NP_CX_REFUSED_ROW(RT, BARREL) "]})},\"plugins\");" \
-    "return MSCXPanel({fex,get:G,saved:G,set:s,head:(0," RT ".jsxs)(" RT ".Fragment,{children:[NPS,(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
+    "return MSCXPanel({fex,d3dm:!fex||!!(b?b.dm:BL.some(x=>\"fex\"===x.runner&&x.dm)),get:G,saved:G,set:s,head:(0," RT ".jsxs)(" RT ".Fragment,{children:[NPS,(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
     "BL.length?(0," RT ".jsx)(" BARREL ".Vb,{label:" NP_WEB_TEXT("CrossOver version", "CrossOver version", "Versione di CrossOver") "," \
     "bMatchWidth:!1,rgOptions:BL.map(x=>({data:x.id,label:x.label}))," \
     "selectedOption:b?b.id:\"\",onChange:v=>{const p=BL.find(x=>x.id===v.data);if(!p)return;" \

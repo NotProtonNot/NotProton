@@ -54,29 +54,26 @@ done
 
 shared=$(printf '%s\n' "$settings" | awk '$1 == "key" && NF == 4 { print $2 }')
 for key in $shared; do
-    [ -z "$(field rosetta-values "$key")" ] || continue
     if printf '%s%s' "$sh_rosetta" "$sh_fex" | grep -Fq "$key="; then
         no "$key is for both runners in defaults.c but compat_run.sh limits it to one"
     fi
 done
 
 sh_backends=$(printf '%s\n' "$arms" | grep -oE 'CX_GRAPHICS_BACKEND=[a-z0-9]+' | sed 's/.*=//')
-sh_rosetta_backends=$(printf '%s\n' "$sh_rosetta" | grep -oE 'CX_GRAPHICS_BACKEND=[a-z0-9]+' | sed 's/.*=//')
+sh_d3dmetal_gate=$(printf '%s\n' "$arms" | grep -B1 'np_d3dmetal_ok || continue' | grep ')$' || true)
 # shellcheck disable=SC2016 # Match the literal case line.
 sh_factors=$(printf '%s\n' "$arms" | grep -F 'case "${value#*=}" in' \
   | sed 's/.* in \(.*\)) ;;.*/\1/' | tr -d '|')
 panel_list() { printf '%s\n' "$panel_src" | tr -d '\n' | grep -oE "$1=\[[^]]*\]" \
   | grep -oE 'data:\\"[a-z0-9.]+\\"' | sed 's/data:\\"//; s/\\"//'; }
-panel_rosetta_backends=$(printf '%s\n' "$panel_src" | grep -oE 'x\.data!==\\"[a-z0-9]+\\"' \
-  | sed 's/.*!==\\"//; s/\\"//')
 
-c_backends="$(field values CX_GRAPHICS_BACKEND) $(field rosetta-values CX_GRAPHICS_BACKEND)"
-c_rosetta_backends=$(field rosetta-values CX_GRAPHICS_BACKEND)
+c_backends=$(field values CX_GRAPHICS_BACKEND)
 c_factors=$(field values DXMT_CONFIG)
 same "backends in defaults.c and compat_run.sh" "$c_backends" "$sh_backends"
 same "backends in defaults.c and the panel" "$c_backends" "$(panel_list B)"
-same "Rosetta-only backends in defaults.c and compat_run.sh" "$c_rosetta_backends" "$sh_rosetta_backends"
-same "Rosetta-only backends in defaults.c and the panel" "$c_rosetta_backends" "$panel_rosetta_backends"
+for key in CX_GRAPHICS_BACKEND=d3dmetal D3DM_ENABLE_METALFX=; do
+    printf '%s' "$sh_d3dmetal_gate" | grep -Fq "$key" || no "$key is not kept to runners with D3DMetal in compat_run.sh"
+done
 same "upscale factors in defaults.c and compat_run.sh" "$c_factors" "$sh_factors"
 same "upscale factors in defaults.c and the panel" "$c_factors" "$(panel_list U)"
 

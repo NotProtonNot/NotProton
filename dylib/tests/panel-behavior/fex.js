@@ -254,5 +254,29 @@ for (const form of Object.keys(FORMS)) {
   t.ok(choose('notproton-fex', 287700, null).opts === null, 'a picker with no tool list writes nothing');
   failed += t.failed;
 }
+for (const form of Object.keys(FORMS)) {
+  const tool = 'notproton-fex-41428';
+  const globals = { document: { documentElement: { lang: 'en' } },
+                    MSCXBuilds: [{ id: tool, build: '27.0.0.41428-fex', runner: 'fex', label: 'X',
+                                   override: null, dm: 1 }] };
+  const { render: P, pick, written } = panel(emit, form, globals, { fexTools: [...FEX_TOOLS, tool] });
+  const t = runner(`${form}, FEX with D3DMetal`);
+  const nodes = opts => walk(P({ details: details(opts + ' %command%', { strCompatToolName: tool }) }));
+  const toggles = ns => ns.filter(x => x.type === 'Toggle').map(x => x.props.label);
+  const dd = ns => ns.find(x => x.type === 'Dropdown').props;
+  let r = nodes('');
+  t.ok(dd(r).rgOptions.some(o => o.data === 'd3dmetal'), 'D3DMetal is offered');
+  t.ok(toggles(r).includes('DLSS'), 'automatic shows the D3DMetal DLSS row');
+  t.ok(!toggles(r).includes(AVX) && toggles(r).includes(X87), 'the AVX2 row stays hidden, x87 stays');
+  r = nodes('CX_GRAPHICS_BACKEND=d3dmetal D3DM_ENABLE_METALFX=1');
+  t.ok(dd(r).selectedOption === 'd3dmetal', `a game set to D3DMetal shows it (${dd(r).selectedOption})`);
+  written.length = 0;
+  pick(details('CX_GRAPHICS_BACKEND=d3dmetal D3DM_ENABLE_METALFX=1 ROSETTA_ADVERTISE_AVX=0 %command%'), tool);
+  const opts = written.length ? written[written.length - 1].opts : null;
+  t.ok(opts === 'CX_GRAPHICS_BACKEND=d3dmetal D3DM_ENABLE_METALFX=1 %command%',
+       `picking it keeps D3DMetal and drops only the Rosetta entry (${opts})`);
+  failed += t.failed;
+}
+
 console.log(failed ? `\n${failed} failure(s)` : '\nFEX hides what it cannot run, Rosetta keeps everything');
 process.exit(failed ? 1 : 0);

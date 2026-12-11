@@ -2,9 +2,26 @@
 #include "compat.h"
 #include "defaults.h"
 #include "webpatch.h"
+#include "../util/file.h"
 #include "../util/log.h"
 
+#include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
+
+static int runner_has(const np_compat_tool_info_t *tool, const char *file) {
+    const char *home = getenv("HOME");
+    char rel[256], path[1024];
+    if (!home || snprintf(rel, sizeof rel, "runners/crossover-%s/CrossOver/lib/%s", tool->build, file)
+                     >= (int)sizeof rel)
+        return 0;
+    np_support_path(path, sizeof path, home, rel);
+    return access(path, R_OK) == 0;
+}
+
+static int has_d3dmetal(const np_compat_tool_info_t *tool) {
+    return !tool->fex || runner_has(tool, "apple_gptk/wine/aarch64-windows/d3d11.dll");
+}
 
 static void publish_defaults(void) {
     char rosetta[NP_DEFAULTS_TEXT_MAX + 1], fex[NP_DEFAULTS_TEXT_MAX + 1];
@@ -25,7 +42,8 @@ static void publish_defaults(void) {
             continue;
         }
         builds[n++] = (np_webpatch_build_t){ tools[i].name, tools[i].build, tools[i].display,
-                                             tools[i].fex, has > 0 ? own[i] : NULL };
+                                             tools[i].fex, has > 0 ? own[i] : NULL,
+                                             has_d3dmetal(&tools[i]) };
     }
     if (read) np_webpatch_set_defaults(rosetta, fex);
     else np_webpatch_set_defaults(NULL, NULL);

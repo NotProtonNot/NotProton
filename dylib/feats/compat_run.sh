@@ -1467,9 +1467,13 @@ NP_FEAT_TOOLS
   return 1
 }
 
+np_d3dmetal_ok() {
+  [ "${wine_unix##*/}" != aarch64-unix ] ||
+    [ -f "${wine_unix%/lib/wine/*}/lib/apple_gptk/wine/aarch64-windows/d3d11.dll" ]
+}
 np_feat_backend() {
   np_feat_be=${CX_GRAPHICS_BACKEND:-auto}
-  [ "$np_feat_be" != d3dmetal ] || [ "${wine_unix##*/}" != aarch64-unix ] || np_feat_be=auto
+  [ "$np_feat_be" != d3dmetal ] || np_d3dmetal_ok || np_feat_be=auto
   printf '%s' "$np_feat_be"
 }
 np_feat_for_backend() {
@@ -1612,7 +1616,9 @@ if [ "$verb" = waitforexitandrun ] && [ -f "$np_defaults_file" ] && [ -r "$np_de
     value=${line#*=}
     case "$line" in
       CX_GRAPHICS_BACKEND=dxmt | CX_GRAPHICS_BACKEND=dxvk | CX_GRAPHICS_BACKEND=wined3d) ;;
-      CX_GRAPHICS_BACKEND=d3dmetal | D3DM_ENABLE_METALFX=[01] | ROSETTA_ADVERTISE_AVX=[01])
+      CX_GRAPHICS_BACKEND=d3dmetal | D3DM_ENABLE_METALFX=[01])
+        np_d3dmetal_ok || continue ;;
+      ROSETTA_ADVERTISE_AVX=[01])
         [ "${wine_unix##*/}" != aarch64-unix ] || continue ;;
       FEX_X87REDUCEDPRECISION=[01])
         [ "${wine_unix##*/}" = aarch64-unix ] || continue ;;
@@ -1674,11 +1680,15 @@ unset -v NOTPROTON_PLUGIN_LIBS NOTPROTON_PLUGIN_PATCHES NOTPROTON_PLUGIN_DLLS
 
 np_dropped=""
 if [ "${wine_unix##*/}" = aarch64-unix ]; then
-  if [ "${CX_GRAPHICS_BACKEND:-}" = d3dmetal ]; then
-    unset -v CX_GRAPHICS_BACKEND
-    np_dropped="CX_GRAPHICS_BACKEND=d3dmetal"
+  np_drop_re='ROSETTA_ADVERTISE_AVX'
+  if ! np_d3dmetal_ok; then
+    np_drop_re='D3DM_[A-Z0-9_]*|ROSETTA_ADVERTISE_AVX'
+    if [ "${CX_GRAPHICS_BACKEND:-}" = d3dmetal ]; then
+      unset -v CX_GRAPHICS_BACKEND
+      np_dropped="CX_GRAPHICS_BACKEND=d3dmetal"
+    fi
   fi
-  for name in $(env | LC_ALL=C sed -nE 's/^(D3DM_[A-Z0-9_]*|ROSETTA_ADVERTISE_AVX)=.*/\1/p' | LC_ALL=C sort); do
+  for name in $(env | LC_ALL=C sed -nE "s/^($np_drop_re)=.*/\\1/p" | LC_ALL=C sort); do
     unset -v "$name"
     np_dropped="$np_dropped${np_dropped:+ }$name"
   done
