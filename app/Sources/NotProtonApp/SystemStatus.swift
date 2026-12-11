@@ -26,6 +26,7 @@ struct StatusSnapshot: Sendable {
     var damagedRunners: [String] = []
     var installContent: DeploymentContent.Status = .unchecked
     var rumbleEnabled = true
+    var inputgenEnabled = true
 
     static func capture(bundledVersion: String) -> StatusSnapshot {
         let installs = CrossOverSource.discover()
@@ -49,7 +50,8 @@ struct StatusSnapshot: Sendable {
             orphanedRunners: RunnerStore.orphanedClones(),
             damagedRunners: RunnerStore.damagedClones(),
             installContent: DeploymentContent.current(version: bundledVersion),
-            rumbleEnabled: RumbleSetting.isEnabled()
+            rumbleEnabled: OffSwitch.isEnabled(marker: SupportPaths.rumbleOff),
+            inputgenEnabled: OffSwitch.isEnabled(marker: SupportPaths.inputgenOff)
         )
     }
 }
@@ -537,10 +539,20 @@ final class SystemStatus {
     func setRumble(_ enabled: Bool) async {
         await perform(from: enabled ? String(localized: "Turning on rumble support")
                                     : String(localized: "Turning off rumble support")) { _ in
-            try RumbleSetting.set(enabled)
+            try OffSwitch.set(enabled, marker: SupportPaths.rumbleOff)
             return enabled
                 ? String(localized: "Rumble support is on.")
                 : String(localized: "Rumble support is off.")
+        }
+    }
+
+    func setInputgen(_ enabled: Bool) async {
+        await perform(from: enabled ? String(localized: "Turning on the multiple controller fix")
+                                    : String(localized: "Turning off the multiple controller fix")) { _ in
+            try OffSwitch.set(enabled, marker: SupportPaths.inputgenOff)
+            return enabled
+                ? String(localized: "The multiple controller fix is on.")
+                : String(localized: "The multiple controller fix is off.")
         }
     }
 

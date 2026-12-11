@@ -5335,6 +5335,34 @@
         }
       }
     },
+    "Fix input when several controllers are connected to Steam Input" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Fix input when several controllers are connected to Steam Input"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Fix input when several controllers are connected to Steam Input"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Fix input when several controllers are connected to Steam Input"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Fix input when several controllers are connected to Steam Input"
+          }
+        }
+      }
+    },
     "Fonts" : {
       "localizations" : {
         "de" : {
@@ -12033,6 +12061,62 @@
         }
       }
     },
+    "The multiple controller fix is off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The multiple controller fix is off."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The multiple controller fix is off."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The multiple controller fix is off."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The multiple controller fix is off."
+          }
+        }
+      }
+    },
+    "The multiple controller fix is on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The multiple controller fix is on."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The multiple controller fix is on."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The multiple controller fix is on."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "The multiple controller fix is on."
+          }
+        }
+      }
+    },
     "The patched %@ ntdll has not been copied into place." : {
       "localizations" : {
         "de" : {
@@ -12565,6 +12649,34 @@
         }
       }
     },
+    "Turning off the multiple controller fix" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning off the multiple controller fix"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning off the multiple controller fix"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning off the multiple controller fix"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning off the multiple controller fix"
+          }
+        }
+      }
+    },
     "Turning on rumble support" : {
       "localizations" : {
         "de" : {
@@ -12589,6 +12701,34 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Turning on rumble support"
+          }
+        }
+      }
+    },
+    "Turning on the multiple controller fix" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning on the multiple controller fix"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning on the multiple controller fix"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning on the multiple controller fix"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning on the multiple controller fix"
           }
         }
       }
