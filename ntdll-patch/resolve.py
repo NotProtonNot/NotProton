@@ -198,6 +198,13 @@ PINNED = {
                      'NtProtectVirtualMemory': 0x1004dbb4, 'NtOpenFile': 0x1004d9e4,
                      'NtReadFile': 0x1004d714, 'NtClose': 0x1004d7a4,
                      'NtQueryVirtualMemory': 0x1004d8e4}},
+    '422e47e406eb9e63fb7354f442bc01245a0dbeb3b3c9edf30844401647105ab8':
+        {'hookRVA': 0x2ee32, 'stolen': '8b4514a802', 'caveRVA': 0xa4000, 'caveSize': 4096,
+         'resume': 0x2ee37, 'wm': 'esi', 'load_path': -0x3c,
+         'payload': 'd80bcc227608cc901b8f572277a914a07a996838923fd53b108a2d06bbdfc753',
+         'exports': {'LdrGetDllHandle': 0x1002a790, 'LdrLoadDll': 0x10028870,
+                     'NtProtectVirtualMemory': 0x1004d9a4, 'NtOpenFile': 0x1004d7d4,
+                     'NtReadFile': 0x1004d504, 'NtClose': 0x1004d594}},
     '391bf63aeda97627849edc9df06e53cd569180370d45985f66ceb57668e5f44d':
         {'caveRVA': 0x101db5, 'caveSize': 57931,
          'sites': [{'hookRVA': 0x487a8, 'stolen': '1f2003d5', 'resume': 0x487ac,

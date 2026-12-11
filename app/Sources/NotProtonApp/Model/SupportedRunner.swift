@@ -96,7 +96,7 @@ enum SupportedRunners {
         "notproton-fex-41069", "notproton-fex-rosetta-41069", "notproton-preview-41069",
         "notproton-fex-41073", "notproton-fex-rosetta-41073", "notproton-preview-41073",
         "notproton-fex-41303", "notproton-fex-rosetta-41303", "notproton-preview-41303",
-        "notproton-fex-41428", "notproton-fex-rosetta-41428", "notproton-26.3",
+        "notproton-fex-41428", "notproton-fex-rosetta-41428", "notproton-preview-41428", "notproton-26.3",
     ]
 
     static let legacyToolName = "notproton"
@@ -312,6 +312,23 @@ enum SupportedRunners {
             tools: [
                 CompatTool(name: "notproton-fex-41303", flavor: .fex, display: "CrossOver 2026 11 11-ARM64 - FEX"),
                 CompatTool(name: "notproton-fex-rosetta-41303", flavor: .rosetta, display: "CrossOver 2026 11 11-ARM64 - Rosetta"),
+            ]
+        ),
+        RunnerBuild(
+            bundleVersion: "27.0.0.41428",
+            releaseVersion: "20261211",
+            flavor: nil,
+            loaderSHA256: "a32cd78e5ffbf72c71e73b003fed0319a19882ea93967c9ac675d5ecf4fb44c2",
+            cleanNtdll: [
+                .x86_64Windows: "a910e61998ae456005117d8201967fb56c4a4623ffaf1953802aab8cdf792d6f",
+                .i386Windows: "422e47e406eb9e63fb7354f442bc01245a0dbeb3b3c9edf30844401647105ab8",
+            ],
+            patchedNtdll: [
+                .x86_64Windows: "fb2b3634a945717d02e2eaad5836ba956f9217c27378879dfe0e1469ddb80297",
+                .i386Windows: "91251fafbaf9f8b63d8883e9734696a80da11ee186e2a75158e58b7a52f7639a",
+            ],
+            tools: [
+                CompatTool(name: "notproton-preview-41428", flavor: .rosetta, display: "CrossOver 2026 12 11-X86 - Rosetta"),
             ]
         ),
         RunnerBuild(
