@@ -10,7 +10,7 @@ for (const form of Object.keys(FORMS)) {
   const { render: P, written } = panel(emit, form);
   const t = runner(form);
   const nodes = opts => walk(P({ details: details(opts + ' %command%') }));
-  const toggles = ns => ns.filter(x => x.type === 'Toggle').map(x => x.props.label);
+  const toggles = ns => ns.filter(x => x.type === 'Toggle' || x.type === 'ToggleField').map(x => x.props.label);
   const sections = ns => ns.filter(x => x.type === 'Section').map(x => x.props.label.split(' ')[0]);
   const last = () => (written.length ? written[written.length - 1].opts : '');
 
@@ -271,9 +271,9 @@ for (const form of Object.keys(FORMS)) {
   // Both flags are labeled DLSS, so a backend showing its own and its neighbor's
   // would put the same word on two rows.
   for (const b of ['', 'd3dmetal', 'dxmt', 'dxvk', 'wined3d']) {
-    const ls = toggles(nodes(b ? 'CX_GRAPHICS_BACKEND=' + b : ''));
-    t.ok(ls.filter(l => l === 'DLSS').length === (b === 'dxvk' || b === 'wined3d' ? 0 : 1),
-         `${b || 'automatic'} shows DLSS at most once (${ls.join(',')})`);
+    const rows = nodes(b ? 'CX_GRAPHICS_BACKEND=' + b : '').filter(x => x.props.label === 'DLSS');
+    const expected = b === 'dxvk' || b === 'wined3d' ? [] : [b === 'dxmt' ? 'ToggleField' : 'Toggle'];
+    t.ok(rows.map(x => x.type).join() === expected.join(), `${b || 'automatic'} shows only its supported DLSS toggle`);
   }
   // The row that writes the flag the chosen backend actually reads.
   const dlss = (b, key) => {
@@ -338,7 +338,7 @@ for (const form of Object.keys(FORMS)) {
   // The value is the name wine gives the library, which is lower case, and the label is
   // the name in a list of four the reader picks from.
   const backends = nodes('').find(x => x.type === 'Dropdown').props.rgOptions;
-  t.ok(backends.map(o => o.label).join(',') === 'Automatic,D3DMetal,DXMT,DXVK,WineD3D',
+  t.ok(backends.map(o => o.label).join(',') === 'Automatic,D3DMetal,DXMT (DirectX 11),DXVK,WineD3D',
        `the backends name themselves (${backends.map(o => o.label).join(',')})`);
   t.ok(backends.map(o => o.data).join(',') === ',d3dmetal,dxmt,dxvk,wined3d',
        'the backend values stay as the tool reads them');
