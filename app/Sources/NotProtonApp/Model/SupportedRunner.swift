@@ -95,7 +95,8 @@ enum SupportedRunners {
         legacyToolName, "notproton-fex", "notproton-fex-rosetta", "notproton-preview",
         "notproton-fex-41069", "notproton-fex-rosetta-41069", "notproton-preview-41069",
         "notproton-fex-41073", "notproton-fex-rosetta-41073", "notproton-preview-41073",
-        "notproton-fex-41303", "notproton-fex-rosetta-41303", "notproton-preview-41303", "notproton-26.3",
+        "notproton-fex-41303", "notproton-fex-rosetta-41303", "notproton-preview-41303",
+        "notproton-fex-41428", "notproton-fex-rosetta-41428", "notproton-26.3",
     ]
 
     static let legacyToolName = "notproton"
@@ -311,6 +312,26 @@ enum SupportedRunners {
             tools: [
                 CompatTool(name: "notproton-fex-41303", flavor: .fex, display: "CrossOver 2026 11 11-ARM64 - FEX"),
                 CompatTool(name: "notproton-fex-rosetta-41303", flavor: .rosetta, display: "CrossOver 2026 11 11-ARM64 - Rosetta"),
+            ]
+        ),
+        RunnerBuild(
+            bundleVersion: "27.0.0.41428",
+            releaseVersion: "20261211",
+            flavor: "fex",
+            loaderSHA256: "520b00c01ff4a4f2f6dcda38da0336b1f29e004c4333c82dc90fffd67a799f97",
+            cleanNtdll: [
+                .x86_64Windows: "a910e61998ae456005117d8201967fb56c4a4623ffaf1953802aab8cdf792d6f",
+                .i386Windows: "a410b950a4c717beb2b27165b616fef044770497677b885c7a76cd9d08b29707",
+                .aarch64Windows: "391bf63aeda97627849edc9df06e53cd569180370d45985f66ceb57668e5f44d",
+            ],
+            patchedNtdll: [
+                .x86_64Windows: "fb2b3634a945717d02e2eaad5836ba956f9217c27378879dfe0e1469ddb80297",
+                .i386Windows: "6c9b3e4f15238ba7d27e9829b39762f1f9e444058728dadcf4365b14dbd0b525",
+                .aarch64Windows: "252a0140c48da92d6773159a545736618988a66600868103e5f862da814cd701",
+            ],
+            tools: [
+                CompatTool(name: "notproton-fex-41428", flavor: .fex, display: "CrossOver 2026 12 11-ARM64 - FEX"),
+                CompatTool(name: "notproton-fex-rosetta-41428", flavor: .rosetta, display: "CrossOver 2026 12 11-ARM64 - Rosetta"),
             ]
         ),
     ]
