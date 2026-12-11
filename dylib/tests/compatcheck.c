@@ -327,6 +327,16 @@ static void enabled_cases(void) {
     check(np_compat_probe_enabled_off(0) == 0, "no function is refused");
 }
 
+static uintptr_t redirected_site;
+static void *redirected_to;
+
+int np_redirect_code(uintptr_t site, void *target, const char *what) {
+    (void)what;
+    redirected_site = site;
+    redirected_to = target;
+    return 1;
+}
+
 static void getter_cases(void) {
     static uintptr_t vtable[2];
     static uint8_t manager[0x1000];
@@ -340,7 +350,8 @@ static void getter_cases(void) {
     code[0] = ldrb(0, 0x7C8, 0);
     code[1] = 0xD65F03C0u;
     vtable[0] = (uintptr_t)code;
-    check(np_compat_bind_manager(&mh, 0, (uintptr_t)code) == 0 && vtable[0] == (uintptr_t)code,
+    redirected_site = 0;
+    check(np_compat_bind_manager(&mh, 0, (uintptr_t)code) == 0 && !redirected_site,
           "a first virtual reading some other byte is left alone");
 
     vtable[0] = (uintptr_t)code + sizeof code;
@@ -349,13 +360,18 @@ static void getter_cases(void) {
 
     code[0] = ldrb(0, 0x7C0, 0);
     vtable[0] = (uintptr_t)code;
-    check(np_compat_bind_manager(&mh, 0, (uintptr_t)code) == 1 && vtable[0] != (uintptr_t)code,
-          "the bare flag read is replaced");
+    check(np_compat_bind_manager(&mh, 0, (uintptr_t)code) == 1 && redirected_site == (uintptr_t)code
+          && vtable[0] == (uintptr_t)code,
+          "the bare flag read is redirected and the vtable is left as it is");
     memcpy(manager, &stub_vptr, sizeof stub_vptr);
     check(np_compat_is_manager(manager) && !np_compat_is_manager(code),
           "only an object with the manager's vtable counts as the manager");
-    check(((uint64_t (*)(void *))vtable[0])(manager) == 1 && manager[0x7C0] == 1,
+    check(((uint64_t (*)(void *))redirected_to)(manager) == 1 && manager[0x7C0] == 1,
           "the replacement says yes and sets the flag");
+    static uint8_t other[0x1000];
+    other[0x7C0] = 0;
+    check(((uint64_t (*)(void *))redirected_to)(other) == 0 && other[0x7C0] == 0,
+          "another object reaching the same code reads its own byte and is not written");
 
     stub_text = stub_vptr = 0;
     g_enabled_off = COMPAT_MANAGER_ENABLED_OFF;

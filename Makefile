@@ -24,6 +24,7 @@ DOBBY_LIBS := $(DOBBY_DIR)/libdobby.a \
 SRCS := \
 	dylib/core/loader.c \
 	dylib/core/macho.c \
+	dylib/core/island.c \
 	dylib/resolver/anchor.c \
 	dylib/resolver/aob.c \
 	dylib/resolver/resolver.c \
@@ -77,7 +78,7 @@ OBJS := $(patsubst %.c,$(OUT_DIR)/%.o,$(SRCS))
 DEPS := $(OBJS:.o=.d)
 
 .PHONY: all clean rebuild dobby deploy dylib dylib-install sigcheck fonts fonts-install app-payload app app-zip \
-        anchorcheck callscheck rumblecheck sigdb-fixtures webpatch-fixtures peicon-fixtures ceg-check panel-behavior app-tests \
+        anchorcheck callscheck rumblecheck islandcheck sigdb-fixtures webpatch-fixtures peicon-fixtures ceg-check panel-behavior app-tests \
         featcheck featstagecheck runnervariantcheck conf-fixtures confcheck \
         tests-list overlay-shim overlay-shim-install overlay-shim-tests \
         plugin-host plugin-host-install plugin-host-tests patchcheck npload \
@@ -271,7 +272,8 @@ $(ANCHORCHECK): $(ANCHORCHECK_SRCS) FORCE
 
 anchorcheck:
 	@if [ ! -f dylib/tests/anchorcheck.c ]; then $(call SKIP,anchorcheck,dylib/tests/anchorcheck.c); exit 0; fi; \
-	$(MAKE) -s $(ANCHORCHECK) && $(ANCHORCHECK) && $(MAKE) -s $(RUMBLECHECK) && $(RUMBLECHECK) --live
+	$(MAKE) -s $(ANCHORCHECK) && $(ANCHORCHECK) && $(MAKE) -s $(RUMBLECHECK) && $(RUMBLECHECK) --live && \
+	$(MAKE) -s $(ISLANDCHECK) && $(ISLANDCHECK) --live
 
 CALLSCHECK := $(OUT_DIR)/callscheck
 CALLSCHECK_SRCS := dylib/tests/callscheck.c $(filter-out dylib/tests/anchorcheck.c,$(ANCHORCHECK_SRCS))
@@ -286,6 +288,20 @@ $(CALLSCHECK): $(CALLSCHECK_SRCS) FORCE
 callscheck:
 	@if [ ! -f dylib/tests/callscheck.c ]; then $(call SKIP,callscheck,dylib/tests/callscheck.c); exit 0; fi; \
 	$(MAKE) -s $(CALLSCHECK) && $(CALLSCHECK)
+
+ISLANDCHECK := $(OUT_DIR)/islandcheck
+ISLANDCHECK_SRCS := dylib/tests/islandcheck.c dylib/core/island.c dylib/core/macho.c dylib/util/log.c dylib/util/file.c
+
+$(ISLANDCHECK): $(ISLANDCHECK_SRCS) $(DOBBY_LIBS) FORCE
+	@mkdir -p $(dir $@)
+	$(CC) -arch $(ARCH) -mmacosx-version-min=$(MIN_VER) -std=c17 -g -O1 \
+	  -Wall -Wextra -Wno-unused-parameter -Idylib \
+	  -fsanitize=address,undefined -fno-sanitize-recover=all \
+	  -o $@ $(ISLANDCHECK_SRCS) $(DOBBY_LIBS) -lc++
+
+islandcheck:
+	@if [ ! -f dylib/tests/islandcheck.c ]; then $(call SKIP,islandcheck,dylib/tests/islandcheck.c); exit 0; fi; \
+	$(MAKE) -s $(ISLANDCHECK) && $(ISLANDCHECK)
 
 RUMBLECHECK := $(OUT_DIR)/rumblecheck
 RUMBLECHECK_SRCS := dylib/tests/rumblecheck.c $(filter-out dylib/tests/anchorcheck.c,$(ANCHORCHECK_SRCS))

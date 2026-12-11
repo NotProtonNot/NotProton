@@ -153,6 +153,7 @@ jobs:
           make -s sigcheck
           make -s callscheck
           make -s rumblecheck
+          make -s islandcheck
           make -s webpatch-fixtures
           make -s peicon-fixtures
           make -s panel-behavior

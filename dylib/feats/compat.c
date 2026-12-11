@@ -5,6 +5,7 @@
 #include "../util/a64.h"
 #include "../util/ptr.h"
 #include "../resolver/anchor.h"
+#include "../core/island.h"
 #include "../core/macho.h"
 
 #include <dirent.h>
@@ -16,7 +17,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -882,6 +882,9 @@ bool np_compat_is_manager(const void *obj) {
 }
 
 static uint64_t enabled_getter(void *compat_mgr) {
+    // Other callers can land here too, they just get the real value.
+    if (!np_compat_is_manager(compat_mgr))
+        return ((const uint8_t *)compat_mgr)[np_compat_enabled_off()];
     static const char once = 0;
     if (np_log_first_hit(&once, 0))
         NP_LOG("np_compat_bind_manager: first enabled query, the flag was %u",
@@ -894,25 +897,6 @@ static uint64_t enabled_getter(void *compat_mgr) {
 static int is_enabled_getter(uintptr_t fn) {
     const uint32_t *w = (const uint32_t *)fn;
     return w[0] == (0x39400000u | (np_compat_enabled_off() << 10)) && w[1] == 0xD65F03C0u;
-}
-
-static int write_slot(uintptr_t *slot, uintptr_t value) {
-    vm_address_t addr = (vm_address_t)slot;
-    vm_size_t size = 0;
-    vm_region_basic_info_data_64_t info;
-    mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
-    mach_port_t object = MACH_PORT_NULL;
-    if (vm_region_64(mach_task_self(), &addr, &size, VM_REGION_BASIC_INFO_64,
-                     (vm_region_info_t)&info, &count, &object) != KERN_SUCCESS)
-        return 0;
-    size_t page_size = (size_t)getpagesize();
-    void *page = (void *)((uintptr_t)slot & ~(uintptr_t)(page_size - 1));
-    if (mprotect(page, page_size, PROT_READ | PROT_WRITE) != 0)
-        return 0;
-    *slot = value;
-    if (!(info.protection & VM_PROT_WRITE))
-        mprotect(page, page_size, PROT_READ);
-    return 1;
 }
 
 int np_compat_bind_manager(const struct mach_header_64 *mh, intptr_t slide,
@@ -939,9 +923,9 @@ int np_compat_bind_manager(const struct mach_header_64 *mh, intptr_t slide,
                 np_compat_enabled_off());
         return 0;
     }
-    if (!write_slot(slot, (uintptr_t)enabled_getter)) {
-        NP_WARN("np_compat_bind_manager: the vtable at 0x%lx cannot be written",
-                (unsigned long)vptr);
+    if (!np_redirect_code(fn, (void *)enabled_getter, "CCompatManager enabled query")) {
+        NP_WARN("np_compat_bind_manager: the enabled query at 0x%lx cannot be redirected",
+                (unsigned long)fn);
         return 0;
     }
     NP_LOG("np_compat_bind_manager: enabled query answered here from now on "

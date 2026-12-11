@@ -68,4 +68,35 @@ static inline int a64_bl(uintptr_t pc, uint32_t w, uintptr_t *target) {
     return 1;
 }
 
+// ADRP Xd,#page.
+static inline int a64_adrp(uintptr_t pc, uint32_t w, uint32_t *rd, uintptr_t *page) {
+    if ((w & 0x9F000000u) != 0x90000000u) return 0;
+    uint32_t raw = (((w >> 5) & 0x7FFFFu) << 2) | ((w >> 29) & 3u);
+    int64_t imm = (int64_t)(raw ^ 0x100000u) - 0x100000;
+    *rd   = w & 0x1Fu;
+    *page = (pc & ~(uintptr_t)0xFFF) + (uintptr_t)(imm * 0x1000);
+    return 1;
+}
+
+// LDR Xt,<label>.
+static inline int a64_ldr_lit(uintptr_t pc, uint32_t w, uint32_t *rt, uintptr_t *from) {
+    if ((w & 0xFF000000u) != 0x58000000u) return 0;
+    int64_t imm = (int64_t)(((w >> 5) & 0x7FFFFu) ^ 0x40000u) - 0x40000;
+    *rt   = w & 0x1Fu;
+    *from = pc + (uintptr_t)(imm * 4);
+    return 1;
+}
+
+// B from `pc` to `to`. The caller checks the ±128 MB reach.
+static inline uint32_t a64_enc_b(uintptr_t pc, uintptr_t to) {
+    return 0x14000000u | (uint32_t)((((intptr_t)to - (intptr_t)pc) >> 2) & 0x03FFFFFFu);
+}
+
+static inline int a64_b(uintptr_t pc, uint32_t w, uintptr_t *target) {
+    if ((w & 0xFC000000u) != 0x14000000u) return 0;
+    int64_t imm = (int64_t)((w & 0x03FFFFFFu) ^ 0x2000000u) - 0x2000000;
+    *target = pc + (uintptr_t)(imm * 4);
+    return 1;
+}
+
 #endif // NOTPROTON_UTIL_A64_H

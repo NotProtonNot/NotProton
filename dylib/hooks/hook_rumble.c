@@ -1,5 +1,6 @@
 // Implements rumble/haptics support for Steam Input, which Valve did not fully implement on macOS.
 #include "hooks.h"
+#include "../core/island.h"
 #include "../core/macho.h"
 #include "../resolver/anchor.h"
 #include "../util/log.h"
@@ -274,12 +275,10 @@ static void hook_register_set(np_hid_user_device_t dev, np_set_report_block_t bl
     orig_register_set(dev, wrap);
 }
 
-static int rebind(const struct mach_header_64 *mh, intptr_t slide, const char *sym, void *replace, void **orig) {
-    char import[64];
-    snprintf(import, sizeof import, "_%s", sym);
-    *orig = dlsym(RTLD_DEFAULT, sym);
-    if (*orig && np_rebind_import(mh, slide, import, replace) > 0) return 1;
-    NP_WARN("[rumble] %s not rebound, rumble stays off", sym);
+static int redirect(const struct mach_header_64 *mh, intptr_t slide, const char *sym, void *replace,
+                    void **orig, int direct_ok) {
+    if (np_redirect_import(mh, slide, sym, replace, orig, direct_ok)) return 1;
+    NP_WARN("[rumble] %s not redirected, rumble stays off", sym);
     return 0;
 }
 
@@ -380,8 +379,9 @@ void np_hooks_rumble_install(const struct mach_header_64 *mh, intptr_t slide) {
         NP_WARN("[rumble] IOKit has no virtual device calls, rumble stays off");
         return;
     }
-    if (!rebind(mh, slide, DTOR_SYM, (void *)hook_thread_dtor, (void **)&orig_thread_dtor)
-        || !rebind(mh, slide, SETNAME_SYM, (void *)hook_set_name, (void **)&orig_set_name))
+    // Missing even one destructor call leaves g_thread dangling.
+    if (!redirect(mh, slide, DTOR_SYM, (void *)hook_thread_dtor, (void **)&orig_thread_dtor, 0)
+        || !redirect(mh, slide, SETNAME_SYM, (void *)hook_set_name, (void **)&orig_set_name, 1))
         return;
     if (DobbyHook((void *)orig_set_active, (void *)hook_set_active, (void **)&orig_set_active) != 0) {
         NP_WARN("[rumble] SetActive not hooked, rumble stays off");

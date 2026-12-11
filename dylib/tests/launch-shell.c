@@ -5,12 +5,13 @@
 int   np_log_level = 0;
 FILE *np_log_file  = NULL;
 
-static int rebind_rc = -1;
+static int redirect_ok = -1;
 
-int np_rebind_import(const struct mach_header_64 *mh, intptr_t slide,
-                     const char *symbol, void *replacement) {
-    (void)mh; (void)slide; (void)symbol; (void)replacement;
-    return rebind_rc;
+int np_redirect_import(const struct mach_header_64 *mh, intptr_t slide, const char *symbol,
+                       void *target, void **original, int direct_ok) {
+    (void)mh; (void)slide; (void)target; (void)direct_ok;
+    if (redirect_ok > 0) *original = dlsym(RTLD_DEFAULT, symbol);
+    return redirect_ok;
 }
 
 int fake_parse_shell(const char *cmd, void *argv, int max, const char **rest)
@@ -254,25 +255,25 @@ int main(void) {
     keeps("--cwd client_pc\\root\\bin\\pc", "--cwd client_pc\\root\\bin\\pc", NULL);
     np_shell_wrapped = 1;
 
-    printf("== the shell is used only when an import slot was rebound ==\n");
-    int rcs[] = { -1, 0, 1, 2 };
+    printf("== the shell is used only when the import was redirected ==\n");
+    int rcs[] = { 0, 1 };
     for (size_t i = 0; i < sizeof(rcs) / sizeof(rcs[0]); i++) {
-        rebind_rc        = rcs[i];
+        redirect_ok        = rcs[i];
         np_shell_wrapped = -1;
         np_hooks_launch_install(NULL, 0);
         if (np_shell_wrapped != (rcs[i] > 0)
             || np_hooks_launch_count() != (rcs[i] > 0 ? 1 : 0)) {
-            printf("FAIL rebind rc=%d left np_shell_wrapped=%d, %d hook(s)\n",
+            printf("FAIL redirect %d left np_shell_wrapped=%d, %d hook(s)\n",
                    rcs[i], np_shell_wrapped, np_hooks_launch_count());
             failures++;
         } else {
-            printf("  ok    rebind rc=%d, wrapped=%d, %d hook(s)\n",
+            printf("  ok    redirect %d, wrapped=%d, %d hook(s)\n",
                    rcs[i], np_shell_wrapped, np_hooks_launch_count());
         }
     }
 
     printf("== NOTPROTON_DISABLE=launch turns off the shell and the backslash hook ==\n");
-    rebind_rc        = 1;
+    redirect_ok        = 1;
     np_shell_wrapped = 0;
     launch_disabled  = 1;
     np_hooks_launch_install(NULL, 0);

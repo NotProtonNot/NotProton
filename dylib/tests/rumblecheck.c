@@ -5,6 +5,8 @@
 #include <stdio.h>
 
 int DobbyHook(void *address, void *replace_call, void **origin_call) { return -1; }
+int np_redirect_import(const struct mach_header_64 *mh, intptr_t slide, const char *symbol,
+                       void *target, void **original, int direct_ok) { return 0; }
 
 #define TEXT_MAX 0x8000
 #define TVN      20
