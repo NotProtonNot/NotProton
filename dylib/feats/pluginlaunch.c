@@ -86,7 +86,8 @@ typedef struct { np_conf_rec_t *list; int count; } recs_t;
 static const char *rec_take(const np_conf_rec_t *rec, void *ctx, const char **detail) {
     (void)detail;
     recs_t *recs = ctx;
-    recs->list[recs->count++] = *rec;
+    if (!np_conf_rec_copy(&recs->list[recs->count], rec)) return NP_CONF_NO_MEMORY;
+    recs->count++;
     return NULL;
 }
 
@@ -159,7 +160,7 @@ static int launch_entries(uint32_t appid, FILE *json, const char *want, pick_row
             fputc('}', json);
         }
     }
-    free(list);
+    np_conf_recs_free(list, count);
     return found;
 }
 
@@ -176,7 +177,7 @@ static void present_rows(uint32_t appid, FILE *json) {
         if (written++) fputc(',', json);
         json_str(json, list[r].id, strlen(list[r].id));
     }
-    free(list);
+    np_conf_recs_free(list, count);
 }
 
 static char *json_array(uint32_t appid, int present) {

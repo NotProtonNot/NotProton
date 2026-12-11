@@ -22,9 +22,9 @@ static const np_conf_spec_t kPlugin[] = {
     { "choice", 16, 0 },
     { "min", 1, 0 },
     { "max", 1, 0 },       { "step", 1, 0 },        { "default", 1, 0 },
-    { "suffix", 1, 0 },    { "hide_crossover", 1, 0 }, { "apps", 16, 0 },
+    { "suffix", 1, 0 },    { "hide_crossover", 1, 0 }, { "apps", 128, 0 },
     { "patch", 16, 0 },    { "variants", 8, 0 },    { "group", 1, 0 },
-    { "improves", 16, 0 },  { "needed_for", 16, 0 }, { "launcher", 1, 0 },
+    { "improves", 128, 0 }, { "needed_for", 128, 0 }, { "launcher", 1, 0 },
     { "launch", 16, 0 },     { "present", 16, 0 },
     { "prelaunch", 1, 0 },   { "postexit", 1, 0 },    { "name", 1, 0 },
     { "graphics_backends", 1, 0 }, { "processes", 8, 0 },
@@ -52,17 +52,49 @@ static const np_conf_spec_t *conf_spec(np_conf_kind kind, const char *name) {
     return NULL;
 }
 
+int np_conf_rec_copy(np_conf_rec_t *dst, const np_conf_rec_t *src) {
+    memset(dst, 0, sizeof(*dst));
+    if (src->kvlen && !(dst->kv = malloc((size_t)src->kvlen))) return 0;
+    memcpy(dst->id, src->id, sizeof(dst->id));
+    if (src->kvlen) memcpy(dst->kv, src->kv, (size_t)src->kvlen);
+    dst->nkv = src->nkv;
+    dst->kvlen = dst->kvcap = src->kvlen;
+    return 1;
+}
+
+static void conf_rec_free(np_conf_rec_t *rec) {
+    free(rec->kv);
+    memset(rec, 0, sizeof(*rec));
+}
+
+void np_conf_recs_free(np_conf_rec_t *list, int count) {
+    if (!list) return;
+    for (int i = 0; i < count; i++) free(list[i].kv);
+    free(list);
+}
+
+// *iter is a byte offset into kv.
 int np_conf_next(const np_conf_rec_t *rec, int *iter, const char **name, const char **value) {
-    const char *p = rec->kv;
-    if (*iter >= rec->nkv) return 0;
-    for (int i = 0; i < *iter; i++) {
-        p += strlen(p) + 1;
-        p += strlen(p) + 1;
-    }
+    if (*iter < 0 || *iter >= rec->kvlen) return 0;
+    const char *p = rec->kv + *iter;
     *name = p;
     *value = p + strlen(p) + 1;
-    (*iter)++;
+    *iter = (int)(*value + strlen(*value) + 1 - rec->kv);
     return 1;
+}
+
+static const char *conf_room(np_conf_rec_t *rec, size_t need) {
+    size_t want = (size_t)rec->kvlen + need;
+    if (want > NP_CONF_ROW_MAX) return NP_CONF_ROW_LONG;
+    if (want <= (size_t)rec->kvcap) return NULL;
+    size_t cap = rec->kvcap ? (size_t)rec->kvcap : 512;
+    while (cap < want) cap *= 2;
+    if (cap > NP_CONF_ROW_MAX) cap = NP_CONF_ROW_MAX;
+    char *grown = realloc(rec->kv, cap);
+    if (!grown) return NP_CONF_NO_MEMORY;
+    rec->kv = grown;
+    rec->kvcap = (int)cap;
+    return NULL;
 }
 
 const char *np_conf_get(const np_conf_rec_t *rec, const char *name) {
@@ -578,7 +610,7 @@ static void conf_read_file(const char *path, const char *shown, np_conf_kind kin
     char unknown[64];
     np_conf_rec_t rec;
     const char *code = NULL, *detail = NULL;
-    int seen_header = 0;
+    int seen_header = 0, dropped = 0;
     FILE *fp;
 
     if (!(fp = fopen(path, "r"))) {
@@ -599,10 +631,9 @@ static void conf_read_file(const char *path, const char *shown, np_conf_kind kin
         size_t len = strcspn(line, "\n");
 
         if (len >= NP_CONF_LINE) {
-            rec.id[0] = 0;
             if (sink->refused) sink->refused(shown, NP_CONF_LINE_LONG, NULL, ctx);
-            fclose(fp);
-            return;
+            dropped = 1;
+            break;
         }
         line[len] = 0;
         while (conf_space(*k)) k++;
@@ -633,8 +664,8 @@ static void conf_read_file(const char *path, const char *shown, np_conf_kind kin
         if (!(eq = strchr(k, '='))) continue;
         if (!seen_header) {
             if (sink->refused) sink->refused(shown, NP_CONF_NO_HEADER, NULL, ctx);
-            fclose(fp);
-            return;
+            dropped = 1;
+            break;
         }
         if (code) continue;   // record already refused, skip to the next header
         *eq = 0;
@@ -656,8 +687,7 @@ static void conf_read_file(const char *path, const char *shown, np_conf_kind kin
             detail = spec->name;
             continue;
         }
-        if (rec.kvlen + (int)strlen(spec->name) + (int)strlen(v) + 2 > (int)sizeof(rec.kv)) {
-            code = NP_CONF_ROW_LONG;
+        if ((code = conf_room(&rec, strlen(spec->name) + strlen(v) + 2))) {
             detail = spec->name;
             continue;
         }
@@ -667,7 +697,8 @@ static void conf_read_file(const char *path, const char *shown, np_conf_kind kin
         rec.kvlen += (int)strlen(v) + 1;
         rec.nkv++;
     }
-    conf_emit(&rec, kind, code, detail, sink, ctx, seen);
+    if (!dropped) conf_emit(&rec, kind, code, detail, sink, ctx, seen);
+    conf_rec_free(&rec);
     fclose(fp);
 }
 

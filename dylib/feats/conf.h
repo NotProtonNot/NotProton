@@ -5,20 +5,25 @@
 
 #define NP_CONF_LINE     2048
 #define NP_CONF_ID_MAX    192
-#define NP_CONF_REC_BUF  4096   // a record's fields, names and values together
+#define NP_CONF_ROW_MAX  65536  // a record's fields, names and values together
 #define NP_CONF_RECORDS_MAX 512  // per directory, counted across its files
 
 typedef enum { NP_CONF_PLUGIN, NP_CONF_VARIANT } np_conf_kind;
 
 // One record's fields in the order they were read, as "name\0value\0" pairs.
 typedef struct {
-    char id[NP_CONF_ID_MAX];
-    char kv[NP_CONF_REC_BUF];
-    int  nkv;
-    int  kvlen;
+    char  id[NP_CONF_ID_MAX];
+    char *kv;
+    int   nkv;
+    int   kvlen;
+    int   kvcap;
 } np_conf_rec_t;
 
-// Walks a record's fields. Returns 0 when there are no more.
+// Returns 0 when out of memory, leaving dst empty.
+int np_conf_rec_copy(np_conf_rec_t *dst, const np_conf_rec_t *src);
+void np_conf_recs_free(np_conf_rec_t *list, int count);
+
+// Walks a record's fields. *iter starts at 0. Returns 0 when there are no more.
 int np_conf_next(const np_conf_rec_t *rec, int *iter, const char **name, const char **value);
 // The first value of a field, or NULL. Fields that may repeat have more than one.
 const char *np_conf_get(const np_conf_rec_t *rec, const char *name);
@@ -74,5 +79,6 @@ void np_conf_read_dir(const char *dir, const char *shown_dir, np_conf_kind kind,
 #define NP_CONF_BAD_TYPE      "bad-type"
 #define NP_CONF_SLIDER_SHAPE  "slider-shape"
 #define NP_CONF_BAD_DEFAULT   "bad-default"
+#define NP_CONF_NO_MEMORY     "out-of-memory"
 
 #endif

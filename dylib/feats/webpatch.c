@@ -375,7 +375,8 @@ typedef struct { np_conf_rec_t *list; int count; np_refused_t *why; } feat_ctx_t
 static const char *feat_take(const np_conf_rec_t *rec, void *ctx, const char **detail) {
     feat_ctx_t *fc = ctx;
     (void)detail;
-    fc->list[fc->count++] = *rec;
+    if (!np_conf_rec_copy(&fc->list[fc->count], rec)) return NP_CONF_NO_MEMORY;
+    fc->count++;
     return NULL;
 }
 
@@ -683,7 +684,7 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
     np_out_t ready = { 0 }, rows = { 0 };
     int n = 0, wrote = 0, ok_all = 0;
 
-    // 4K a record, too much for the stack of a thread Steam owns.
+    // 512 records, too much for the stack of a thread Steam owns.
     if (!(list = calloc(NP_CONF_RECORDS_MAX, sizeof(*list)))) return 0;
     n = feat_load(home, list, why);
     if (!out_put(&ready, "{", 1) || !out_put(&rows, "[", 1)) goto done;
@@ -797,7 +798,7 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
 done:
     free(ready.buf);
     free(rows.buf);
-    free(list);
+    np_conf_recs_free(list, n);
     return ok_all;
 }
 
@@ -845,10 +846,10 @@ typedef struct {
     char variant[NP_VAR_STR];
     char src[1024];
     char dst[NP_VAR_STR];
-    // NUL-separated, so any record conf.c admits fits.
-    char builds[NP_CONF_REC_BUF];
-    char removes[NP_CONF_REC_BUF];
-    char apps[NP_CONF_REC_BUF];
+    // NUL-separated, ended by an empty string.
+    char *builds;
+    char *removes;
+    char *apps;
 } np_var_t;
 
 // The graphics backend whose folder a variant replaces, so the Graphics dropdown can offer it.
@@ -1168,34 +1169,53 @@ static int var_apple_hit(const np_var_t *v, const char *runner, const char *rel,
 
 typedef struct { np_var_t *list; int count; const char *home; np_refused_t *why; } var_ctx_t;
 
+static int var_add(char **list, size_t *len, const char *val) {
+    size_t n = strlen(val) + 1;
+    char *grown = realloc(*list, *len + n + 1);
+    if (!grown) return 0;
+    memcpy(grown + *len, val, n);
+    *len += n;
+    grown[*len] = 0;
+    *list = grown;
+    return 1;
+}
+
+static void var_free(np_var_t *v) {
+    free(v->builds);
+    free(v->removes);
+    free(v->apps);
+}
+
 static const char *var_take(const np_conf_rec_t *rec, void *ctx, const char **detail) {
     var_ctx_t *vc = ctx;
     np_var_t *v = &vc->list[vc->count];
     const char *n, *val;
     size_t nb = 0, nr = 0, na = 0;
-    int it = 0;
+    int it = 0, ok = 1;
 
     memset(v, 0, sizeof(*v));
+    if (!(v->builds = calloc(1, 1)) || !(v->removes = calloc(1, 1)) || !(v->apps = calloc(1, 1))) {
+        var_free(v);
+        return NP_CONF_NO_MEMORY;
+    }
     snprintf(v->name, sizeof(v->name), "%s", rec->id);
-    while (np_conf_next(rec, &it, &n, &val)) {
+    while (ok && np_conf_next(rec, &it, &n, &val)) {
         if (strcmp(n, "label") == 0) snprintf(v->label, sizeof(v->label), "%s", val);
         else if (strcmp(n, "variant") == 0) snprintf(v->variant, sizeof(v->variant), "%s", val);
         else if (strcmp(n, "src") == 0) {
             if (!np_conf_home_path(v->src, sizeof(v->src), vc->home, val)) {
+                var_free(v);
                 *detail = "src";
                 return NP_CONF_BAD_VALUE;
             }
         } else if (strcmp(n, "dst") == 0) snprintf(v->dst, sizeof(v->dst), "%s", val);
-        else if (strcmp(n, "build") == 0) {
-            memcpy(v->builds + nb, val, strlen(val) + 1);
-            nb += strlen(val) + 1;
-        } else if (strcmp(n, "remove") == 0) {
-            memcpy(v->removes + nr, val, strlen(val) + 1);
-            nr += strlen(val) + 1;
-        } else if (strcmp(n, "apps") == 0) {
-            memcpy(v->apps + na, val, strlen(val) + 1);
-            na += strlen(val) + 1;
-        }
+        else if (strcmp(n, "build") == 0) ok = var_add(&v->builds, &nb, val);
+        else if (strcmp(n, "remove") == 0) ok = var_add(&v->removes, &nr, val);
+        else if (strcmp(n, "apps") == 0) ok = var_add(&v->apps, &na, val);
+    }
+    if (!ok) {
+        var_free(v);
+        return NP_CONF_NO_MEMORY;
     }
     if (!*v->label) snprintf(v->label, sizeof(v->label), "%s", v->name);
     if (!*v->variant) snprintf(v->variant, sizeof(v->variant), "%s", v->name);
@@ -1227,7 +1247,7 @@ static char *var_rows(const char *home, const var_tools_t *vt, int quiet, np_ref
     np_out_t rows = { 0 };
     char runners[2048];
     char *ret = NULL;
-    int n, wrote = 0;
+    int n = 0, wrote = 0;
 
     if (!home || !(list = calloc(NP_CONF_RECORDS_MAX, sizeof(*list)))) return NULL;
     n = var_load(home, list, why);
@@ -1292,6 +1312,7 @@ static char *var_rows(const char *home, const var_tools_t *vt, int quiet, np_ref
     ret = out_take(&rows);
 done:
     free(rows.buf);
+    for (int i = 0; i < n; i++) var_free(&list[i]);
     free(list);
     return ret;
 }
