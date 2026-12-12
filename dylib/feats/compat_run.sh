@@ -3626,6 +3626,7 @@ if [ -n "\$NOTPROTON_FEATURE_DYLIBS" ]; then
 fi
 [ -n "\$NOTPROTON_GAME_CWD" ] && cd "\$NOTPROTON_GAME_CWD"
 $(if [ -n "$np_4k" ] && [ -x "$ownlaunch" ]; then
+  # shellcheck disable=SC2016 # $ is for the launcher
   printf '%s\n' 'set -- NOTPROTON_4K_PAGES=1 NOTPROTON_NO_DISCLAIM=1 ${DYLD_INSERT_LIBRARIES:+"DYLD_INSERT_LIBRARIES=$DYLD_INSERT_LIBRARIES"} "$WINELOADER" "$@"'
   printf '%s\n' 'unset DYLD_INSERT_LIBRARIES'
   printf 'exec "%s" "$@"\n' "$ownlaunch"
