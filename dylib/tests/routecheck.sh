@@ -6,6 +6,10 @@ SRC="${1:-$(dirname "$0")/../feats/compat_run.sh}"
 
 body=$(sed -n '/^target="\$1"$/,/^fi$/p' "$SRC")
 [ -n "$body" ] || { echo "FAIL: the launch routing not found in $SRC"; exit 1; }
+loader=$(sed -n '/^np_loader() {$/,/^}$/p' "$SRC")
+[ -n "$loader" ] || { echo "FAIL: np_loader not found in $SRC"; exit 1; }
+body="$loader
+$body"
 case "$body" in
   *'case "$verb" in'*) ;;
   *) echo "FAIL: the routing no longer decides on the verb"; exit 1 ;;
