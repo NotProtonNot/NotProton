@@ -2421,11 +2421,10 @@ winebus_lines() {
 }
 
 # High Resolution doubles LogPixels and turning it off halves it.
-# NOTPROTON_RETINA_DPI=0 leaves it alone, since Wine shrinks the screen for games that are not DPI aware.
+# NOTPROTON_RETINA_DPI=0 never doubles it (Wine shrinks non-DPI-aware games) and undoes a doubling left at 192 or more.
 plan_logpixels() {
   dpi_value=""
   new_dpi=""
-  [ "${NOTPROTON_RETINA_DPI-}" != 0 ] || return 0
   dpi_registry=/dev/null
   [ ! -f "$WINEPREFIX/user.reg" ] || dpi_registry="$WINEPREFIX/user.reg"
   read -r retina_was dpi <<EOF
@@ -2446,9 +2445,9 @@ EOF
       s && $0 ~ /^"logpixels"=dword:[0-9a-f]+$/ && length($0) <= 26 { print substr($0, 19); exit }' "$WINEPREFIX/system.reg")
   dpi=$((0x${dpi:-0}))
   [ "$dpi" -gt 0 ] || dpi=96
-  if [ "$NOTPROTON_RETINA" = "1" ]; then
+  if [ "$NOTPROTON_RETINA" = "1" ] && [ "${NOTPROTON_RETINA_DPI-}" != 0 ]; then
     [ "$retina_was" = 1 ] && [ "$dpi" -ge 110 ] || [ "$dpi" -gt 2147483647 ] || new_dpi=$((dpi * 2))
-  elif [ "$retina_was" = 1 ]; then
+  elif [ "$retina_was" = 1 ] && { [ "${NOTPROTON_RETINA_DPI-}" != 0 ] || [ "$dpi" -ge 192 ]; }; then
     new_dpi=$((dpi / 2))
     [ "$new_dpi" -ge 96 ] || new_dpi=96
   fi
