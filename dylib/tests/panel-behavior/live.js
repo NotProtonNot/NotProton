@@ -98,7 +98,7 @@ function page(form, reply) {
           .map(name => ({ name, is_active: name === active })) } }, () => {}], id);
       await settle();
     };
-    const fex = ns => labels(ns).includes('FEX');
+    const fex = ns => labels(ns).includes('CPU Emulation');
     const shown = ns => labels(ns).includes('MSync');
     assert(!shown(show()), `${form}: no tool, no panel`);
     await pick('notproton-fex');

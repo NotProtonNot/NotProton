@@ -2088,6 +2088,13 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npCx&&app>=2147483648&&fex&&(0," RT ".jsx)(" BARREL ".XY,{label:npL(\"Steam Overlay\",\"Steam Overlay\",\"Steam Overlay\")," \
     "children:(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:npL(\"Enable Steam Overlay and Steam Input for non-Steam games\",\"Enable Steam Overlay and Steam Input for non-Steam games\",\"Enable Steam Overlay and Steam Input for non-Steam games\")," \
     "checked:\"1\"===G(\"NOTPROTON_FEX_OVERLAY\"),onChange:v=>s([[\"NOTPROTON_FEX_OVERLAY\",v?\"1\":\"\"]])},\"NOTPROTON_FEX_OVERLAY\")},\"ovl\")," \
+    "npCx&&fex&&(0," RT ".jsxs)(" BARREL ".XY,{label:npL(\"CPU Emulation\",\"CPU Emulation\",\"CPU Emulation\")," \
+    "children:[xa&&(0," RT ".jsx)(" BARREL ".Vb,{label:\"Emulation\",bMatchWidth:!1," \
+    "rgOptions:[{data:\"\",label:npL(\"Automatic\",\"自动\",\"Automatico\")},{data:\"fex\",label:\"FEX\"},{data:\"crossarch\",label:\"CrossArch\"}]," \
+    "selectedOption:\"auto\"===G(\"CX_X86_EMULATOR\")?\"\":G(\"CX_X86_EMULATOR\")," \
+    "onChange:v=>s([[\"CX_X86_EMULATOR\",w(\"CX_X86_EMULATOR\",v.data||\"auto\",\"auto\")]])},\"CX_X86_EMULATOR\")," \
+    "D(\"FEX_X87REDUCEDPRECISION\"," \
+    "\"Reduced x87 Precision (Reducing precision improves game performance, is enabled by default in CrossOver Preview)\")]},\"fex\")," \
     "npCx&&(0," RT ".jsxs)(" BARREL ".XY,{label:npL(\"Graphics\",\"图形\",\"Grafica\"),children:[" \
     "(0," RT ".jsx)(" BARREL ".m,{rgOptions:B,selectedOption:bsel," \
     "onChange:v=>{const{bk,vp}=bpick(v.data);" \
@@ -2128,13 +2135,6 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "\"Lascia che i giochi leggano direttamente i controller (pu\\u00f2 interferire con Steam Input, sconsigliato)\"))," \
     "T(\"NOTPROTON_DISABLE_HIDRAW\",npL(\"Disable hidraw\",\"停用 hidraw\",\"Disattiva hidraw\"))" \
     "]},\"ctl\")," \
-    "npCx&&fex&&(0," RT ".jsxs)(" BARREL ".XY,{label:\"FEX\"," \
-    "children:[xa&&(0," RT ".jsx)(" BARREL ".Vb,{label:\"Emulation\",bMatchWidth:!1," \
-    "rgOptions:[{data:\"\",label:npL(\"Automatic\",\"自动\",\"Automatico\")},{data:\"fex\",label:\"FEX\"},{data:\"crossarch\",label:\"CrossArch\"}]," \
-    "selectedOption:\"auto\"===G(\"CX_X86_EMULATOR\")?\"\":G(\"CX_X86_EMULATOR\")," \
-    "onChange:v=>s([[\"CX_X86_EMULATOR\",w(\"CX_X86_EMULATOR\",v.data||\"auto\",\"auto\")]])},\"CX_X86_EMULATOR\")," \
-    "D(\"FEX_X87REDUCEDPRECISION\"," \
-    "\"Reduced x87 Precision (Reducing precision improves game performance, is enabled by default in CrossOver Preview)\")]},\"fex\")," \
     "npCx&&(0," RT ".jsxs)(" BARREL ".XY,{label:npL(\"Miscellaneous\",\"Miscellaneous\",\"Miscellaneous\"),children:[" \
     "(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:npL(\"Disable macOS Game Mode\",\"Disable macOS Game Mode\",\"Disable macOS Game Mode\")," \
     "checked:\"0\"===G(\"NOTPROTON_GAME_MODE\"),onChange:v=>s([[\"NOTPROTON_GAME_MODE\",w(\"NOTPROTON_GAME_MODE\",v?\"0\":\"1\",\"1\")]])},\"NOTPROTON_GAME_MODE\")," \

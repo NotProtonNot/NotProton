@@ -30,7 +30,7 @@ for (const form of Object.keys(FORMS)) {
          `D3DMetal is ${fex ? 'not ' : ''}offered (${backends(r)})`);
     t.ok(toggles(r).includes(AVX) === !fex, `the AVX2 row is ${fex ? 'hidden' : 'shown'}`);
     t.ok(toggles(r).includes(X87) === fex, `the x87 row is ${fex ? 'shown' : 'hidden'}`);
-    t.ok(r.some(x => x.type === 'Section' && x.props.label === 'FEX') === fex,
+    t.ok(r.some(x => x.type === 'Section' && x.props.label === 'CPU Emulation') === fex,
          `the FEX section is ${fex ? 'shown' : 'hidden'}`);
     if (!fex) {
       const avx = ns => ns.find(x => x.type === 'Toggle' && x.props.label === AVX);

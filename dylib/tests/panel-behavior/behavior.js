@@ -368,8 +368,9 @@ for (const form of Object.keys(FORMS)) {
   {
     const { render: PF } = panel(emit, form, undefined, { fexTools: ['notproton-fex'] });
     const fo = sections(walk(PF({ details: details('', { strCompatToolName: 'notproton-fex' }) })));
-    t.ok(fo.indexOf('FEX') > fo.indexOf('Controllers') && fo.indexOf('Miscellaneous') === fo.indexOf('FEX') + 1 &&
-         fo.indexOf('Miscellaneous') === fo.indexOf('Launch') - 1, `under FEX it comes after the FEX section (${fo})`);
+    t.ok(fo.indexOf('CPU') >= 0 && fo.indexOf('Graphics') === fo.indexOf('CPU') + 1 &&
+         fo.indexOf('Miscellaneous') === fo.indexOf('Controllers') + 1 &&
+         fo.indexOf('Miscellaneous') === fo.indexOf('Launch') - 1, `under FEX, CPU Emulation sits right above Graphics (${fo})`);
   }
   t.ok(gm('').props.checked === false && gm('NOTPROTON_GAME_MODE=0').props.checked === true, 'the Game Mode row reads the opt-out');
   written.length = 0;
