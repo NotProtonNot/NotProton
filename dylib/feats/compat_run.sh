@@ -2421,8 +2421,7 @@ winebus_lines() {
 }
 
 # High Resolution doubles LogPixels and turning it off halves it.
-# NOTPROTON_RETINA_DPI=0 never doubles it, since Wine shrinks the screen for games that are not DPI aware,
-# and undoes a doubling an earlier High Resolution launch left behind (192 or more).
+# NOTPROTON_RETINA_DPI=0 never doubles it (Wine shrinks non-DPI-aware games) and undoes a doubling left at 192 or more.
 plan_logpixels() {
   dpi_value=""
   new_dpi=""
