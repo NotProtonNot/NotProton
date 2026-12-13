@@ -3,7 +3,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { panel, walk, details, runner, FORMS } = require('./harness');
+const { panel, walk, details, runner, liveList, FORMS } = require('./harness');
 
 const emit = process.argv[2];
 if (!emit) { console.error('usage: fex.js <emit>'); process.exit(2); }
@@ -180,6 +180,7 @@ for (const form of Object.keys(FORMS)) {
     { k: 'NOTPROTON_CXONLY', l: 'Cx', on: '1', rq: '/lib/cx.dylib', ar: 3, ev: ['CX=1'] },
     { k: 'NOTPROTON_BAD', l: 'Bad', on: '1', cw: ['*'], rq: '/lib/bad.dylib', ar: 0 },
     { k: 'NOTPROTON_STAGED', l: 'Staged', on: '1', cw: ['*'], ev: ['ST=1'], rn: 1 },
+    { k: 'NOTPROTON_VR', l: 'Vr', on: '1', cw: ['*'], ev: ['VR_CONFIG_PATH=C:\\vr'] },
   ];
   const globals = { document: { documentElement: { lang: 'en' } },
                     MSCXLive: { s: 0, r: {}, f, v: [], m: ['fexmac'] } };
@@ -199,9 +200,41 @@ for (const form of Object.keys(FORMS)) {
   t.ok(choose('/usr/bin/env HUD_PATH=/b NOTPROTON_HUD=1 %command%')
        === '/usr/bin/env NOTPROTON_PLUGIN_LIBS=/lib/libhud.dylib HUD=1 HUD_PATH=/b:/a %command%',
        'a *_PATH variable gets the plugin\'s entry added to it');
+  t.ok(choose("/usr/bin/env VR_CONFIG_PATH='C:\\vr' NOTPROTON_VR=1 %command%")
+       === "/usr/bin/env VR_CONFIG_PATH='C:\\vr' %command%",
+       'a drive path already there is not added a second time');
   t.ok(choose('NOTPROTON_HUD=0 %command%') === '', 'a plugin switched off is not carried');
   t.ok(choose('HUD_POS=br NOTPROTON_ENV_HUD_POS=tl %command%') === 'HUD_POS=br %command%',
        'a value already saved under its own name wins');
+  failed += t.failed;
+}
+
+for (const form of Object.keys(FORMS)) {
+  const P = JSON.stringify([
+    { k: 'NOTPROTON_VR', l: 'Vr', on: '1', off: '', dep: '', d: '', cw: ['*'],
+      ev: ['VR_CONFIG_PATH=C:\\ProgramData\\xrizer'] },
+    { k: 'NOTPROTON_VR2', l: 'Vr2', on: '1', off: '', dep: '', d: '', cw: ['*'],
+      ev: ['VR_CONFIG_PATH=C:\\a;D:\\b'] },
+    { k: 'NOTPROTON_LAYER', l: 'Layer', on: '1', off: '', dep: '', d: '', cw: ['*'],
+      ev: ['VK_LAYER_PATH=/new'] },
+  ]).replace(/"(\w+)":/g, '$1:');
+  const { render, written } = panel(emit, form, liveList(P, ['fexmac']), { feats: P });
+  const t = runner(`${form}, Windows paths in *_PATH`);
+  const row = (l, o) => walk(render({ details: details(o, { strCompatToolName: 'fexmac' }) }))
+    .find(x => x.props && x.props.label === l);
+  const flip = (l, o, v) => { written.length = 0; row(l, o).props.onChange(v); return written.at(-1).opts; };
+  const on = "/usr/bin/env VR_CONFIG_PATH='C:\\ProgramData\\xrizer' %command%";
+  t.ok(flip('Vr', '', true) === on, 'turning it on writes the drive path whole');
+  t.ok(row('Vr', on).props.checked === true, 'and it reads back as on');
+  t.ok(flip('Vr', on, true) === on, 'turning it on again adds no second copy');
+  t.ok(flip('Vr', on, false) === '', 'turning it off leaves nothing behind');
+  t.ok(flip('Vr', "/usr/bin/env VR_CONFIG_PATH='C:\\ProgramData\\xrizer:C:\\ProgramData\\xrizer' %command%", true)
+       === on, 'a value doubled by the old split is cleaned up');
+  const list = "/usr/bin/env VR_CONFIG_PATH='C:\\a;D:\\b' %command%";
+  t.ok(row('Vr2', list).props.checked === true, 'a ; list with drive letters reads as on');
+  t.ok(flip('Vr2', list, false) === '', 'and turning it off leaves nothing behind');
+  t.ok(flip('Layer', '/usr/bin/env VK_LAYER_PATH=/old %command%', true)
+       === '/usr/bin/env VK_LAYER_PATH=/old:/new %command%', 'a Unix list still splits at its colons');
   failed += t.failed;
 }
 
