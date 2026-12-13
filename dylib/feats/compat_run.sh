@@ -2457,8 +2457,36 @@ EOF
 video_lines() {
   [ "$verb" = waitforexitandrun ] || return 0
   printf '%s\r\n' '[HKEY_CURRENT_USER\Software\Wine\Mac Driver]' "$retina_line" ''
+  [ -z "$highdpi_value" ] \
+    || printf '%s\r\n' '[HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers]' "$highdpi_value" ''
   [ -n "$dpi_value" ] || return 0
   printf '%s\r\n' '[HKEY_CURRENT_USER\Control Panel\Desktop]' "$dpi_value" ''
+}
+
+# From CrossOver 27 build 41428, Wine shrinks games that aren't DPI aware once LogPixels is doubled.
+highdpi_wanted() {
+  [ "$NOTPROTON_RETINA" = "1" ] && [ "${NOTPROTON_RETINA_DPI-}" != 0 ] || return 1
+  highdpi_build=${np_build%%-*}
+  case "$highdpi_build" in ''|*[!0-9.]*|*.*.*.*.*) return 1 ;; *.*.*.*) ;; *) return 1 ;; esac
+  [ "${highdpi_build%%.*}" -ge 27 ] && [ "${highdpi_build##*.}" -ge 41428 ]
+}
+
+plan_highdpi() {
+  highdpi_file="$STEAM_COMPAT_DATA_PATH/notproton-highdpi-aware"
+  highdpi_value=""
+  highdpi_want=0
+  [ -n "$STEAM_COMPAT_DATA_PATH" ] && [ ! -L "$highdpi_file" ] || return 1
+  highdpi_now=""
+  [ ! -f "$WINEPREFIX/user.reg" ] || highdpi_now=$(LC_ALL=C awk '
+      /^\[/ { s = index(tolower($0), "[software\\\\microsoft\\\\windows nt\\\\currentversion\\\\appcompatflags\\\\layers]") == 1; next }
+      s { sub(/\r$/, "") }
+      s && /^@=/ { print ($0 == "@=\"~ HIGHDPIAWARE\"") ? "set" : "other"; exit }' "$WINEPREFIX/user.reg")
+  if highdpi_wanted; then
+    highdpi_want=1
+    [ -n "$highdpi_now" ] || highdpi_value='@="~ HIGHDPIAWARE"'
+  elif [ -f "$highdpi_file" ] && [ "$highdpi_now" = set ]; then
+    highdpi_value='@=-'
+  fi
 }
 
 prefix_up_to_date() {
@@ -2552,8 +2580,19 @@ import_prefix_settings() {
     echo "=== could not track DisableHidraw, leaving it as it is ===" >> "$log" 2>&1 || true
   fi
   # Steam sends install scripts no launch options, so they keep the game's video settings.
+  highdpi_value=""
+  highdpi_planned=0
   if [ "$verb" = waitforexitandrun ]; then
     plan_logpixels 2>/dev/null || dpi_value=""
+    if plan_highdpi 2>/dev/null; then
+      highdpi_planned=1
+      if [ "$highdpi_want" = 1 ] && [ -n "$highdpi_value" ]; then
+        : > "$highdpi_file" 2>/dev/null || highdpi_value=""
+      fi
+    else
+      highdpi_value=""
+      echo "=== could not track the HIGHDPIAWARE layer, leaving it as it is ===" >> "$log" 2>&1 || true
+    fi
   fi
   settings_file=$(mktemp "$WINEPREFIX/drive_c/notproton-settings.XXXXXX" 2>/dev/null) \
     || settings_file=""
@@ -2596,6 +2635,15 @@ import_prefix_settings() {
   fi
   if [ "$import_status" -eq 0 ] && [ -n "$dpi_value" ]; then
     echo "video: LogPixels=$new_dpi" >> "$log" 2>&1 || true
+  fi
+  if [ "$import_status" -eq 0 ] && [ "$highdpi_planned" -eq 1 ] \
+    && { [ "$highdpi_want" = 0 ] || [ "$highdpi_now" = other ]; }; then
+    rm -f "$highdpi_file"
+  fi
+  if [ "$import_status" -eq 0 ] && [ -n "$highdpi_value" ]; then
+    echo "video: HIGHDPIAWARE layer $([ "$highdpi_want" = 1 ] && echo set || echo removed)" >> "$log" 2>&1 || true
+  elif [ "$highdpi_planned" -eq 1 ] && [ "$highdpi_want" = 1 ] && [ "$highdpi_now" = other ]; then
+    echo "=== AppCompatFlags\\Layers already has a default, leaving it as it is ===" >> "$log" 2>&1 || true
   fi
   if [ "$import_status" -eq 0 ] && [ "$controllers_planned" -eq 1 ]; then
     write_owned_controllers "$controllers_wanted" 2>/dev/null || true

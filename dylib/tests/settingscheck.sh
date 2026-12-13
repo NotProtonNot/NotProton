@@ -10,7 +10,7 @@ wrapper=$(sed -n '/^without_lock_fds() {$/,/^}$/p' "$SRC")
 [ -n "$wrapper" ] || { echo "FAIL: without_lock_fds not found in $SRC"; exit 1; }
 helpers=""
 for helper in controller_ids ids_without hidraw_lines write_owned_controllers plan_hidden_controllers \
-	plan_disable_hidraw winebus_lines plan_logpixels video_lines prefix_up_to_date \
+	plan_disable_hidraw winebus_lines plan_logpixels video_lines highdpi_wanted plan_highdpi prefix_up_to_date \
 	settings_already_applied; do
 	part=$(sed -n "/^$helper() {\$/,/^}\$/p" "$SRC")
 	[ -n "$part" ] || { echo "FAIL: $helper not found in $SRC"; exit 1; }
@@ -42,6 +42,8 @@ settings() {
 		'[HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Windows NT\CurrentVersion\AeDebug]' '"Auto"="0"' '' \
 		'[HKEY_CURRENT_USER\Software\Wine\WineDbg]' '"ShowCrashDialog"=dword:00000000' ''
 	[ -z "$1" ] || printf '%s\r\n' '[HKEY_CURRENT_USER\Software\Wine\Mac Driver]' "$1" ''
+	[ -z "${3-}" ] \
+		|| printf '%s\r\n' '[HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers]' "$3" ''
 	[ -z "$2" ] || printf '%s\r\n' '[HKEY_CURRENT_USER\Control Panel\Desktop]' "\"LogPixels\"=dword:$2" ''
 	printf '%s\r\n' '[HKEY_LOCAL_MACHINE\Software\Classes\steam]' '"URL Protocol"=""' '' \
 		'[HKEY_LOCAL_MACHINE\Software\Classes\steam\shell\open\command]' \
@@ -82,7 +84,7 @@ run_in() {
 		SDL_GAMECONTROLLER_IGNORE_DEVICES="${IGNORE-}" \
 		SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT="${EXCEPT-}" \
 		NOTPROTON_RAW_CONTROLLERS="${RAW-}" NOTPROTON_DISABLE_HIDRAW="${HIDRAW-}" \
-		NOTPROTON_RETINA_DPI="${DPI-}" verb="${VERB-waitforexitandrun}" \
+		NOTPROTON_RETINA_DPI="${DPI-}" np_build="${BUILD-}" verb="${VERB-waitforexitandrun}" \
 		FAKE_STATUS="$2" FAKE_CALLS="$case_dir/calls" FAKE_IMPORTED="$case_dir/imported" \
 		log="$case_dir/log" body="$body" \
 		sh -ec 'eval "$body"; import_prefix_settings; echo returned' \
@@ -289,6 +291,92 @@ settings '"RetinaMode"=-' 00000060 > "$work/expected"
 same_file "off with NOTPROTON_RETINA_DPI=0 halves 192" "$work/expected" "$case_dir/imported"
 unset DPI
 
+echo "== HIGHDPIAWARE layer"
+SET='@="~ HIGHDPIAWARE"'
+layer_reg() {
+	printf '%s\n' '[Software\\Wine\\Mac Driver] 1791230000' "$1" '' '[Control Panel\\Desktop] 1791230000' "$2" '' > "$case_dir/pfx/user.reg"
+	[ -z "${3-}" ] || printf '%s\n' '[Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers] 1791230000' "$3" '' >> "$case_dir/pfx/user.reg"
+}
+tracked() { [ -f "$case_dir/notproton-highdpi-aware" ] && echo yes || echo no; }
+new_case
+in_registry 057e/2006 057e/2007 057e/2009
+printf '%s\n' 057e/2006 057e/2007 057e/2009 > "$case_dir/notproton-hidden-controllers"
+BUILD=27.0.0.41428-fex
+layer_reg '"RetinaMode"=-' '"LogPixels"=dword:00000060'
+again 1 0
+settings '"RetinaMode"="y"' 000000c0 "$SET" > "$work/expected"
+same_file "41428 sets the layer when High Resolution doubles LogPixels" "$work/expected" "$case_dir/imported"
+is "the layer is tracked" yes "$(tracked)"
+is "both are logged" "video: LogPixels=192
+video: HIGHDPIAWARE layer set" "$(grep video "$case_dir/log")"
+layer_reg '"RetinaMode"="y"' '"LogPixels"=dword:000000c0' "$SET"
+again 1 0
+same_file "a layer already set writes nothing more" "$work/retina-on" "$case_dir/imported"
+is "and stays tracked" yes "$(tracked)"
+VERB=run
+again 0 0
+same_file "a helper leaves the layer alone" "$work/helper" "$case_dir/imported"
+is "and keeps it tracked" yes "$(tracked)"
+unset VERB
+BUILD=27.0.0.41303-fex
+again 1 0
+settings '"RetinaMode"="y"' '' '@=-' > "$work/expected"
+same_file "switching to 41303 removes the layer" "$work/expected" "$case_dir/imported"
+is "and drops the tracking file" no "$(tracked)"
+is "the removal is logged" "video: HIGHDPIAWARE layer removed" "$(grep video "$case_dir/log")"
+layer_reg '"RetinaMode"="y"' '"LogPixels"=dword:000000c0'
+again 1 0
+same_file "41303 without the layer adds nothing" "$work/retina-on" "$case_dir/imported"
+BUILD=27.0.0.41428
+again 1 0
+settings '"RetinaMode"="y"' '' "$SET" > "$work/expected"
+same_file "switching back to 41428 sets it again" "$work/expected" "$case_dir/imported"
+layer_reg '"RetinaMode"="y"' '"LogPixels"=dword:000000c0' "$SET"
+again 0 0
+settings '"RetinaMode"=-' 00000060 '@=-' > "$work/expected"
+same_file "turning High Resolution off removes it" "$work/expected" "$case_dir/imported"
+is "and drops the tracking file" no "$(tracked)"
+layer_reg '"RetinaMode"="y"' '"LogPixels"=dword:000000c0' "$SET"
+: > "$case_dir/notproton-highdpi-aware"
+DPI=0
+again 1 0
+settings '"RetinaMode"="y"' 00000060 '@=-' > "$work/expected"
+same_file "Don't Scale Windows DPI removes it" "$work/expected" "$case_dir/imported"
+unset DPI
+layer_reg '"RetinaMode"="y"' '"LogPixels"=dword:000000c0' "$SET"
+BUILD=27.0.0.41303-fex
+again 1 0
+same_file "a layer the user set stays on 41303" "$work/retina-on" "$case_dir/imported"
+BUILD=27.0.0.41428-fex
+again 1 0
+is "and is not tracked on 41428" no "$(tracked)"
+layer_reg '"RetinaMode"="y"' '"LogPixels"=dword:000000c0' '@="~ WIN7RTM"'
+: > "$case_dir/notproton-highdpi-aware"
+again 1 0
+same_file "another default is left alone" "$work/retina-on" "$case_dir/imported"
+is "and is no longer tracked" no "$(tracked)"
+is "leaving it is logged" '=== AppCompatFlags\Layers already has a default, leaving it as it is ===' "$(grep AppCompat "$case_dir/log")"
+for build in 26.9.0.45000 27.0.0.41303 27.0.0.4142 '' 27.0.0 27.0.0.41428.1 x27.0.0.41428 27.0.0.41428x; do
+	layer_reg '"RetinaMode"="y"' '"LogPixels"=dword:000000c0'
+	BUILD=$build
+	again 1 0
+	same_file "no layer for build '$build'" "$work/retina-on" "$case_dir/imported"
+done
+for build in 27.0.0.41428-fex 27.0.1.41500 28.0.0.42000; do
+	layer_reg '"RetinaMode"="y"' '"LogPixels"=dword:000000c0'
+	BUILD=$build
+	again 1 0
+	settings '"RetinaMode"="y"' '' "$SET" > "$work/expected"
+	same_file "a layer for build $build" "$work/expected" "$case_dir/imported"
+done
+ln -sf /dev/null "$case_dir/notproton-highdpi-aware"
+layer_reg '"RetinaMode"="y"' '"LogPixels"=dword:000000c0'
+again 1 0
+same_file "a linked tracking file writes no layer" "$work/retina-on" "$case_dir/imported"
+is "and is logged" "=== could not track the HIGHDPIAWARE layer, leaving it as it is ===" "$(grep HIGHDPI "$case_dir/log")"
+rm -f "$case_dir/notproton-highdpi-aware"
+unset BUILD
+
 echo "== settings already in the prefix"
 mkdir -p "$work/cx/share/wine"
 : > "$work/cx/share/wine/wine.inf"
@@ -366,6 +454,11 @@ is "a value under HKEY_CURRENT_USER is read from user.reg" applied \
 	"$(check '[HKEY_CURRENT_USER\Software\Wine\WineDbg]' '"ShowCrashDialog"=dword:00000000')"
 is "the same value under HKEY_LOCAL_MACHINE is not" import \
 	"$(check '[HKEY_LOCAL_MACHINE\Software\Wine\WineDbg]' '"ShowCrashDialog"=dword:00000000')"
+printf '%s\n' '[Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers] 1791230000' '@="~ HIGHDPIAWARE"' '' >> "$case_dir/pfx/user.reg"
+is "a default layer already set is applied" applied \
+	"$(check '[HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers]' '@="~ HIGHDPIAWARE"')"
+is "removing a default layer that's still there imports" import \
+	"$(check '[HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers]' '@=-')"
 unset CX_ROOT
 
 if [ "$fails" -eq 0 ]; then
