@@ -273,8 +273,20 @@ again 1 0
 same_file "on with NOTPROTON_RETINA_DPI=0 keeps 96" "$work/retina-on" "$case_dir/imported"
 is "nothing is logged" "" "$(grep video "$case_dir/log")"
 user_reg '"RetinaMode"="y"' '"LogPixels"=dword:000000c0'
+again 1 0
+settings '"RetinaMode"="y"' 00000060 > "$work/expected"
+same_file "on with NOTPROTON_RETINA_DPI=0 undoes an earlier doubling" "$work/expected" "$case_dir/imported"
+is "the undo is logged" "video: LogPixels=96" "$(grep video "$case_dir/log")"
+user_reg '"RetinaMode"="y"' '"LogPixels"=dword:00000060'
+again 1 0
+same_file "on with NOTPROTON_RETINA_DPI=0 at 96 stays 96" "$work/retina-on" "$case_dir/imported"
+user_reg '"RetinaMode"="y"' '"LogPixels"=dword:00000090'
+again 1 0
+same_file "on with NOTPROTON_RETINA_DPI=0 keeps a DPI it never doubled" "$work/retina-on" "$case_dir/imported"
+user_reg '"RetinaMode"="y"' '"LogPixels"=dword:000000c0'
 again 0 0
-same_file "off with NOTPROTON_RETINA_DPI=0 keeps 192" "$work/retina-off" "$case_dir/imported"
+settings '"RetinaMode"=-' 00000060 > "$work/expected"
+same_file "off with NOTPROTON_RETINA_DPI=0 halves 192" "$work/expected" "$case_dir/imported"
 unset DPI
 
 echo "== settings already in the prefix"
