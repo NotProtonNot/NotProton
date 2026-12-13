@@ -337,7 +337,7 @@ struct StatusView: View {
                 )
                 .disabled(!status.isIdle)
                 StatusRow(
-                    title: String(localized: "Fix input when several controllers are connected to Steam Input"),
+                    title: String(localized: "Enable support for multiple simultaneous controllers when using Steam Input"),
                     toggle: inputgen
                 )
                 .disabled(!status.isIdle)

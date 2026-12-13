@@ -67,11 +67,12 @@ static int seal_rx(mach_vm_address_t at, mach_vm_size_t size) {
            mach_vm_protect(self, at, size, FALSE, RX) == KERN_SUCCESS;
 }
 
-// Patches one instruction while the page stays executable.
-static int remap_word(uintptr_t site, uint32_t word) {
+// Patches instructions on one page while the page stays executable.
+static int remap_words(uintptr_t site, const uint32_t *words, size_t n) {
     mach_port_t self = mach_task_self();
     mach_vm_size_t size = (mach_vm_size_t)getpagesize();
     mach_vm_address_t base = site & ~(uintptr_t)(size - 1), at = base, copy = 0;
+    if (site + 4 * n > base + size) return 0;
     mach_vm_size_t region = 0;
     vm_prot_t prot = 0;
     if (!region_at(&at, &region, &prot) || at > base || prot != RX) return 0;
@@ -80,7 +81,7 @@ static int remap_word(uintptr_t site, uint32_t word) {
         mach_vm_deallocate(self, copy, size);
         return 0;
     }
-    memcpy((void *)(uintptr_t)(copy + (site - base)), &word, sizeof word);
+    memcpy((void *)(uintptr_t)(copy + (site - base)), words, 4 * n);
     sys_icache_invalidate((void *)(uintptr_t)copy, (size_t)size);
     vm_prot_t cur = 0, max = 0;
     mach_vm_address_t dst = base;
@@ -90,6 +91,21 @@ static int remap_word(uintptr_t site, uint32_t word) {
              dst == base;
     mach_vm_deallocate(self, copy, size);
     return ok;
+}
+
+int np_patch_code(uintptr_t at, const uint32_t *words, size_t n) {
+    if (!at || (at & 3) || !words || !n) return 0;
+    size_t page = (size_t)getpagesize();
+    while (n) {
+        size_t fit = (page - (at & (page - 1))) / 4;
+        size_t take = n < fit ? n : fit;
+        if (!remap_words(at, words, take) || memcmp((const void *)at, words, 4 * take)) return 0;
+        sys_icache_invalidate((void *)at, 4 * take);
+        at += 4 * take;
+        words += take;
+        n -= take;
+    }
+    return 1;
 }
 
 int np_redirect_code(uintptr_t site, void *target, const char *what) {
@@ -115,7 +131,7 @@ int np_redirect_code(uintptr_t site, void *target, const char *what) {
     sys_icache_invalidate(island, 16);
 
     uint32_t b = a64_enc_b(site, (uintptr_t)island);
-    if (!remap_word(site, b)) {
+    if (!remap_words(site, &b, 1)) {
         NP_WARN("[island] %s: the instruction at 0x%lx cannot be swapped in", what, (unsigned long)site);
         mach_vm_deallocate(mach_task_self(), (mach_vm_address_t)(uintptr_t)island, size);
         return 0;

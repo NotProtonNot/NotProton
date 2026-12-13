@@ -5,6 +5,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Writes `n` instructions at `at` while their pages stay executable, returns 1 on success.
+int np_patch_code(uintptr_t at, const uint32_t *words, size_t n);
+
 // Redirects the instruction at `site` to `target`, returns 1 on success.
 int np_redirect_code(uintptr_t site, void *target, const char *what);
 

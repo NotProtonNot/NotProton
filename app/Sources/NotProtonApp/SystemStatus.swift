@@ -547,12 +547,12 @@ final class SystemStatus {
     }
 
     func setInputgen(_ enabled: Bool) async {
-        await perform(from: enabled ? String(localized: "Turning on the multiple controller fix")
-                                    : String(localized: "Turning off the multiple controller fix")) { _ in
+        await perform(from: enabled ? String(localized: "Turning on support for multiple simultaneous controllers")
+                                    : String(localized: "Turning off support for multiple simultaneous controllers")) { _ in
             try OffSwitch.set(enabled, marker: SupportPaths.inputgenOff)
             return enabled
-                ? String(localized: "The multiple controller fix is on.")
-                : String(localized: "The multiple controller fix is off.")
+                ? String(localized: "Support for multiple simultaneous controllers is on.")
+                : String(localized: "Support for multiple simultaneous controllers is off.")
         }
     }
 

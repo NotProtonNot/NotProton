@@ -1,13 +1,12 @@
 // Fix for Steam Input's virtual Xbox controllers (GamePad-N) clearing each other's input.
 #include "hooks.h"
+#include "../core/island.h"
 #include "../core/macho.h"
 #include "../resolver/anchor.h"
 #include "../util/log.h"
 
 #include <stdint.h>
 #include <string.h>
-
-extern int DobbyCodePatch(void *address, uint8_t *buffer, uint32_t buffer_size);
 
 #define INPUTGEN_TYPE "15CInputGenerator"
 #define VTABLE_MAX    96
@@ -341,7 +340,7 @@ static int plan_patches(const uintptr_t *vtable, uintptr_t text, size_t text_sz,
 }
 
 static int write_words(uintptr_t at, const uint32_t *words, int n) {
-    return DobbyCodePatch((void *)at, (uint8_t *)words, (uint32_t)(sizeof(uint32_t) * (size_t)n)) == 0;
+    return np_patch_code(at, words, (size_t)n);
 }
 
 static int apply(const np_plan_t *plan) {

@@ -1,4 +1,6 @@
+#define np_patch_code test_patch_code
 #include "../hooks/hook_inputgen.c"
+#undef np_patch_code
 
 #include <dlfcn.h>
 #include <libkern/OSCacheControl.h>
@@ -13,21 +15,13 @@ static int g_really_patch;
 static int g_fail_at = -1;
 static int g_writes;
 
-int DobbyCodePatch(void *address, uint8_t *buffer, uint32_t buffer_size) {
-    if (g_writes++ == g_fail_at) return -1;
-    if (g_really_patch) {
-        uintptr_t first = (uintptr_t)address & ~(uintptr_t)(vm_page_size - 1);
-        uintptr_t last = ((uintptr_t)address + buffer_size - 1) & ~(uintptr_t)(vm_page_size - 1);
-        size_t len = last - first + vm_page_size;
-        if (vm_protect(mach_task_self(), first, len, 0, VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY) != KERN_SUCCESS)
-            return -1;
-        memcpy(address, buffer, buffer_size);
-        vm_protect(mach_task_self(), first, len, 0, VM_PROT_READ | VM_PROT_EXECUTE);
-        sys_icache_invalidate(address, buffer_size);
-        return 0;
-    }
-    memcpy(address, buffer, buffer_size);
-    return 0;
+int np_patch_code(uintptr_t at, const uint32_t *words, size_t n);
+
+int test_patch_code(uintptr_t at, const uint32_t *words, size_t n) {
+    if (g_writes++ == g_fail_at) return 0;
+    if (g_really_patch) return np_patch_code(at, words, n);
+    memcpy((void *)at, words, 4 * n);
+    return 1;
 }
 
 static int failures, cases;

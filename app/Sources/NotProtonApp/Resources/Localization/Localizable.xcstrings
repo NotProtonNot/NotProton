@@ -5111,6 +5111,34 @@
         }
       }
     },
+    "Enable support for multiple simultaneous controllers when using Steam Input" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enable support for multiple simultaneous controllers when using Steam Input"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enable support for multiple simultaneous controllers when using Steam Input"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enable support for multiple simultaneous controllers when using Steam Input"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enable support for multiple simultaneous controllers when using Steam Input"
+          }
+        }
+      }
+    },
     "Extracting" : {
       "localizations" : {
         "de" : {
@@ -5331,34 +5359,6 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Finishing…"
-          }
-        }
-      }
-    },
-    "Fix input when several controllers are connected to Steam Input" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Fix input when several controllers are connected to Steam Input"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Fix input when several controllers are connected to Steam Input"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Fix input when several controllers are connected to Steam Input"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "Fix input when several controllers are connected to Steam Input"
           }
         }
       }
@@ -11221,6 +11221,62 @@
         }
       }
     },
+    "Support for multiple simultaneous controllers is off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is off."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is off."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is off."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is off."
+          }
+        }
+      }
+    },
+    "Support for multiple simultaneous controllers is on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is on."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is on."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is on."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is on."
+          }
+        }
+      }
+    },
     "Task Manager" : {
       "localizations" : {
         "de" : {
@@ -12061,62 +12117,6 @@
         }
       }
     },
-    "The multiple controller fix is off." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The multiple controller fix is off."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The multiple controller fix is off."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The multiple controller fix is off."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The multiple controller fix is off."
-          }
-        }
-      }
-    },
-    "The multiple controller fix is on." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The multiple controller fix is on."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The multiple controller fix is on."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The multiple controller fix is on."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "new",
-            "value" : "The multiple controller fix is on."
-          }
-        }
-      }
-    },
     "The patched %@ ntdll has not been copied into place." : {
       "localizations" : {
         "de" : {
@@ -12649,30 +12649,30 @@
         }
       }
     },
-    "Turning off the multiple controller fix" : {
+    "Turning off support for multiple simultaneous controllers" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Turning off the multiple controller fix"
+            "value" : "Turning off support for multiple simultaneous controllers"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Turning off the multiple controller fix"
+            "value" : "Turning off support for multiple simultaneous controllers"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Turning off the multiple controller fix"
+            "value" : "Turning off support for multiple simultaneous controllers"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Turning off the multiple controller fix"
+            "value" : "Turning off support for multiple simultaneous controllers"
           }
         }
       }
@@ -12705,30 +12705,30 @@
         }
       }
     },
-    "Turning on the multiple controller fix" : {
+    "Turning on support for multiple simultaneous controllers" : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Turning on the multiple controller fix"
+            "value" : "Turning on support for multiple simultaneous controllers"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Turning on the multiple controller fix"
+            "value" : "Turning on support for multiple simultaneous controllers"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Turning on the multiple controller fix"
+            "value" : "Turning on support for multiple simultaneous controllers"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "new",
-            "value" : "Turning on the multiple controller fix"
+            "value" : "Turning on support for multiple simultaneous controllers"
           }
         }
       }

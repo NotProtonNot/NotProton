@@ -320,7 +320,7 @@ rumblecheck:
 	$(MAKE) -s $(RUMBLECHECK) && $(RUMBLECHECK)
 
 INPUTGENCHECK := $(OUT_DIR)/inputgencheck
-INPUTGENCHECK_SRCS := dylib/tests/inputgencheck.c $(filter-out dylib/tests/anchorcheck.c,$(ANCHORCHECK_SRCS))
+INPUTGENCHECK_SRCS := dylib/tests/inputgencheck.c dylib/core/island.c $(filter-out dylib/tests/anchorcheck.c,$(ANCHORCHECK_SRCS))
 
 $(INPUTGENCHECK): $(INPUTGENCHECK_SRCS) dylib/hooks/hook_inputgen.c FORCE
 	@mkdir -p $(dir $@)
