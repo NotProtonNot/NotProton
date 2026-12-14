@@ -17,6 +17,8 @@ struct PluginFile: Identifiable, Equatable, Sendable {
     let url: URL
     let records: [PluginRecord]
     var translations: URL?
+    var replaces: URL?
+    var fromConfig = false
 
     var id: String { url.lastPathComponent }
 
@@ -274,12 +276,14 @@ final class PluginsModel {
     var pendingRemoval: PluginRow?
 
     let folder: URL
+    let config: URL?
     let home: URL
     let compatTools: URL
 
-    init(folder: URL = SupportPaths.plugins, home: URL = SupportPaths.home,
+    init(folder: URL = SupportPaths.plugins, config: URL? = nil, home: URL = SupportPaths.home,
          compatTools: URL = SupportPaths.Steam.compatTools) {
         self.folder = folder
+        self.config = config
         self.home = home
         self.compatTools = compatTools
     }
@@ -287,14 +291,36 @@ final class PluginsModel {
     func load() async {
         isLoading = true
         defer { isLoading = false }
-        let folder = folder, compatTools = compatTools
+        let folder = folder, config = config, compatTools = compatTools
         let (plugins, tools) = await Task.detached {
             let ours = Set(SupportPaths.Steam.notprotonTools(in: compatTools).map(\.lastPathComponent))
-            return (Self.scan(folder), ForeignTool.scan(compatTools, skipping: ours))
+            return (Self.scan(folder, config: config), ForeignTool.scan(compatTools, skipping: ours))
         }.value
         self.plugins = plugins
         self.tools = tools
         hasLoaded = true
+    }
+
+    // Same merge as np_conf_read_dirs in conf.c.
+    nonisolated static func scan(_ folder: URL, config: URL?,
+                                 language: String? = Locale.preferredLanguages.first) -> [PluginFile] {
+        let base = scan(folder, language: language)
+        guard let config, !same(config, folder) else { return base }
+        var byName = Dictionary(base.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        for var file in scan(config, language: language) {
+            file.replaces = byName[file.id.lowercased()]?.url
+            file.fromConfig = true
+            byName[file.id.lowercased()] = file
+        }
+        return byName.values.sorted { $0.id < $1.id }
+    }
+
+    nonisolated static func same(_ a: URL, _ b: URL) -> Bool {
+        func path(_ u: URL) -> Substring {
+            let p = u.resolvingSymlinksInPath().standardizedFileURL.path(percentEncoded: false)
+            return p.count > 1 && p.hasSuffix("/") ? p.dropLast() : Substring(p)
+        }
+        return path(a) == path(b)
     }
 
     nonisolated static func scan(_ folder: URL, language: String? = Locale.preferredLanguages.first) -> [PluginFile] {
@@ -336,6 +362,11 @@ final class PluginsModel {
 
     var rows: [PluginRow] { PluginRow.rows(plugins, tools: tools) }
 
+    func shown(_ file: PluginFile) -> String {
+        guard file.fromConfig else { return file.id }
+        return (file.url.path(percentEncoded: false) as NSString).abbreviatingWithTildeInPath
+    }
+
     func row(_ id: PluginRow.ID?) -> PluginRow? {
         guard let id else { return nil }
         for row in rows {
@@ -351,7 +382,7 @@ final class PluginsModel {
         outcome = nil
         failure = nil
         let files = row.files
-        let urls = Self.removing(files, among: plugins, folder: folder, home: home)
+        let urls = Self.removing(files, among: plugins, home: home)
         do {
             for url in urls { try FileManager.default.trashItem(at: url, resultingItemURL: nil) }
             outcome = String(localized: "Moved \(row.title) to the Trash.")
@@ -361,10 +392,15 @@ final class PluginsModel {
         await load()
     }
 
-    nonisolated static func removing(_ files: [PluginFile], among all: [PluginFile], folder: URL,
-                                     home: URL) -> [URL] {
-        files.map(\.url) + files.compactMap(\.translations)
-            + PluginConf.owned(by: files, among: all, folder: folder, home: home)
+    nonisolated static func removing(_ files: [PluginFile], among all: [PluginFile], home: URL) -> [URL] {
+        var folders: [URL] = []
+        for file in files where !folders.contains(file.url.deletingLastPathComponent()) {
+            folders.append(file.url.deletingLastPathComponent())
+        }
+        return files.map(\.url) + files.compactMap(\.translations) + folders.flatMap { folder in
+            PluginConf.owned(by: files.filter { $0.url.deletingLastPathComponent() == folder },
+                             among: all, folder: folder, home: home)
+        }
     }
 
     func reveal(_ row: PluginRow) {

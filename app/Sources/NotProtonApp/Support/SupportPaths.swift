@@ -25,6 +25,18 @@ enum SupportPaths {
     static var backups: URL { support.appending(path: "backups") }
     static var plugins: URL { support.appending(path: "plugins") }
     static var variants: URL { support.appending(path: "variants") }
+
+    // Kept in sync with np_config_path in file.c.
+    static var config: URL { config(environment: ProcessInfo.processInfo.environment, home: home) }
+
+    static func config(environment: [String: String], home: URL) -> URL {
+        if let xdg = environment["XDG_CONFIG_HOME"], xdg.hasPrefix("/") {
+            return URL(filePath: xdg).appending(path: supportDirName)
+        }
+        return home.appending(path: ".config/\(supportDirName)")
+    }
+
+    static var configPlugins: URL { config.appending(path: "plugins") }
     static var launchers: URL { support.appending(path: "launchers") }
 
     static var signatures: URL {

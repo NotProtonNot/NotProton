@@ -181,7 +181,7 @@ struct PluginsTests {
         #expect(zh.translations?.lastPathComponent == "10-a")
         #expect(try #require(PluginsModel.scan(folder, language: "it").first).title == "Hoyo IT")
         #expect(try #require(PluginsModel.scan(folder, language: "en-US").first).title == "Hoyo")
-        let going = PluginsModel.removing([zh], among: [zh], folder: folder, home: home)
+        let going = PluginsModel.removing([zh], among: [zh], home: home)
         #expect(going.map(\.lastPathComponent) == ["10-a.conf", "10-a"])
     }
 
@@ -251,5 +251,96 @@ struct PluginsTests {
         #expect(files.map(\.id) == ["10-hud.conf"])
         #expect(found.map(\.title) == ["fexmac tool"])
         #expect(model.row("tool:fexmac") == .tool(found[0]))
+    }
+
+    @Test("The config folder is XDG_CONFIG_HOME/notproton when that is absolute, as file.c has it")
+    func configFolder() {
+        let home = URL(filePath: "/h")
+        #expect(SupportPaths.config(environment: [:], home: home).path() == "/h/.config/notproton")
+        #expect(SupportPaths.config(environment: ["XDG_CONFIG_HOME": ""], home: home).path() == "/h/.config/notproton")
+        #expect(SupportPaths.config(environment: ["XDG_CONFIG_HOME": "rel/dir"], home: home).path() == "/h/.config/notproton")
+        #expect(SupportPaths.config(environment: ["XDG_CONFIG_HOME": "/abs/dir"], home: home).path() == "/abs/dir/notproton")
+        #expect(!SupportPaths.config.path().hasPrefix(SupportPaths.support.path()))
+    }
+
+    @Test("Plugins in the config folder are listed, and replace the installed file of their name")
+    @MainActor
+    func listsTheConfigFolder() async throws {
+        let home = try scratchDirectory("plugin-config")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = home.appending(path: "support/plugins"), config = home.appending(path: "config/plugins")
+        for dir in [folder, config, config.appending(path: "translations/20-b")] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try "[NOTPROTON_A]\n".write(to: folder.appending(path: "10-a.conf"), atomically: true, encoding: .utf8)
+        try "[NOTPROTON_B]\nname = Installed\n".write(to: folder.appending(path: "20-b.conf"), atomically: true, encoding: .utf8)
+        try "[NOTPROTON_B]\nname = Mine\nrequires = config/plugins/b.dylib\n"
+            .write(to: config.appending(path: "20-b.conf"), atomically: true, encoding: .utf8)
+        try "[NOTPROTON_B]\nname = Mia\n"
+            .write(to: config.appending(path: "translations/20-b/it.lang"), atomically: true, encoding: .utf8)
+        try "[NOTPROTON_C]\n".write(to: config.appending(path: "15-c.conf"), atomically: true, encoding: .utf8)
+        try Data().write(to: config.appending(path: "b.dylib"))
+
+        let model = PluginsModel(folder: folder, config: config, home: home, compatTools: home.appending(path: "tools"))
+        await model.load()
+        #expect(model.plugins.map(\.id) == ["10-a.conf", "15-c.conf", "20-b.conf"])
+        let b = model.plugins[2]
+        #expect(b.title == "Mine")
+        #expect(b.url == config.appending(path: "20-b.conf"))
+        #expect(b.replaces == folder.appending(path: "20-b.conf"))
+        #expect(model.plugins[0].replaces == nil && model.plugins[1].replaces == nil)
+        #expect(model.shown(model.plugins[0]) == "10-a.conf")
+        let plain = URL(filePath: "/np-absent/plugins")
+        #expect(PluginsModel.same(plain.appending(path: "10-a.conf").deletingLastPathComponent(), plain))
+        #expect(model.shown(b) == config.appending(path: "20-b.conf").path(percentEncoded: false))
+        #expect(try #require(PluginsModel.scan(folder, config: config, language: "it").last).title == "Mia")
+
+        let going = PluginsModel.removing([b], among: model.plugins, home: home)
+        #expect(going == [config.appending(path: "20-b.conf"), config.appending(path: "translations/20-b"),
+                          config.appending(path: "b.dylib")])
+    }
+
+    @Test("A config folder that is the installed folder is read once")
+    func configIsTheSupportFolder() throws {
+        let home = try scratchDirectory("plugin-config-same")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = home.appending(path: "plugins")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(at: home.appending(path: "linked"), withDestinationURL: folder)
+        try "[NOTPROTON_A]\n".write(to: folder.appending(path: "10-a.conf"), atomically: true, encoding: .utf8)
+        let plugins = PluginsModel.scan(folder, config: home.appending(path: "linked"))
+        #expect(plugins.map(\.id) == ["10-a.conf"])
+        #expect(plugins[0].replaces == nil && !plugins[0].fromConfig)
+    }
+
+    @Test("A config file whose name differs only in capitals replaces the installed one, as the launch does")
+    func configNameIgnoresCase() throws {
+        let home = try scratchDirectory("plugin-config-case")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let folder = home.appending(path: "support/plugins"), config = home.appending(path: "config/plugins")
+        for dir in [folder, config] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try "[NOTPROTON_A]\n".write(to: folder.appending(path: "10-a.conf"), atomically: true, encoding: .utf8)
+        try "[NOTPROTON_A]\n".write(to: config.appending(path: "10-A.conf"), atomically: true, encoding: .utf8)
+        let plugins = PluginsModel.scan(folder, config: config)
+        #expect(plugins.map(\.url) == [config.appending(path: "10-A.conf")])
+        #expect(plugins[0].replaces == folder.appending(path: "10-a.conf"))
+    }
+
+    @Test("Removing a linked plugin takes the link, not what it points at")
+    func removesTheLink() throws {
+        let home = try scratchDirectory("plugin-config-link")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let config = home.appending(path: "config/plugins"), dotfiles = home.appending(path: "dotfiles")
+        for dir in [config, dotfiles] {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        }
+        try "[NOTPROTON_A]\n".write(to: dotfiles.appending(path: "10-a.conf"), atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(
+            at: config.appending(path: "10-a.conf"), withDestinationURL: dotfiles.appending(path: "10-a.conf"))
+        let plugins = PluginsModel.scan(home.appending(path: "none"), config: config)
+        #expect(plugins.map(\.url) == [config.appending(path: "10-a.conf")])
+        #expect(PluginsModel.removing(plugins, among: plugins, home: home) == [config.appending(path: "10-a.conf")])
     }
 }

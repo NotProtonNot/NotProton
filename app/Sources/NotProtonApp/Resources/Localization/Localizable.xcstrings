@@ -7858,6 +7858,34 @@
         }
       }
     },
+    "Overrides Application Support copy" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Overrides Application Support copy"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Overrides Application Support copy"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Overrides Application Support copy"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Overrides Application Support copy"
+          }
+        }
+      }
+    },
     "Patch ntdll" : {
       "localizations" : {
         "de" : {
