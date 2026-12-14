@@ -726,6 +726,60 @@ stage both "$pfx"
 ok "a Rosetta prefix gets the x86_64 copy" \
   "$(prefixed "$pfx/drive_c/windows/system32/bothmod.dll")" "Wine builtin DLLx64"
 
+echo "== a prefix on another drive clones from that drive's copy"
+stage_on() {
+  NOTPROTON_RUNNER_VARIANT="$1" HOME="$work" np_support="$work" np_build="26.3" \
+    np_flavor="${3:-rosetta}" log="$work/log" PATH="$PATH" WINEPREFIX="$2" \
+    STEAM_COMPAT_DATA_PATH="$work/compatdata/1" NP_TEST_OTHER="${NP_TEST_OTHER-1}" \
+    sh -c 'same_volume() { [ -z "$NP_TEST_OTHER" ]; }; volume_clones() { :; }
+           . "$1/block.sh"; np_variant_stage_prefix' sh "$work"
+}
+vcache="$work/compatdata/notproton-template/variants"
+far="$work/pfx-far"
+mkdir -p "$far/drive_c/windows/system32" "$far/drive_c/windows/syswow64"
+stage_on pair "$far"
+cached64=$(find "$vcache" -path '*/lib/dxmt/x86_64-windows/newmod.dll' 2>/dev/null | head -1)
+cached32=$(find "$vcache" -path '*/lib/dxmt/i386-windows/newmod.dll' 2>/dev/null | head -1)
+ok "the drive keeps one copy of each arch" \
+  "$([ -n "$cached64" ] && [ -n "$cached32" ] && echo both)" "both"
+ok "named for the runner, not its build hash" \
+  "$(case "$cached64" in ("$vcache"/crossover-26.3*/lib/*) case "$cached64" in (*@*) ;; (*) echo yes ;; esac ;; esac)" "yes"
+ok "and the prefix gets the runner's copy" \
+  "$(cmp -s "$far/drive_c/windows/system32/newmod.dll" "$cached64" && \
+     cmp -s "$far/drive_c/windows/syswow64/newmod.dll" "$cached32" && echo same)" "same"
+touch -t 202601010000 "$cached64"
+stage_on pair "$far"
+ok "a launch with nothing to copy still marks the drive's copy as used" \
+  "$(find "$cached64" -mtime -1 | grep -c .)" "1"
+dll "$work/trees/pair/x86_64-windows/newmod.dll" src64v3
+stage_on pair "$far"
+cached64=$(find "$vcache" -path '*/lib/dxmt/x86_64-windows/newmod.dll' | head -1)
+ok "a rebuilt variant refreshes the drive's copy" \
+  "$(prefixed "$cached64")|$(prefixed "$far/drive_c/windows/system32/newmod.dll")" \
+  "Wine builtin DLLsrc64v3|Wine builtin DLLsrc64v3"
+rm -rf "$work/compatdata" "$far"
+mkdir -p "$far/drive_c/windows/system32"
+stage_on both "$far" fex
+mkdir -p "$work/pfx-far64/drive_c/windows/system32"
+stage_on both "$work/pfx-far64"
+ok "an aarch64 prefix's copy is kept apart from the x86_64 one" \
+  "$(prefixed "$far/drive_c/windows/system32/bothmod.dll")|$(prefixed "$work/pfx-far64/drive_c/windows/system32/bothmod.dll")|$(find "$vcache" -name bothmod.dll | sed 's|.*/lib/dxmt/||' | sort | tr '\n' ' ')" \
+  "Wine builtin DLLarm64|Wine builtin DLLx64|aarch64-windows/bothmod.dll x86_64-windows/bothmod.dll "
+rm -rf "$work/compatdata" "$far" "$work/pfx-far64"
+mkdir -p "$far/drive_c/windows/system32" "$work/compatdata/notproton-template" "$work/vlinked"
+ln -s "$work/vlinked" "$vcache"
+stage_on pair "$far"
+ok "a linked cache folder is not written through" \
+  "$(find "$work/vlinked" -type f | grep -c .)|$(prefixed "$far/drive_c/windows/system32/newmod.dll")" \
+  "0|Wine builtin DLLsrc64v3"
+rm -rf "$work/compatdata" "$far" "$work/vlinked"
+mkdir -p "$far/drive_c/windows/system32"
+NP_TEST_OTHER='' stage_on pair "$far"
+ok "a prefix on the runner's drive needs no copy there" \
+  "$([ -e "$work/compatdata/notproton-template" ] && echo made)|$(prefixed "$far/drive_c/windows/system32/newmod.dll")" \
+  "|Wine builtin DLLsrc64v3"
+rm -rf "$work/compatdata" "$far"
+
 echo "== file names in another case"
 mkdir -p "$work/trees/upper/x86_64-windows"
 dll "$work/trees/upper/x86_64-windows/ok.dll" ok

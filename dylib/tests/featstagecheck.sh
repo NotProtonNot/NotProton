@@ -10,6 +10,7 @@ conf=$(awk '/^np_conf_normalise\(\) \(/ { f = 1 }
             /^np_conf_log\(\) \{/ { g = 1 }
             g && /^}$/ { exit }' "$SRC")
 block=$(sed -n '/^shortcut_game_id() {/,/^}$/p; /^np_feat_dir=/,/^np_feat_list=/p; /^np_env_reserved() {/,/^}$/p
+                /^np_clone() {/,/^# A variant can bring/p
                 /^stage_step="plugins"$/,/^game_cwd=/p' "$SRC")
 case "$conf$block" in
   *np_conf_normalise*np_env_reserved*np_feat_stage*np_feat_over*np_plugin_host*) ;;
@@ -305,9 +306,16 @@ ln -s "$work/elsewhere" "$plugins/NOTPROTON_LINKED"
 touch -t 202001010000 "$plugins/NOTPROTON_GONE/syswow64/d3d9.dll" "$plugins/not-ours/system32/d3d9.dll" \
   "$work/elsewhere/d3d9.dll"
 mkdir -p "$work/elsewhere/system32" && cp -p "$work/elsewhere/d3d9.dll" "$work/elsewhere/system32/"
+variants="$work/compatdata/notproton-template/variants"
+mkdir -p "$variants/crossover-27.0.0.41303-fex/lib/dxmt/aarch64-windows" "$variants/crossover-27.0.0.41428-fex/lib/dxmt/aarch64-windows"
+printf 'old\n' > "$variants/crossover-27.0.0.41303-fex/lib/dxmt/aarch64-windows/d3d11.dll"
+printf 'new\n' > "$variants/crossover-27.0.0.41428-fex/lib/dxmt/aarch64-windows/d3d11.dll"
+touch -t 202001010000 "$variants/crossover-27.0.0.41303-fex/lib/dxmt/aarch64-windows/d3d11.dll"
 run STEAM_COMPAT_DATA_PATH="$work/compatdata/1" NOTPROTON_TESTFEAT=0 "$game" > /dev/null
+ok "an old runner's variant DLLs no prefix used for 30 days go with their folders" \
+  "$([ -e "$variants/crossover-27.0.0.41303-fex" ] && echo kept)|$(cat "$variants/crossover-27.0.0.41428-fex/lib/dxmt/aarch64-windows/d3d11.dll")" "|new"
 ok "a DLL no prefix used for 30 days is removed with its folders" \
-  "$([ -e "$plugins/NOTPROTON_GONE" ] && echo kept)|$(grep -c 'removed unused cached DLLs from NOTPROTON_GONE/syswow64 (1)' "$work/log")" "|1"
+  "$([ -e "$plugins/NOTPROTON_GONE" ] && echo kept)|$(grep -c 'removed unused cached DLLs from plugins/NOTPROTON_GONE/syswow64 (1)' "$work/log")" "|1"
 ok "a folder that isn't a plugin's is left alone" "$(cat "$plugins/not-ours/system32/d3d9.dll")" "old"
 ok "a linked folder is not swept" "$(cat "$work/elsewhere/system32/d3d9.dll")" "old"
 ok "the cache in use stays" "$(cat "$cache/d3d11.dll")" "ours"
