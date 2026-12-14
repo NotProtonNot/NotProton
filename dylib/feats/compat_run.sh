@@ -565,8 +565,8 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
-      split("label description description_on section on off depends requires inject env overrides stage tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends processes", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 8 1 16 1 1 1 1 1 1 128 16 8 1 128 128 1 16 16 1 1 8 1 1 8", m, " ")
+      split("label description description_on section on off depends requires inject env overrides stage stage32 tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends processes", f, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 1 8 1 16 1 1 1 1 1 1 128 16 8 1 128 128 1 16 16 1 1 8 1 1 8", m, " ")
       split("label", req, " "); nreq = 1
     } else {
       split("label variant src dst build remove apps", f, " ")
@@ -3880,6 +3880,100 @@ np_feat_claimed="
 np_feat_lower() {
   printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]'
 }
+np_feat_claimed32="
+"
+# Shared names would restore a 32-bit DLL into system32.
+np_feat_target() {
+  np_feat_into="$WINEPREFIX/drive_c/windows/$1"
+  if [ "$1" = syswow64 ]; then
+    np_feat_rec="$np_feat_keep/syswow64"
+    np_feat_base="${wine_unix%/*}/i386-windows"
+  else
+    np_feat_rec="$np_feat_keep"
+    np_feat_base="${wine_unix%-unix}-windows"
+  fi
+}
+np_feat_stage_into() {
+  np_feat_target "$1"
+  if [ ! -d "$2" ]; then
+    np_feat_log "$np_feat_key copies no DLLs as $2 doesn't exist"
+    return 0
+  fi
+  if [ ! -d "$np_feat_into" ]; then
+    np_feat_log "$np_feat_key copies no DLLs as the prefix has no $1"
+    return 0
+  fi
+  for np_feat_src in "$2"/*; do
+    [ -f "$np_feat_src" ] || continue
+    np_feat_name=${np_feat_src##*/}
+    np_feat_dst="$np_feat_into/$np_feat_name"
+    if [ -d "$np_feat_dst" ]; then
+      np_feat_log "$np_feat_key skips $np_feat_name as $1 has a folder by that name"
+      continue
+    fi
+    case "$np_feat_name" in (*"
+"*) continue ;; esac
+    if [ "$1" = syswow64 ]; then
+      np_feat_claimed32="$np_feat_claimed32$(np_feat_lower "$np_feat_name")
+"
+    else
+      np_feat_claimed="$np_feat_claimed$(np_feat_lower "$np_feat_name")
+"
+    fi
+    mkdir -p "$np_feat_rec/from-plugins" "$np_feat_rec/original" 2>/dev/null || true
+    cmp -s "$np_feat_src" "$np_feat_dst" && continue
+    if ! cmp -s "$np_feat_rec/from-plugins/$np_feat_name" "$np_feat_dst"; then
+      rm -f "$np_feat_rec/original/$np_feat_name" || true
+      if [ -f "$np_feat_dst" ] && ! np_feat_clone "$np_feat_dst" "$np_feat_rec/original/$np_feat_name"; then
+        np_feat_log "$np_feat_key leaves $np_feat_name alone as the one in $1 could not be kept"
+        continue
+      fi
+    fi
+    if ! np_feat_clone "$np_feat_src" "$np_feat_rec/from-plugins/$np_feat_name"; then
+      rm -f "$np_feat_rec/from-plugins/$np_feat_name" 2>/dev/null || true
+      np_feat_log "$np_feat_key failed to record $np_feat_name, not copied"
+    elif np_feat_clone "$np_feat_src" "$np_feat_dst"; then
+      np_feat_log "$np_feat_key copied $np_feat_name into $1"
+    else
+      np_feat_log "$np_feat_key failed to copy $np_feat_name into $1"
+    fi
+  done
+}
+np_feat_unstage() {
+  np_feat_target "$1"
+  [ -d "$np_feat_rec/from-plugins" ] || return 0
+  np_feat_held=$np_feat_claimed
+  [ "$1" != syswow64 ] || np_feat_held=$np_feat_claimed32
+  for np_feat_ours in "$np_feat_rec/from-plugins"/*; do
+    [ -f "$np_feat_ours" ] || continue
+    np_feat_name=${np_feat_ours##*/}
+    case "$np_feat_held" in (*"
+$(np_feat_lower "$np_feat_name")
+"*) continue ;; esac
+    np_feat_dst="$np_feat_into/$np_feat_name"
+    np_feat_orig="$np_feat_rec/original/$np_feat_name"
+    np_feat_runner="$np_feat_base/$np_feat_name"
+    if cmp -s "$np_feat_ours" "$np_feat_dst" || { [ ! -e "$np_feat_dst" ] && { [ -f "$np_feat_orig" ] || [ -f "$np_feat_runner" ]; }; }; then
+      # A builtin saved under another runner build is stale, the runner's own is right.
+      if [ -f "$np_feat_runner" ] && { [ ! -f "$np_feat_orig" ] || np_feat_builtin "$np_feat_orig"; }; then
+        np_feat_did="in $1 is the runner's again"
+        np_feat_clone "$np_feat_runner" "$np_feat_dst" || np_feat_did=""
+      elif [ -f "$np_feat_orig" ]; then
+        np_feat_did="in $1 is put back"
+        np_feat_clone "$np_feat_orig" "$np_feat_dst" || np_feat_did=""
+      else
+        np_feat_did="is removed from $1"
+        rm -f "$np_feat_dst" 2>/dev/null || np_feat_did=""
+      fi
+      if [ -z "$np_feat_did" ]; then
+        np_feat_log "failed to restore $np_feat_name in $1"
+        continue
+      fi
+      np_feat_log "$np_feat_name $np_feat_did"
+    fi
+    rm -f "$np_feat_ours" "$np_feat_orig" || true
+  done
+}
 np_feat_dylibs=""
 np_feat_envs=""
 np_feat_patches=""
@@ -3983,46 +4077,9 @@ while IFS= read -r np_feat_key; do
   fi
 
   np_feat_stage=$(np_feat_first "$np_feat_key" stage)
-  if [ -n "$np_feat_stage" ]; then
-    np_feat_stage=$(np_home_path "$np_feat_stage")
-    np_feat_sys32="$WINEPREFIX/drive_c/windows/system32"
-    if [ ! -d "$np_feat_stage" ]; then
-      np_feat_log "$np_feat_key copies no DLLs as $np_feat_stage doesn't exist"
-    elif [ ! -d "$np_feat_sys32" ]; then
-      np_feat_log "$np_feat_key copies no DLLs as the prefix has no system32"
-    else
-      for np_feat_src in "$np_feat_stage"/*; do
-        [ -f "$np_feat_src" ] || continue
-        np_feat_dst="$np_feat_sys32/$(basename "$np_feat_src")"
-        if [ -d "$np_feat_dst" ]; then
-          np_feat_log "$np_feat_key skips $(basename "$np_feat_src") as system32 has a folder by that name"
-          continue
-        fi
-        np_feat_name=${np_feat_src##*/}
-        case "$np_feat_name" in (*"
-"*) continue ;; esac
-        np_feat_claimed="$np_feat_claimed$(np_feat_lower "$np_feat_name")
-"
-        mkdir -p "$np_feat_keep/from-plugins" "$np_feat_keep/original" 2>/dev/null || true
-        cmp -s "$np_feat_src" "$np_feat_dst" && continue
-        if ! cmp -s "$np_feat_keep/from-plugins/$np_feat_name" "$np_feat_dst"; then
-          rm -f "$np_feat_keep/original/$np_feat_name" || true
-          if [ -f "$np_feat_dst" ] && ! np_feat_clone "$np_feat_dst" "$np_feat_keep/original/$np_feat_name"; then
-            np_feat_log "$np_feat_key leaves $np_feat_name alone as the one in system32 could not be kept"
-            continue
-          fi
-        fi
-        if ! np_feat_clone "$np_feat_src" "$np_feat_keep/from-plugins/$np_feat_name"; then
-          rm -f "$np_feat_keep/from-plugins/$np_feat_name" 2>/dev/null || true
-          np_feat_log "$np_feat_key failed to record $np_feat_name, not copied"
-        elif np_feat_clone "$np_feat_src" "$np_feat_dst"; then
-          np_feat_log "$np_feat_key copied $np_feat_name into system32"
-        else
-          np_feat_log "$np_feat_key failed to copy $np_feat_name into system32"
-        fi
-      done
-    fi
-  fi
+  [ -z "$np_feat_stage" ] || np_feat_stage_into system32 "$(np_home_path "$np_feat_stage")"
+  np_feat_stage=$(np_feat_first "$np_feat_key" stage32)
+  [ -z "$np_feat_stage" ] || np_feat_stage_into syswow64 "$(np_home_path "$np_feat_stage")"
 
   np_feat_exe=$(np_feat_first "$np_feat_key" launcher)
   if [ -n "$np_feat_exe" ] && [ "$verb" = waitforexitandrun ]; then
@@ -4126,36 +4183,9 @@ $np_feat_list
 NP_FEAT_LIST
 
 # Only a game launch carries the game's plugin switches.
-if [ "${verb-}" = waitforexitandrun ] && [ -d "$np_feat_keep/from-plugins" ]; then
-  for np_feat_ours in "$np_feat_keep/from-plugins"/*; do
-    [ -f "$np_feat_ours" ] || continue
-    np_feat_name=${np_feat_ours##*/}
-    case "$np_feat_claimed" in (*"
-$(np_feat_lower "$np_feat_name")
-"*) continue ;; esac
-    np_feat_dst="$WINEPREFIX/drive_c/windows/system32/$np_feat_name"
-    np_feat_orig="$np_feat_keep/original/$np_feat_name"
-    np_feat_base="${wine_unix%-unix}-windows/$np_feat_name"
-    if cmp -s "$np_feat_ours" "$np_feat_dst" || { [ ! -e "$np_feat_dst" ] && { [ -f "$np_feat_orig" ] || [ -f "$np_feat_base" ]; }; }; then
-      # A builtin saved under another runner build is stale, the runner's own is right.
-      if [ -f "$np_feat_base" ] && { [ ! -f "$np_feat_orig" ] || np_feat_builtin "$np_feat_orig"; }; then
-        np_feat_did="in system32 is the runner's again"
-        np_feat_clone "$np_feat_base" "$np_feat_dst" || np_feat_did=""
-      elif [ -f "$np_feat_orig" ]; then
-        np_feat_did="in system32 is put back"
-        np_feat_clone "$np_feat_orig" "$np_feat_dst" || np_feat_did=""
-      else
-        np_feat_did="is removed from system32"
-        rm -f "$np_feat_dst" 2>/dev/null || np_feat_did=""
-      fi
-      if [ -z "$np_feat_did" ]; then
-        np_feat_log "failed to restore $np_feat_name in system32"
-        continue
-      fi
-      np_feat_log "$np_feat_name $np_feat_did"
-    fi
-    rm -f "$np_feat_ours" "$np_feat_orig" || true
-  done
+if [ "${verb-}" = waitforexitandrun ]; then
+  np_feat_unstage system32
+  np_feat_unstage syswow64
 fi
 
 np_plugin_host="$np_support/plugin-host.dylib"

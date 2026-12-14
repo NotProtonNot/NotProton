@@ -822,7 +822,7 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
             if (!out_put(&rows, ",rq:", 4) || !out_jsstr(&rows, resolved)
                 || !out_put(&rows, ar, (size_t)al)) goto done;
         }
-        if (!windll && (np_conf_get(rec, "stage") || np_conf_get(rec, "overrides") || np_conf_get(rec, "patch")
+        if (!windll && (np_conf_get(rec, "stage") || np_conf_get(rec, "stage32") || np_conf_get(rec, "overrides") || np_conf_get(rec, "patch")
              || np_conf_get(rec, "variants") || np_conf_get(rec, "launcher")
              || np_conf_get(rec, "prelaunch") || np_conf_get(rec, "postexit"))
             && !out_put(&rows, ",rn:1", 5)) goto done;

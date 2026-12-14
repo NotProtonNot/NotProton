@@ -217,6 +217,67 @@ run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
 mv "$work/stage/D3D11.dll" "$work/stage/d3d11.dll"
 ok "a DLL renamed to other capitals stays while the plugin is on" "$(cat "$sys32/d3d11.dll")" "ours"
 
+wow="$work/pfx/drive_c/windows/syswow64"
+reset
+rm -rf "$keep" "$wow"
+mkdir -p "$work/stage32"
+printf 'ours32\n' > "$work/stage32/d3d11.dll"
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage32 = $work/stage32
+EOF
+: > "$work/log"
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "stage32 without syswow64 copies nothing" "$(grep -c "prefix has no syswow64" "$work/log")|$(cat "$sys32/d3d11.dll")" "1|shipped"
+mkdir -p "$wow"
+printf 'shipped32\n' > "$wow/d3d11.dll"
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage = $work/stage
+stage32 = $work/stage32
+EOF
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "stage32 goes to syswow64 and stage to system32" "$(cat "$wow/d3d11.dll")|$(cat "$sys32/d3d11.dll")" "ours32|ours"
+ok "each keeps its own original" "$(cat "$keep/syswow64/original/d3d11.dll")|$(cat "$keep/original/d3d11.dll")" "shipped32|shipped"
+ok "each folder gets only its own files" "$([ -e "$sys32/dxgi.dll" ] && cat "$sys32/dxgi.dll")|$([ -e "$wow/dxgi.dll" ] || echo gone)" "ours|gone"
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage = $work/stage
+EOF
+: > "$work/log"
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "a name staged into system32 doesn't hold syswow64's" "$(cat "$wow/d3d11.dll")|$(cat "$sys32/d3d11.dll")" "shipped32|ours"
+ok "logged" "$(grep -c "d3d11.dll in syswow64 is put back" "$work/log")" "1"
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage32 = $work/stage32
+EOF
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "and the other way around" "$(cat "$wow/d3d11.dll")|$(cat "$sys32/d3d11.dll")" "ours32|shipped"
+run NOTPROTON_TESTFEAT=0 "$game" > /dev/null
+ok "switched off, syswow64 has its DLL back" "$(cat "$wow/d3d11.dll")|$(find "$keep" -type f | wc -l | tr -d ' ')" "shipped32|0"
+rm -f "$wow/d3d11.dll"
+mkdir -p "$work/i386-windows"
+printf '%064d%s %s\n' 0 "Wine builtin DLL" i386 > "$work/i386-windows/d3d11.dll"
+run NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+run NOTPROTON_TESTFEAT=0 "$game" > /dev/null
+ok "a DLL syswow64 never had comes back as the runner's i386 one" "$(grep -c "builtin DLL i386" "$wow/d3d11.dll")" "1"
+rm -rf "$work/i386-windows" "$wow" "$work/stage32"
+conf 50-test.conf <<EOF
+[NOTPROTON_TESTFEAT]
+label = Test
+on = 1
+stage = $work/stage
+EOF
+
 builtin_dll() { printf '%064d%s %s\n' 0 "Wine builtin DLL" "$1"; }
 mkdir -p "$work/x86_64-windows"
 builtin_dll new > "$work/x86_64-windows/d3d11.dll"
