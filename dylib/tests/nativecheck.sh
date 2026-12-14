@@ -3,7 +3,9 @@ set -e
 script=${1:?usage: nativecheck.sh <native_run.sh>}
 work=out/nativecheck
 rm -rf "$work"
-mkdir -p "$work/home"
+registry="$work/home/Library/Application Support/MFXSwitch"
+mkdir -p "$registry"
+ln -s example "$registry/default"
 
 failures=0
 ok() {
@@ -40,6 +42,12 @@ run() {
     sh "$script" waitforexitandrun "$work/game.sh"
   cat "$work/got"
 }
+
+mkdir -p "$registry/example/lib"
+ln -s "$L/p.dylib" "$registry/example/lib/libMFXSwitch.dylib"
+ok "native games keep the overlay and plugins alongside the default provider" \
+   "$(run "$L/o.dylib" "$L/p1.dylib")" "$L/o.dylib:$L/p.dylib:$L/p1.dylib"
+rm "$registry/example/lib/libMFXSwitch.dylib"
 
 ok "a script game sees the overlay and the plugins" \
    "$(run "$L/o.dylib" "$L/p1.dylib:$L/p2.dylib")" "$L/o.dylib:$L/p1.dylib:$L/p2.dylib"

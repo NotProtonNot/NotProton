@@ -19,6 +19,9 @@ esac
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+# Never consult a developer's machine registration.
+# shellcheck disable=SC2016 # HOME is set by run.
+conf=$(printf '%s\n' "$conf" | sed 's|np_mfx_default="/Library|np_mfx_default="$HOME/machine/Library|')
 feats="$work/Library/Application Support/notproton/plugins"
 sys32="$work/pfx/drive_c/windows/system32"
 mkdir -p "$work/stage" "$sys32" "$feats" "$work/lib"
@@ -1077,6 +1080,37 @@ out=$(game_exe="/games/G/a,b.exe" run_game NOTPROTON_DLL=1)
 ok "but the processes the plugin names still get it" \
    "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=' | cut -f2)" "Real Game.exe,other.exe"
 rm -f "$host"
+
+reset
+registry="$work/Library/Application Support/MFXSwitch"
+machine="$work/machine/Library/Application Support/MFXSwitch"
+mkdir -p "$registry/providers" "$machine" "$work/My App/lib" "$work/Other/lib" "$work/steam"
+fat_dylib "$work/My App/provider.dylib"
+fat_dylib "$work/Other/lib/libMFXSwitch.dylib"
+ln -s ../provider.dylib "$work/My App/lib/libMFXSwitch.dylib"
+ln -s "$work/Other" "$machine/default"
+ln -s "$work/My App" "$registry/providers/example"
+provider=$(realpath "$work/My App/provider.dylib")
+out=$(run verb=waitforexitandrun)
+ok "the machine default works without plugins" "$(line "$out" 2)" "$(realpath "$work/Other/lib/libMFXSwitch.dylib")"
+ln -s providers/example "$registry/default"
+out=$(run verb=waitforexitandrun)
+ok "the user default wins and the library symlink resolves" "$(line "$out" 2)" "$provider"
+out=$(run verb=run)
+ok "setup commands do not load MFXSwitch" "$(line "$out" 2)" ""
+out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH=0)
+ok "per-game opt-out" "$(line "$out" 2)" ""
+out=$(run verb=waitforexitandrun STEAM_DYLD_INSERT_LIBRARIES="$provider")
+ok "a library already in the overlay list is not added twice" "$(line "$out" 2)" ""
+touch "$work/steam/npload.so"
+out=$(run verb=waitforexitandrun wine_unix=aarch64-unix prefix_steam="$work/steam")
+ok "FEX gets the resolved library" "$(line "$out" 3)" "NOTPROTON_PLUGIN_LIBS=$provider"
+printf '\317\372\355\376\014\000\000\001' > "$provider"
+out=$(run verb=waitforexitandrun)
+ok "Rosetta skips an arm64-only library" "$(line "$out" 2)" ""
+rm "$registry/providers/example"
+out=$(run verb=waitforexitandrun)
+ok "a broken user default does not select a different provider" "$(line "$out" 2)" ""
 
 [ "$fail" -eq 0 ] || exit 1
 echo "==> featstagecheck: plugins stage into the prefix and extend the overrides"

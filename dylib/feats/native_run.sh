@@ -126,6 +126,10 @@ while [ -n "$np_rest" ]; do
 done
 
 np_inserts=${STEAM_DYLD_INSERT_LIBRARIES-}
+if np_mfxswitch "$np_arch" "$np_plugins"; then
+  np_inserts="${np_inserts:+$np_inserts:}$np_mfx_lib"
+  np_say "MFXSwitch: $np_mfx_lib"
+fi
 [ -z "$np_plugins" ] || np_inserts="${np_inserts:+$np_inserts:}$np_plugins"
 np_say "overlay: ${STEAM_DYLD_INSERT_LIBRARIES:-none}"
 np_say "plugins: ${np_plugins:-none}"

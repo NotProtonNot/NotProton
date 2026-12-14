@@ -644,6 +644,30 @@ shortcut_game_id() {
   [ $(( (${high:-0} % 4294967296 * 1410065408 + ${low:-0}) % 4294967296 )) = 33554432 ]
 }
 
+# Shared with native_run.sh. A broken user default still shadows the machine default.
+np_mfxswitch() {
+  [ "${NOTPROTON_MFXSWITCH-}" != 0 ] || return 1
+  np_mfx_default="$HOME/Library/Application Support/MFXSwitch/default"
+  if [ ! -L "$np_mfx_default" ] && [ ! -e "$np_mfx_default" ]; then
+    np_mfx_default="/Library/Application Support/MFXSwitch/default"
+  fi
+  [ -L "$np_mfx_default" ] || return 1
+  np_mfx_path="$np_mfx_default/lib/libMFXSwitch.dylib"
+  np_mfx_lib=$(/bin/realpath "$np_mfx_path" 2>/dev/null) || return 1
+  case "$np_mfx_lib" in (*:*|*'
+'*) return 1 ;; esac
+  [ -f "$np_mfx_lib" ] && [ -r "$np_mfx_lib" ] && [ "$np_mfx_lib" -ef "$np_mfx_path" ] || return 1
+  # An explicit provider (including the older FSR4Mac plugin) takes priority.
+  case ":$2:${STEAM_DYLD_INSERT_LIBRARIES-}:" in
+    (*":$np_mfx_lib:"*|*/libfsr4hook.dylib:*|*/libMFXSwitch.dylib:*) return 1 ;;
+  esac
+  if [ -n "$1" ]; then
+    np_macho_has_arch "$np_mfx_lib" "$1"
+  else
+    np_macho_has_arch "$np_mfx_lib" arm64 || np_macho_has_arch "$np_mfx_lib" x86_64
+  fi
+}
+
 # Keep in sync with np_conf_home_path in conf.c.
 np_home_path() {
   # shellcheck disable=SC2088,SC2016
@@ -4246,6 +4270,10 @@ NP_FEAT_LIST
 
 # Only a game launch carries the game's plugin switches.
 if [ "${verb-}" = waitforexitandrun ]; then
+  if np_mfxswitch "$np_feat_arch" "$np_feat_dylibs"; then
+    np_feat_dylibs="${np_feat_dylibs:+$np_feat_dylibs:}$np_mfx_lib"
+    np_feat_log "MFXSwitch will be loaded from $np_mfx_lib"
+  fi
   np_feat_unstage system32
   np_feat_unstage syswow64
   [ -z "$np_cache_dir" ] || np_cache_sweep

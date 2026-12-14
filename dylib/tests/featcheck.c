@@ -175,6 +175,14 @@ int main(void) {
             0x01, 0, 0, 0x07, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0x01, 0, 0, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
         static const unsigned char txt[] = "dylib\n";
+        make_bytes("Library/Application Support/MFXSwitch/provider/lib/libMFXSwitch.dylib", arm, sizeof arm);
+        snprintf(cmd, sizeof cmd, "%s/Library/Application Support/MFXSwitch/default", g_home);
+        ok(symlink("provider", cmd) == 0 && mfxswitch_archs(g_home) == 2, "the default provider has arm64 code");
+        char *live = live_json();
+        ok(live && strstr(live, "\"mfx\":2"), "the panel sees the registered architectures");
+        free(live);
+        ok(unlink(cmd) == 0 && symlink("missing", cmd) == 0 && !mfxswitch_archs(g_home),
+           "a dangling default hides MFXSwitch");
         ok(strcmp(arch_of(x86, sizeof x86), "1") == 0, "x86_64");
         ok(strcmp(arch_of(arm, sizeof arm), "2") == 0, "arm64");
         ok(strcmp(arch_of(fat, sizeof fat), "3") == 0, "both, from a universal header");

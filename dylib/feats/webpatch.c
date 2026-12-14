@@ -8,7 +8,9 @@
 #include "../util/log.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -742,6 +744,25 @@ static int flag_on(const char *home, const char *file) {
     return access(flag, F_OK) == 0;
 }
 
+static int mfxswitch_archs(const char *home) {
+    const char *def = "/Library/Application Support/MFXSwitch/default";
+    char path[PATH_MAX], resolved[PATH_MAX];
+    struct stat st;
+    int n = snprintf(path, sizeof path, "%s%s", home, def);
+    if (n < 0 || (size_t)n >= sizeof path) return 0;
+    if (lstat(path, &st) != 0) {
+        if (errno != ENOENT || lstat(def, &st) != 0) return 0;
+    } else {
+        def = path;
+    }
+    if (!S_ISLNK(st.st_mode)) return 0;
+    char lib[PATH_MAX];
+    n = snprintf(lib, sizeof lib, "%s/lib/libMFXSwitch.dylib", def);
+    if (n < 0 || (size_t)n >= sizeof lib || !realpath(lib, resolved) || strpbrk(resolved, ":\n")
+        || stat(resolved, &st) != 0 || !S_ISREG(st.st_mode)) return 0;
+    return feat_archs(resolved);
+}
+
 static int show_all_on(const char *home) {
     return flag_on(home, NP_SHOW_ALL_PLUGINS_FILE);
 }
@@ -1459,8 +1480,8 @@ char *np_webpatch_live_json(const char *const *names, const char *const *builds,
     for (int i = 0; i < why->count && i < NP_REFUSED_SHOWN; i++)
         if ((i && !out_put(&o, ",", 1)) || !out_put(&o, "{\"s\":", 5) || !out_jsstr(&o, why->scope[i])
             || !out_put(&o, ",\"c\":", 5) || !out_jsstr(&o, why->code[i]) || !out_put(&o, "}", 1)) goto done;
-    char total[24];
-    snprintf(total, sizeof(total), "],\"en\":%d", why->count);
+    char total[40];
+    snprintf(total, sizeof(total), "],\"en\":%d,\"mfx\":%d", why->count, mfxswitch_archs(home));
     if (!out_put(&o, total, strlen(total)) || !out_put(&o, ",\"m\":[", 6)) goto done;
     for (size_t i = 0; i < mac_count; i++)
         if ((i && !out_put(&o, ",", 1)) || !out_jsstr(&o, mac_tools[i])) goto done;
@@ -1586,7 +1607,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "if(v!==f.on||!(f.rq||(f.ev||[]).length)||f.rq&&f.ar===0)return;f.rq&&put(\"NOTPROTON_PLUGIN_LIBS\",f.rq);" \
     "(f.ev||[]).forEach(e=>{const k=e.slice(0,e.indexOf(\"=\")),x=e.slice(e.indexOf(\"=\")+1);" \
     "/_PATH$/.test(k)?put(k,x):M.set(k,x)})});" \
-    "const ks=L.k.filter(k=>mac?/^(NOTPROTON_(?!PLUGIN_LIBS$)\\w+|CX_GRAPHICS_BACKEND|MTL_HUD_ENABLED|D3DM_ENABLE_METALFX" \
+    "const ks=L.k.filter(k=>mac?/^(NOTPROTON_(?!PLUGIN_LIBS$|MFXSWITCH$)\\w+|CX_GRAPHICS_BACKEND|MTL_HUD_ENABLED|D3DM_ENABLE_METALFX" \
     "|DXMT_ENABLE_NVEXT|ROSETTA_ADVERTISE_AVX|WINEMSYNC|DXMT_METALFX_SPATIAL_SWAPCHAIN|DXMT_CONFIG" \
     "|FEX_X87REDUCEDPRECISION|CX_X86_EMULATOR)$/.test(k):k===\"ROSETTA_ADVERTISE_AVX\"||!dm&&(/^D3DM_[A-Z0-9_]*$/.test(k)" \
     "||k===\"CX_GRAPHICS_BACKEND\"&&L.g(k)===\"d3dmetal\"));" \
@@ -1814,6 +1835,9 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "&&(!f.ap||!app||" NP_CX_SHOW_ALL "||f.ap.includes(String(app)))" \
     "&&(!f.pr||" NP_CX_SHOW_ALL "||(app&&" NP_CX_PRESENT "(app).includes(f.k))))," \
     "npCx=ours&&!MSCXFeat.some(f=>f.hc),MSCXVar=npLv?npLv.v:" NP_VARS "," \
+    "npMfx=dev&&(npLv?.mfx&npArch)&&(npCx||npTool===\"np-native\")?(0," RT ".jsx)(" BARREL ".Yh," \
+    "{className:\"MSCXRow\",label:npL(\"Use the default MFXSwitch provider\",\"使用默认 MFXSwitch 提供程序\",\"Usa il provider MFXSwitch predefinito\")," \
+    "checked:G(\"NOTPROTON_MFXSWITCH\")!==\"0\",onChange:v=>s([[\"NOTPROTON_MFXSWITCH\",v?\"\":\"0\"]])},\"NOTPROTON_MFXSWITCH\"):null," \
     "npRd=k=>{const f=MSCXFeat.find(x=>x.k===k||x.ty&&x.k===\"NOTPROTON_ENV_\"+k);" \
     "return MSCXReady[f?f.k:k]!==0&&!(f&&f.ar!==undefined&&!(f.ar&npArch))" \
     "&&!(f&&f.va&&f.va.some(x=>!MSCXVar.some(v=>v.k===x)))}," \
@@ -2086,7 +2110,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "children:npL(\"Apply\",\"Apply\",\"Apply\")},\"apply\")," \
     "typeof globalThis.MSCXSpecifyRoute==\"function\"&&(0," RT ".jsx)(" BARREL ".$n,{className:\"MSCXSetBtn\"," \
     "onClick:npDismiss,children:npL(\"Dismiss\",\"Dismiss\",\"Dismiss\")},\"dismiss\")]})},\"rec\")},\"recs\"):null," \
-    "npBody=[npRecB,npCx&&head," \
+    "npBody=[npRecB,npCx&&head,!npCx&&npMfx," \
     "npCx&&app>=2147483648&&fex&&(0," RT ".jsx)(" BARREL ".XY,{label:npL(\"Steam Overlay\",\"Steam Overlay\",\"Steam Overlay\")," \
     "children:(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:npL(\"Enable Steam Overlay and Steam Input for non-Steam games\",\"Enable Steam Overlay and Steam Input for non-Steam games\",\"Enable Steam Overlay and Steam Input for non-Steam games\")," \
     "checked:\"1\"===G(\"NOTPROTON_FEX_OVERLAY\"),onChange:v=>s([[\"NOTPROTON_FEX_OVERLAY\",v?\"1\":\"\"]])},\"NOTPROTON_FEX_OVERLAY\")},\"ovl\")," \
@@ -2107,7 +2131,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     ".concat(!clearUnused||\"dxmt\"===bk?[]:[[\"DXMT_ENABLE_NVEXT\",\"\"]]).concat(vp))}})," \
     "T(\"MTL_HUD_ENABLED\",npL(\"Metal HUD\",\"Metal 性能监视器\",\"Metal HUD\"))," \
     "dm&&T(\"D3DM_ENABLE_METALFX\",\"DLSS\")," \
-    "\"dxmt\"===b&&T(\"DXMT_ENABLE_NVEXT\",\"DLSS\")," \
+    "\"dxmt\"===b&&T(\"DXMT_ENABLE_NVEXT\",\"DLSS\"),npMfx," \
     "!fex&&D(\"ROSETTA_ADVERTISE_AVX\",npL(\"Advertise AVX2 to Rosetta\",\"向 Rosetta 声明 AVX2 支持\",\"Segnala AVX2 a Rosetta\"))," \
     "T(\"WINEMSYNC\",\"MSync\")," \
     "T(\"NOTPROTON_RETINA\",npL(\"High Resolution\",\"高分辨率\",\"Alta risoluzione\"))," \
