@@ -182,9 +182,8 @@ l10ncheck:
 	python3 dylib/tests/l10ncheck.py app/Sources/NotProtonApp/Resources/Localization/Localizable.xcstrings \
 		"$$bin/../../Intermediates.noindex/NotProtonApp.build/$$(basename "$$bin")" zh-Hans it de fr
 
-# runcheck owns compat_run.sh, whose warnings wait for a change that can move
-# the embedded __text baseline
-SCRIPTS := $(shell git ls-files '*.sh' 2>/dev/null | grep -v '^dylib/feats/compat_run\.sh$$')
+# runcheck checks both run scripts
+SCRIPTS := $(shell git ls-files '*.sh' 2>/dev/null | grep -v '^dylib/feats/\(compat\|native\)_run\.sh$$')
 
 scriptcheck:
 	@if ! command -v shellcheck >/dev/null 2>&1; then \
@@ -657,10 +656,12 @@ $(RUN_SCRIPT_H): dylib/feats/compat_run.sh dylib/embed_script.py
 # The tool reads plugins via compat_run.sh's reader.
 $(NATIVE_RUN_SH): dylib/feats/native_run.sh dylib/feats/compat_run.sh
 	@mkdir -p $(GENERATED_DIR)
-	@awk 'FNR == NR { if (/^np_conf_normalise\(\) \(/) r = 1; if (r) reader = reader $$0 "\n"; \
+	@awk 'FNR == NR { if (/^np_config="[$$][{]XDG_CONFIG_HOME-[}]"$$/) c = 1; if (c) config = config $$0 "\n"; \
+		if (c && /^np_config="[$$]np_config\/notproton"$$/) { c = 0; ended = 1 } \
+		if (/^np_conf_normalise\(\) \(/) r = 1; if (r) reader = reader $$0 "\n"; \
 		if (r && /^np_home_path\(\) \{/) h = 1; if (h && /^}/) r = h = 0; next } \
-		/^# np-conf-reader$$/ { printf "%s", reader; done = 1; next } { print } \
-		END { if (!done || reader == "") exit 1 }' dylib/feats/compat_run.sh dylib/feats/native_run.sh > $@.tmp
+		/^# np-conf-reader$$/ { printf "%s%s", config, reader; done = 1; next } { print } \
+		END { if (!done || reader == "" || !ended) exit 1 }' dylib/feats/compat_run.sh dylib/feats/native_run.sh > $@.tmp
 	@mv $@.tmp $@
 
 $(NATIVE_RUN_H): $(NATIVE_RUN_SH) dylib/embed_script.py
