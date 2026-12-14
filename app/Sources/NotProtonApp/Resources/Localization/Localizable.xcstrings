@@ -5111,6 +5111,34 @@
         }
       }
     },
+    "Enable support for multiple simultaneous controllers when using Steam Input" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enable support for multiple simultaneous controllers when using Steam Input"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enable support for multiple simultaneous controllers when using Steam Input"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enable support for multiple simultaneous controllers when using Steam Input"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Enable support for multiple simultaneous controllers when using Steam Input"
+          }
+        }
+      }
+    },
     "Extracting" : {
       "localizations" : {
         "de" : {
@@ -11249,6 +11277,62 @@
         }
       }
     },
+    "Support for multiple simultaneous controllers is off." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is off."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is off."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is off."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is off."
+          }
+        }
+      }
+    },
+    "Support for multiple simultaneous controllers is on." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is on."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is on."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is on."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Support for multiple simultaneous controllers is on."
+          }
+        }
+      }
+    },
     "Task Manager" : {
       "localizations" : {
         "de" : {
@@ -12621,6 +12705,34 @@
         }
       }
     },
+    "Turning off support for multiple simultaneous controllers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning off support for multiple simultaneous controllers"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning off support for multiple simultaneous controllers"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning off support for multiple simultaneous controllers"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning off support for multiple simultaneous controllers"
+          }
+        }
+      }
+    },
     "Turning on rumble support" : {
       "localizations" : {
         "de" : {
@@ -12645,6 +12757,34 @@
           "stringUnit" : {
             "state" : "new",
             "value" : "Turning on rumble support"
+          }
+        }
+      }
+    },
+    "Turning on support for multiple simultaneous controllers" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning on support for multiple simultaneous controllers"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning on support for multiple simultaneous controllers"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning on support for multiple simultaneous controllers"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Turning on support for multiple simultaneous controllers"
           }
         }
       }

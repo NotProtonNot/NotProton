@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <unistd.h>
 
 extern int DobbyCodePatch(void *address, uint8_t *buffer, uint32_t buffer_size);
@@ -158,6 +159,23 @@ static void live_patch_cases(void) {
     } else {
         printf("  skip  the two functions landed on different pages\n");
     }
+
+    uint32_t eight[2] = { 0x52800100u, 0xD65F03C0u };  // mov w0,#8 ; ret
+    check(np_patch_code(n, eight, 2) && call_neighbour() == 8 && call_one() == 2,
+          "a multi-word patch lands and leaves the redirect alone");
+    check(max_prot(n, &cur) == (VM_PROT_READ | VM_PROT_EXECUTE) && cur == (VM_PROT_READ | VM_PROT_EXECUTE),
+          "and the page is r-x as it was");
+
+    void *two = mmap(NULL, 2 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    if (two != MAP_FAILED && mprotect(two, 2 * page, PROT_READ | PROT_EXEC) == 0) {
+        uintptr_t edge = (uintptr_t)two + page - 8;
+        uint32_t words[4] = { 0x11111111u, 0x22222222u, 0x33333333u, 0x44444444u };
+        check(np_patch_code(edge, words, 4) && !memcmp((const void *)edge, words, sizeof words),
+              "a patch across two pages writes both");
+    } else {
+        printf("  skip  no r-x anonymous pages here\n");
+    }
+    if (two != MAP_FAILED) munmap(two, 2 * page);
 
     const struct mach_header_64 *mh = (const struct mach_header_64 *)_dyld_get_image_header(0);
     intptr_t slide = _dyld_get_image_vmaddr_slide(0);
