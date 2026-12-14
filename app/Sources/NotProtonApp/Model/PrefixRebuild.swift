@@ -18,11 +18,13 @@ extension PrefixTools {
         runners: URL = SupportPaths.runners,
         now: Date = .now,
         keepBackup: Bool = true,
+        compatTools: URL = SupportPaths.Steam.compatTools,
         progress: (RebuildPhase) -> Void = { _ in }
     ) throws -> URL? {
         try rebuild(
             prefix, runner: SupportPaths.clonedRoot(forBuild: tool.build, runners: runners),
             flavor: tool.tool.flavor, now: now, keepBackup: keepBackup, record: tool,
+            template: { RebuildTemplate.prepare(for: prefix, tool: tool, compatTools: compatTools) },
             progress: progress
         )
     }
@@ -33,14 +35,15 @@ extension PrefixTools {
         runner: URL,
         flavor: CompatTool.Flavor = .fex,
         now: Date = .now,
-        keepBackup: Bool = true
+        keepBackup: Bool = true,
+        template: RebuildTemplate? = nil
     ) throws -> URL? {
-        try rebuild(prefix, runner: runner, flavor: flavor, now: now, keepBackup: keepBackup)
+        try rebuild(prefix, runner: runner, flavor: flavor, now: now, keepBackup: keepBackup, template: { template })
     }
 
     private static func rebuild(
         _ prefix: WinePrefix, runner: URL, flavor: CompatTool.Flavor,
-        now: Date, keepBackup: Bool, record: InstalledTool? = nil,
+        now: Date, keepBackup: Bool, record: InstalledTool? = nil, template: () -> RebuildTemplate?,
         progress: (RebuildPhase) -> Void = { _ in }
     ) throws -> URL? {
         guard let claim = PrefixStore.claim(prefix) else {
@@ -75,15 +78,19 @@ extension PrefixTools {
             try fm.removeItem(at: fresh)
         }
         defer { try? fm.removeItem(at: fresh) }
-        try fm.createDirectory(at: fresh, withIntermediateDirectories: true)
 
         progress(.settingUp)
-        var environment = environment(prefix: prefix, runner: runner, flavor: flavor)
-        environment["WINEPREFIX"] = fresh.path(percentEncoded: false)
-        layOutProfile(in: fresh)
-        _ = try Shell.check(loader.path(percentEncoded: false), ["wineboot", "--init"], environment: environment)
-        // Its wineserver writes the fresh registry on exit, which would land on the carried user.reg
-        _ = try? Shell.run(layout(runner: runner, flavor: flavor).server.path(percentEncoded: false), ["-w"], environment: environment)
+        if let template = template(), template.clone(into: fresh, compatdata: prefix.root.deletingLastPathComponent()) {
+            layOutProfile(in: fresh)
+        } else {
+            try fm.createDirectory(at: fresh, withIntermediateDirectories: true)
+            var environment = environment(prefix: prefix, runner: runner, flavor: flavor)
+            environment["WINEPREFIX"] = fresh.path(percentEncoded: false)
+            layOutProfile(in: fresh)
+            _ = try Shell.check(loader.path(percentEncoded: false), ["wineboot", "--init"], environment: environment)
+            // Its wineserver writes the fresh registry on exit, which would land on the carried user.reg
+            _ = try? Shell.run(layout(runner: runner, flavor: flavor).server.path(percentEncoded: false), ["-w"], environment: environment)
+        }
 
         progress(.copying)
         let carry = Carry(from: prefix.pfx, to: fresh)
@@ -197,6 +204,83 @@ extension PrefixTools {
         try? fm.createSymbolicLink(
             atPath: users.appending(path: "crossover").path(percentEncoded: false),
             withDestinationPath: "steamuser")
+    }
+}
+
+struct RebuildTemplate: Equatable, Sendable {
+    let name: String
+    let readySum: String
+
+    init?(name: String, readySum: String) {
+        guard SupportPaths.isPrefixTemplateName(name), readySum.wholeMatch(of: #/[0-9a-f]{64}/#) != nil
+        else { return nil }
+        self.name = name
+        self.readySum = readySum
+    }
+
+    static func prepare(for prefix: WinePrefix, tool: InstalledTool, compatTools: URL) -> RebuildTemplate? {
+        let run = compatTools.appending(path: tool.name).appending(path: "run").path(percentEncoded: false)
+        guard FileManager.default.isExecutableFile(atPath: run) else { return nil }
+        let environment = [
+            "HOME": NSHomeDirectory(),
+            "TMPDIR": ProcessInfo.processInfo.environment["TMPDIR"] ?? "/tmp",
+            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
+            "STEAM_COMPAT_DATA_PATH": prefix.root.path(percentEncoded: false),
+        ]
+        guard let result = try? Shell.run(run, ["prepare-template"], environment: environment), result.succeeded else {
+            AppLog.note("rebuild \(prefix.appID) has no template from \(tool.name)")
+            return nil
+        }
+        let want = SupportPaths.prefixTemplateName(forBuild: tool.build, flavor: tool.tool.flavor)
+        for line in result.stdout.split(separator: "\n") {
+            let parts = line.split(separator: " ")
+            guard parts.count == 3, parts[0] == "template" else { continue }
+            guard parts[1] == want else {
+                AppLog.note("rebuild \(prefix.appID) was offered the \(parts[1]) template, not \(want)")
+                return nil
+            }
+            return RebuildTemplate(name: want, readySum: String(parts[2]))
+        }
+        return nil
+    }
+
+    // false means wineboot builds the prefix instead.
+    func clone(into fresh: URL, compatdata: URL, wait: TimeInterval = 2) -> Bool {
+        let fm = FileManager.default
+        let lock = open(compatdata.appending(path: SupportPaths.prefixTemplateLock).path(percentEncoded: false),
+                        O_RDWR | O_NOFOLLOW | O_CLOEXEC)
+        guard lock >= 0 else { return refuse("no template lock") }
+        defer { FileLock.release(lock) }
+        var held = flock(lock, LOCK_EX | LOCK_NB) == 0
+        let deadline = ProcessInfo.processInfo.systemUptime + wait
+        while !held && errno == EWOULDBLOCK && ProcessInfo.processInfo.systemUptime < deadline {
+            Thread.sleep(forTimeInterval: 0.05)
+            held = flock(lock, LOCK_EX | LOCK_NB) == 0
+        }
+        guard held else { return refuse("templates are busy") }
+
+        let cache = compatdata.appending(path: SupportPaths.prefixTemplateFolder)
+        let slot = cache.appending(path: name)
+        let pfx = slot.appending(path: "pfx"), ready = slot.appending(path: "ready")
+        guard [cache, slot, pfx, ready].allSatisfy({
+            (try? $0.resourceValues(forKeys: [.isSymbolicLinkKey]))?.isSymbolicLink == false
+        }) else { return refuse("a link or a missing file in the template") }
+        guard Digest.sha256IfPresent(ready) == readySum else { return refuse("the template changed") }
+        let registry = (try? pfx.appending(path: "system.reg").resourceValues(forKeys: [.fileSizeKey]))?.fileSize
+        guard (registry ?? 0) > 0 else { return refuse("the template has no registry") }
+        do {
+            try fm.copyItem(at: pfx, to: fresh)
+        } catch {
+            try? fm.removeItem(at: fresh)
+            return refuse("copying it failed: \(error.localizedDescription)")
+        }
+        AppLog.note("rebuild cloned the prefix from the \(name) template")
+        return true
+    }
+
+    private func refuse(_ why: String) -> Bool {
+        AppLog.note("rebuild skipped the \(name) template, \(why)")
+        return false
     }
 }
 

@@ -12,6 +12,8 @@ enum AppLog {
 
     private nonisolated(unsafe) static var isOn = false
 
+    nonisolated(unsafe) static var echo: FileHandle?
+
     static func start() {
         queue.async {
             isOn = true
@@ -22,6 +24,7 @@ enum AppLog {
 
     static func note(_ message: String) {
         let line = "\(Date().ISO8601Format()) \(message)\n"
+        try? echo?.write(contentsOf: Data(line.utf8))
         queue.async { append(line) }
     }
 

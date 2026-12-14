@@ -1670,6 +1670,7 @@ NP_FEAT_TAKEN
 }
 
 np_variant=${NOTPROTON_RUNNER_VARIANT:-}
+[ "$verb" != prepare-template ] || np_variant=""
 np_variant_asked=$np_variant
 case "$np_variant" in *[!A-Za-z0-9._+-]*) np_variant="" ;; esac
 # Wine's arch
@@ -1790,7 +1791,8 @@ else
 fi
 
 
-np_feat_pick_variants
+np_feat_variants=""
+[ "$verb" = prepare-template ] || np_feat_pick_variants
 if [ -n "$np_feat_variants" ]; then
   np_variant="${np_variant:+$np_variant+}$np_feat_variants"
   np_variant_asked="${np_variant_asked:+$np_variant_asked+}$np_feat_variants"
@@ -1956,7 +1958,7 @@ running_name() {
 
 # Steam passes "run" for helpers such as install scripts, which get no dialog.
 show_alert() {
-  [ "$verb" != run ] || return 0
+  [ "$verb" != run ] && [ "$verb" != prepare-template ] || return 0
   exec 8>&- 9>&-
   osascript >/dev/null 2>&1 <<APPLESCRIPT || true
 display alert "$1" message "$2" as critical
@@ -3037,44 +3039,49 @@ seed_prefix_from_template() {
         >> "$log" 2>&1 || true
     return 0
   fi
+  if ready_prefix_template; then
+    copy_template_into_prefix
+  fi
+  release_prefix_template
+}
+
+# Callers must call release_prefix_template.
+ready_prefix_template() {
+  [ -n "$runner_id" ] || return 1
   # Since a user can have more than one Steam library and libraries can be on different drives,
   # the template is stored alongside the Steam library to support APFS cloning.
   template_cache="$(dirname "$STEAM_COMPAT_DATA_PATH")/notproton-template"
   template_lock="$(dirname "$STEAM_COMPAT_DATA_PATH")/.notproton-template.lock"
-  [ ! -L "$template_cache" ] && [ ! -L "$template_lock" ] || return 0
-  [ ! -e "$template_lock" ] || [ -f "$template_lock" ] || return 0
+  [ ! -L "$template_cache" ] && [ ! -L "$template_lock" ] || return 1
+  [ ! -e "$template_lock" ] || [ -f "$template_lock" ] || return 1
   if ! { : >> "$template_lock"; } 2>/dev/null; then
     echo "=== prefix template cache is not writable, skipping the template ===" >> "$log" 2>&1 || true
-    return 0
+    return 1
   fi
   exec 9>> "$template_lock"
   if ! /usr/bin/lockf -s -t 0 9; then
     exec 9>&-
     echo "=== prefix templates are busy, wine builds this prefix itself ===" >> "$log" 2>&1 || true
-    return 0
+    return 1
   fi
   # Variants get their own template slot or they'd keep evicting the stock runner's.
   template_dir="$template_cache/$runner_id$np_variant_key"
   if [ -L "$template_cache" ] || [ -L "$template_dir" ] \
-    || ! mkdir -p "$template_dir"; then exec 9>&-; return 0; fi
-  if ! identity=$(template_identity); then exec 9>&-; return 0; fi
+    || ! mkdir -p "$template_dir"; then return 1; fi
+  identity=$(template_identity) || return 1
   trap 'abandon_seed 143' TERM
   trap 'abandon_seed 130' INT
   trap 'abandon_seed 129' HUP
   if [ -L "$template_dir/pfx" ] || [ -L "$template_dir/ready" ] \
     || { [ -e "$template_dir/pfx" ] && [ ! -d "$template_dir/pfx" ]; } \
     || { [ -e "$template_dir/ready" ] && [ ! -f "$template_dir/ready" ]; }; then
-    exec 9>&-
-    trap - TERM INT HUP
-    return 0
+    return 1
   fi
   if [ ! -s "$template_dir/pfx/system.reg" ] \
     || [ "$(cat "$template_dir/ready" 2>/dev/null)" != "$identity" ]; then
     if ! rm -f "$template_dir/ready" || ! rm -rf "$template_dir/pfx"; then
       echo "=== could not invalidate the old prefix template, skipping it ===" >> "$log" 2>&1 || true
-      exec 9>&-
-      trap - TERM INT HUP
-      return 0
+      return 1
     fi
     if build_prefix_template; then
       if ! printf '%s\n' "$identity" > "$template_dir/ready"; then
@@ -3082,10 +3089,11 @@ seed_prefix_from_template() {
       fi
     fi
   fi
-  if [ "$(cat "$template_dir/ready" 2>/dev/null)" = "$identity" ] \
-    && [ -s "$template_dir/pfx/system.reg" ]; then
-    copy_template_into_prefix
-  fi
+  [ "$(cat "$template_dir/ready" 2>/dev/null)" = "$identity" ] \
+    && [ -s "$template_dir/pfx/system.reg" ]
+}
+
+release_prefix_template() {
   exec 9>&-
   trap - TERM INT HUP
 }
@@ -3352,6 +3360,19 @@ native_vc_runtime() {
     fi
   done
 }
+
+if [ "$verb" = prepare-template ]; then
+  trap - EXIT
+  if [ -n "$STEAM_COMPAT_DATA_PATH" ] && ready_prefix_template \
+    && template_sum=$(/usr/bin/shasum -a 256 < "$template_dir/ready"); then
+    release_prefix_template
+    printf 'template %s %s\n' "${template_dir##*/}" "${template_sum%% *}"
+    exit 0
+  fi
+  release_prefix_template
+  echo "=== no prefix template for the rebuild ===" >> "$log" 2>&1 || true
+  exit 1
+fi
 
 if [ -n "$STEAM_COMPAT_DATA_PATH" ]; then
   export WINEPREFIX="$STEAM_COMPAT_DATA_PATH/pfx"
