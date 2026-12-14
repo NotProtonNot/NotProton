@@ -16,6 +16,7 @@ enum AppVersion {
 struct StatusSnapshot: Sendable {
     var steam: SteamDeployment
     var steamRunning: Bool
+    var steamCannotUpdate = false
     var updateBlocked: Bool
     var crossOver: [CrossOverInstall]
     var crossOverLicense: [String: CrossOverLicense.Status] = [:]
@@ -40,6 +41,7 @@ struct StatusSnapshot: Sendable {
         return StatusSnapshot(
             steam: SteamBundle.deployment(bundledVersion: bundledVersion),
             steamRunning: SteamBundle.isRunning,
+            steamCannotUpdate: SteamBundle.cannotUpdate(),
             updateBlocked: UpdateBlock.isPresent(),
             crossOver: installs,
             crossOverLicense: licenses,

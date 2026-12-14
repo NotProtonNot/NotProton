@@ -323,6 +323,13 @@ struct StatusView: View {
                     ) { Task { await status.chooseSteam() } }
                 )
                 steamRow(snapshot.steam, payload: snapshot.payload)
+                if snapshot.steamCannotUpdate {
+                    StatusRow(
+                        title: String(localized: "Steam can't update"),
+                        value: SteamBundle.cannotUpdateHint,
+                        tone: .warning
+                    )
+                }
                 if snapshot.steamRunning {
                     StatusRow(
                         title: String(localized: "Steam is running"),

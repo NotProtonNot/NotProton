@@ -10633,6 +10633,62 @@
         }
       }
     },
+    "Steam can't update" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam can't update"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam can't update"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam can't update"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam can't update"
+          }
+        }
+      }
+    },
+    "Steam can't update itself because this account isn't an administrator. From an administrator account, run Steam and let it update. Then install NotProton again here." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam can't update itself because this account isn't an administrator. From an administrator account, run Steam and let it update. Then install NotProton again here."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam can't update itself because this account isn't an administrator. From an administrator account, run Steam and let it update. Then install NotProton again here."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam can't update itself because this account isn't an administrator. From an administrator account, run Steam and let it update. Then install NotProton again here."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam can't update itself because this account isn't an administrator. From an administrator account, run Steam and let it update. Then install NotProton again here."
+          }
+        }
+      }
+    },
     "Steam client updates are allowed." : {
       "localizations" : {
         "de" : {

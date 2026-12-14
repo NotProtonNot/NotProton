@@ -11,6 +11,21 @@ enum MachOBuild {
     private static let swapped32: UInt32 = 0xcefa_edfe
     private static let uuidCommand: UInt32 = 0x1b
 
+    static let arm64: UInt32 = 0x0100_000c
+
+    static func cpuTypes(of url: URL) -> [UInt32]? {
+        guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe),
+            let magic = read(bytes, at: 0, bigEndian: false) else { return nil }
+        if magic.byteSwapped == fat32 || magic.byteSwapped == fat64 {
+            let stride = magic.byteSwapped == fat64 ? 32 : 20
+            guard let count = read(bytes, at: 4, bigEndian: true),
+                count > 0, Int(count) <= (bytes.count - 8) / stride else { return nil }
+            return (0..<Int(count)).compactMap { read(bytes, at: 8 + $0 * stride, bigEndian: true) }
+        }
+        guard [thin64, thin32, swapped64, swapped32].contains(magic) else { return nil }
+        return read(bytes, at: 4, bigEndian: magic == swapped64 || magic == swapped32).map { [$0] }
+    }
+
     static func identity(of url: URL) -> [String]? {
         guard let bytes = try? Data(contentsOf: url, options: .mappedIfSafe) else { return nil }
         var found: Set<String> = []

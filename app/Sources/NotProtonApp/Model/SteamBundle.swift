@@ -25,6 +25,15 @@ enum SteamBundle {
         FileManager.default.fileExists(atPath: SupportPaths.Steam.app.path(percentEncoded: false))
     }
 
+    static let cannotUpdateHint = String(localized: "Steam can't update itself because this account isn't an administrator. From an administrator account, run Steam and let it update. Then install NotProton again here.")
+
+    // The version of Steam.app distributed as the official download of Steam is Intel/Rosetta only and is intended to update the user to latest. The updater cannot work if it cannot write to /Applications
+    static func cannotUpdate(_ app: URL = SupportPaths.Steam.app) -> Bool {
+        guard let types = MachOBuild.cpuTypes(of: app.appending(path: "Contents/MacOS/steam_osx")),
+            !types.contains(MachOBuild.arm64) else { return false }
+        return !FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path(percentEncoded: false))
+    }
+
     static var isRunning: Bool {
 
         Shell.processIsRunning(named: "steam_osx")

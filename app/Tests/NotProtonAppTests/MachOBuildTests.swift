@@ -80,4 +80,28 @@ struct MachOBuildTests {
         #expect(MachOBuild.identity(of: text) == nil)
         #expect(MachOBuild.identity(of: work.appending(path: "absent.dylib")) == nil)
     }
+
+    @Test("CPU types are read from thin and universal binaries")
+    func readsCPUTypes() throws {
+        let work = try scratchDirectory("macho")
+        defer { try? FileManager.default.removeItem(at: work) }
+        let source = work.appending(path: "main.c")
+        try Data("int main(void) { return 0; }\n".utf8).write(to: source)
+        func build(_ archs: [String], _ name: String) throws -> URL {
+            let out = work.appending(path: name)
+            try Shell.check("/usr/bin/clang", archs.flatMap { ["-arch", $0] }
+                + ["-o", out.path(percentEncoded: false), source.path(percentEncoded: false)])
+            return out
+        }
+        let x86: UInt32 = 0x0100_0007
+
+        #expect(MachOBuild.cpuTypes(of: try build(["x86_64"], "intel")) == [x86])
+        #expect(MachOBuild.cpuTypes(of: try build(["arm64"], "arm")) == [MachOBuild.arm64])
+        #expect(Set(MachOBuild.cpuTypes(of: try build(["x86_64", "arm64"], "universal")) ?? []) == [x86, MachOBuild.arm64])
+
+        let text = work.appending(path: "text")
+        try Data("not a binary".utf8).write(to: text)
+        #expect(MachOBuild.cpuTypes(of: text) == nil)
+        #expect(MachOBuild.cpuTypes(of: work.appending(path: "absent")) == nil)
+    }
 }

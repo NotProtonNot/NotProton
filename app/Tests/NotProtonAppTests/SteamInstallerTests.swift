@@ -332,6 +332,42 @@ struct SteamInstallerTests {
         #expect(!FileManager.default.fileExists(atPath: fixture.deployedVersion.path))
     }
 
+    @Test("An Intel-only Steam in a folder this account can't change is flagged")
+    func warnsWhenSteamCannotUpdate() async throws {
+        let work = try scratchDirectory("install")
+        let fixture = try await self.fixture(into: work)
+        let folder = fixture.app.deletingLastPathComponent().path(percentEncoded: false)
+        defer {
+            chmod(folder, 0o755)
+            try? FileManager.default.removeItem(at: work)
+        }
+
+        let source = work.appending(path: "intel.c")
+        try Data("int main(void) { return 0; }\n".utf8).write(to: source)
+        let client = fixture.app.appending(path: "Contents/MacOS/steam_osx")
+        try FileManager.default.removeItem(at: client)
+        try Shell.check("/usr/bin/clang", [
+            "-arch", "x86_64", "-o", client.path(percentEncoded: false), source.path(percentEncoded: false),
+        ])
+
+        #expect(!SteamBundle.cannotUpdate(fixture.app), "Steam can still update itself from a folder this account can write")
+        #expect(chmod(folder, 0o555) == 0)
+        #expect(SteamBundle.cannotUpdate(fixture.app))
+    }
+
+    @Test("A universal Steam in a folder this account can't change is not flagged")
+    func universalSteamIsNotWarned() async throws {
+        let work = try scratchDirectory("install")
+        let fixture = try await self.fixture(into: work)
+        let folder = fixture.app.deletingLastPathComponent().path(percentEncoded: false)
+        defer {
+            chmod(folder, 0o755)
+            try? FileManager.default.removeItem(at: work)
+        }
+        #expect(chmod(folder, 0o555) == 0)
+        #expect(!SteamBundle.cannotUpdate(fixture.app))
+    }
+
     @Test("The plist backup records the state before the first install only")
     func backsUpOriginalPlistOnce() async throws {
         let work = try scratchDirectory("install")
