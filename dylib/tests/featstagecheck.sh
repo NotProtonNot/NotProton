@@ -31,7 +31,9 @@ printf 'ours\n' > "$work/stage/dxgi.dll"
 fat_dylib "$work/lib/feat.dylib"
 # shellcheck disable=SC2016 # expanded by the inner shell
 stub='np_variant_read() { case " ${NP_TEST_VARIANTS:-} " in (*" $1 "*) return 0 ;; esac; return 1; }
-np_variant_for_tool() { return 0; }'
+np_variant_for_tool() { return 0; }
+same_volume() { [ -z "${NP_TEST_OTHER_VOLUME:-}" ]; }
+volume_clones() { [ -n "${NP_TEST_OTHER_VOLUME:-}" ]; }'
 printf '%s\n%s\n%s\n' "$stub" "$conf" "$block" > "$work/block.sh"
 
 conf() {
@@ -277,6 +279,55 @@ label = Test
 on = 1
 stage = $work/stage
 EOF
+
+restore
+rm -rf "$keep"
+plugins="$work/compatdata/notproton-template/plugins"
+cache="$plugins/NOTPROTON_TESTFEAT/system32"
+run_other() { run STEAM_COMPAT_DATA_PATH="$work/compatdata/1" NP_TEST_OTHER_VOLUME=1 "$@"; }
+mkdir -p "$work/compatdata/1"
+run_other NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "a plugin on another drive is kept beside that drive's templates" \
+  "$(cat "$cache/d3d11.dll")|$(cat "$sys32/d3d11.dll")|$(cat "$keep/from-plugins/d3d11.dll")" "ours|ours|ours"
+printf 'newer\n' > "$work/stage/d3d11.dll"
+run_other NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "a changed plugin DLL refreshes the drive's copy" "$(cat "$cache/d3d11.dll")|$(cat "$sys32/d3d11.dll")" "newer|newer"
+printf 'ours\n' > "$work/stage/d3d11.dll"
+run_other NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+touch -t 202001010000 "$cache/d3d11.dll"
+run_other NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "a plugin still in use keeps the drive's copy fresh" "$(find "$cache" -name d3d11.dll -mtime +30)|$(cat "$cache/d3d11.dll")" "|ours"
+mkdir -p "$plugins/NOTPROTON_GONE/syswow64" "$plugins/not-ours/system32" "$work/elsewhere"
+printf 'old\n' > "$plugins/NOTPROTON_GONE/syswow64/d3d9.dll"
+printf 'old\n' > "$plugins/not-ours/system32/d3d9.dll"
+printf 'old\n' > "$work/elsewhere/d3d9.dll"
+ln -s "$work/elsewhere" "$plugins/NOTPROTON_LINKED"
+touch -t 202001010000 "$plugins/NOTPROTON_GONE/syswow64/d3d9.dll" "$plugins/not-ours/system32/d3d9.dll" \
+  "$work/elsewhere/d3d9.dll"
+mkdir -p "$work/elsewhere/system32" && cp -p "$work/elsewhere/d3d9.dll" "$work/elsewhere/system32/"
+run STEAM_COMPAT_DATA_PATH="$work/compatdata/1" NOTPROTON_TESTFEAT=0 "$game" > /dev/null
+ok "a DLL no prefix used for 30 days is removed with its folders" \
+  "$([ -e "$plugins/NOTPROTON_GONE" ] && echo kept)|$(grep -c 'removed unused cached DLLs from NOTPROTON_GONE/syswow64 (1)' "$work/log")" "|1"
+ok "a folder that isn't a plugin's is left alone" "$(cat "$plugins/not-ours/system32/d3d9.dll")" "old"
+ok "a linked folder is not swept" "$(cat "$work/elsewhere/system32/d3d9.dll")" "old"
+ok "the cache in use stays" "$(cat "$cache/d3d11.dll")" "ours"
+touch -t 202001010000 "$cache/d3d11.dll" "$cache/dxgi.dll"
+run STEAM_COMPAT_DATA_PATH="$work/compatdata/1" NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "removing the drive's copy leaves the prefix's alone" \
+  "$([ -e "$cache" ] && echo kept)|$(cat "$sys32/d3d11.dll")|$(cat "$keep/from-plugins/d3d11.dll")" "|ours|ours"
+restore
+rm -rf "$keep" "$work/compatdata/notproton-template" "$work/elsewhere"
+mkdir -p "$work/elsewhere" "$work/compatdata/notproton-template"
+ln -s "$work/elsewhere" "$work/compatdata/notproton-template/plugins"
+run_other NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "a linked cache folder is not written through" "$(ls "$work/elsewhere")|$(cat "$sys32/d3d11.dll")" "|ours"
+restore
+rm -rf "$keep" "$work/compatdata/notproton-template" "$work/elsewhere"
+run STEAM_COMPAT_DATA_PATH="$work/compatdata/1" NOTPROTON_TESTFEAT=1 "$game" > /dev/null
+ok "a plugin on the prefix's drive needs no copy there" \
+  "$([ -e "$work/compatdata/notproton-template" ] && echo made)|$(cat "$sys32/d3d11.dll")" "|ours"
+restore
+rm -rf "$keep" "$work/compatdata"
 
 builtin_dll() { printf '%064d%s %s\n' 0 "Wine builtin DLL" "$1"; }
 mkdir -p "$work/x86_64-windows"

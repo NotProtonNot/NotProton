@@ -3874,6 +3874,8 @@ np_feat_clone() {
   return 1
 }
 np_feat_keep="${WINEPREFIX-}/.notproton-staged"
+np_feat_cache_root=""
+[ -z "${STEAM_COMPAT_DATA_PATH-}" ] || np_feat_cache_root="${STEAM_COMPAT_DATA_PATH%/*}/notproton-template/plugins"
 np_feat_claimed="
 "
 # APFS and exFAT are case-insensitive
@@ -3893,6 +3895,35 @@ np_feat_target() {
     np_feat_base="${wine_unix%-unix}-windows"
   fi
 }
+np_feat_cache_safe() {
+  [ -n "$np_feat_cache" ] || return 1
+  np_feat_cached="$np_feat_cache/$np_feat_name"
+  for np_feat_d in "${np_feat_cache%/*/*/*}" "${np_feat_cache%/*/*}" "${np_feat_cache%/*}" "$np_feat_cache" "$np_feat_cached"; do
+    [ ! -L "$np_feat_d" ] || return 1
+  done
+}
+np_feat_origin() {
+  np_feat_from=$np_feat_src
+  np_feat_cache_safe || return 0
+  mkdir -p "$np_feat_cache" 2>/dev/null || return 0
+  cmp -s "$np_feat_src" "$np_feat_cached" || np_feat_clone "$np_feat_src" "$np_feat_cached" || return 0
+  touch -c "$np_feat_cached" 2>/dev/null || true
+  np_feat_from=$np_feat_cached
+}
+np_feat_cache_sweep() {
+  for np_feat_d in "${np_feat_cache_root%/*}" "$np_feat_cache_root"; do
+    [ -d "$np_feat_d" ] && [ ! -L "$np_feat_d" ] || return 0
+  done
+  for np_feat_d in "$np_feat_cache_root"/NOTPROTON_*/system32 "$np_feat_cache_root"/NOTPROTON_*/syswow64; do
+    [ -d "$np_feat_d" ] && [ ! -L "$np_feat_d" ] && [ ! -L "${np_feat_d%/*}" ] || continue
+    np_feat_k=${np_feat_d%/*}
+    case "${np_feat_k##*/}" in (NOTPROTON_|*[!A-Z0-9_]*) continue ;; esac
+    np_feat_gone=$(find "$np_feat_d" -mindepth 1 -maxdepth 1 -type f -mtime +30 -print -delete 2>/dev/null | grep -c .) || true
+    [ "${np_feat_gone:-0}" -eq 0 ] \
+      || np_feat_log "removed unused cached DLLs from ${np_feat_d#"$np_feat_cache_root"/} ($np_feat_gone)"
+    rmdir "$np_feat_d" "${np_feat_d%/*}" 2>/dev/null || true
+  done
+}
 np_feat_stage_into() {
   np_feat_target "$1"
   if [ ! -d "$2" ]; then
@@ -3902,6 +3933,11 @@ np_feat_stage_into() {
   if [ ! -d "$np_feat_into" ]; then
     np_feat_log "$np_feat_key copies no DLLs as the prefix has no $1"
     return 0
+  fi
+  np_feat_cache=""
+  if [ -n "$np_feat_cache_root" ] && ! same_volume "$2" "$STEAM_COMPAT_DATA_PATH" \
+    && volume_clones "$STEAM_COMPAT_DATA_PATH"; then
+    np_feat_cache="$np_feat_cache_root/$np_feat_key/$1"
   fi
   for np_feat_src in "$2"/*; do
     [ -f "$np_feat_src" ] || continue
@@ -3921,7 +3957,10 @@ np_feat_stage_into() {
 "
     fi
     mkdir -p "$np_feat_rec/from-plugins" "$np_feat_rec/original" 2>/dev/null || true
-    cmp -s "$np_feat_src" "$np_feat_dst" && continue
+    if cmp -s "$np_feat_src" "$np_feat_dst"; then
+      if np_feat_cache_safe; then touch -c "$np_feat_cached" 2>/dev/null || true; fi
+      continue
+    fi
     if ! cmp -s "$np_feat_rec/from-plugins/$np_feat_name" "$np_feat_dst"; then
       rm -f "$np_feat_rec/original/$np_feat_name" || true
       if [ -f "$np_feat_dst" ] && ! np_feat_clone "$np_feat_dst" "$np_feat_rec/original/$np_feat_name"; then
@@ -3929,7 +3968,8 @@ np_feat_stage_into() {
         continue
       fi
     fi
-    if ! np_feat_clone "$np_feat_src" "$np_feat_rec/from-plugins/$np_feat_name"; then
+    np_feat_origin
+    if ! np_feat_clone "$np_feat_from" "$np_feat_rec/from-plugins/$np_feat_name"; then
       rm -f "$np_feat_rec/from-plugins/$np_feat_name" 2>/dev/null || true
       np_feat_log "$np_feat_key failed to record $np_feat_name, not copied"
     elif np_feat_clone "$np_feat_rec/from-plugins/$np_feat_name" "$np_feat_dst"; then
@@ -4186,6 +4226,7 @@ NP_FEAT_LIST
 if [ "${verb-}" = waitforexitandrun ]; then
   np_feat_unstage system32
   np_feat_unstage syswow64
+  [ -z "$np_feat_cache_root" ] || np_feat_cache_sweep
 fi
 
 np_plugin_host="$np_support/plugin-host.dylib"
