@@ -752,6 +752,7 @@ stage_on pair "$far"
 ok "a launch with nothing to copy still marks the drive's copy as used" \
   "$(find "$cached64" -mtime -1 | grep -c .)" "1"
 dll "$work/trees/pair/x86_64-windows/newmod.dll" src64v3
+touch -t 202001010000 "$work/trees/pair/x86_64-windows/newmod.dll"
 stage_on pair "$far"
 cached64=$(find "$vcache" -path '*/lib/dxmt/x86_64-windows/newmod.dll' | head -1)
 ok "a rebuilt variant refreshes the drive's copy" \
