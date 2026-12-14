@@ -3932,7 +3932,7 @@ np_feat_stage_into() {
     if ! np_feat_clone "$np_feat_src" "$np_feat_rec/from-plugins/$np_feat_name"; then
       rm -f "$np_feat_rec/from-plugins/$np_feat_name" 2>/dev/null || true
       np_feat_log "$np_feat_key failed to record $np_feat_name, not copied"
-    elif np_feat_clone "$np_feat_src" "$np_feat_dst"; then
+    elif np_feat_clone "$np_feat_rec/from-plugins/$np_feat_name" "$np_feat_dst"; then
       np_feat_log "$np_feat_key copied $np_feat_name into $1"
     else
       np_feat_log "$np_feat_key failed to copy $np_feat_name into $1"
