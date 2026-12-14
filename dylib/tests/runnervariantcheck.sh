@@ -963,5 +963,14 @@ ok "a plugin's variant that only removes is picked" "$(presolve '' NOTPROTON_TRI
 ok "after another variant was read" "$(presolve vr-dxmt NOTPROTON_TRIM=1)" "$(newest onlyremove+vr-dxmt)"
 rm -f "$work/plugins/61-trim.conf"
 
+echo "== variants in the config folder"
+mkdir -p "$work/cfg/variants" "$work/trees/cfgmine/x86_64-windows"
+dll "$work/trees/cfgmine/x86_64-windows/d3d11.dll" cfgmine
+printf '[cfgmine]\nsrc = trees/cfgmine\ndst = lib/dxmt\n' > "$work/cfg/variants/cfgmine.conf"
+got=$(np_config="$work/cfg" resolve cfgmine)
+ok "a variant there is built and used" "$(tr -d '\000' < "$got/lib/dxmt/x86_64-windows/d3d11.dll")" "Wine builtin DLLcfgmine"
+ok "and without the folder it isn't installed" "$(resolve cfgmine)" "$base"
+rm -rf "$work/cfg" "$work/trees/cfgmine"
+
 [ "$fail" -eq 0 ] || exit 1
 echo "==> runnervariantcheck: variants build on demand, refuse bad trees and fall back"

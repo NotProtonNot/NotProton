@@ -29,10 +29,57 @@ if [ "$(np_conf_value "$table" 2.10 src)" != new ] || [ -n "$(np_conf_values "$t
   echo "FAIL: numeric-looking ids match each other"; exit 1
 fi
 
-if diff -u "$work/want" "$work/got" > "$work/diff"; then
-  echo "==> confcheck: $(grep -c . "$work/got") normalised lines match EXPECTED"
-else
+if ! diff -u "$work/want" "$work/got" > "$work/diff"; then
   echo "FAIL: the run script does not read the corpus as EXPECTED says"
   head -40 "$work/diff"
   exit 1
 fi
+lines=$(grep -c . "$work/got")
+
+x="$FIX/xdg"
+{
+  log="$work/log" np_conf_normalise "$x/base/plugins" "" plugin "$x/over/plugins"
+  log="$work/log" np_conf_normalise "$x/base/variants" "" variant "$x/over/variants"
+} > "$work/got"
+grep -v '^#' "$x/EXPECTED" | grep -v '^$' > "$work/want"
+if ! diff -u "$work/want" "$work/got" > "$work/diff"; then
+  echo "FAIL: the run script does not merge the config folder as xdg/EXPECTED says"
+  head -40 "$work/diff"
+  exit 1
+fi
+if ! grep -qxF "=== plugin 10-shared.conf is read from $x/over/plugins, not $x/base/plugins ===" "$work/log"; then
+  echo "FAIL: a config file replacing one in Application Support is not logged"
+  exit 1
+fi
+if [ "$(np_conf_normalise "$x/base/plugins" "" plugin "$x/base/plugins")" != "$(np_conf_normalise "$x/base/plugins" "" plugin)" ]; then
+  echo "FAIL: a config folder that is Application Support itself is read twice"
+  exit 1
+fi
+
+lookup() {
+  sed -n '/^np_config="[$]{XDG_CONFIG_HOME-}"$/,/^case "[$]np_config" in/p' "$1"
+}
+native="$(dirname "$SRC")/native_run.sh"
+confdump=${3-}
+[ -n "$(lookup "$SRC")" ] || { echo "FAIL: the config folder lookup not found in $SRC"; exit 1; }
+[ ! -f "$native" ] || [ -n "$(lookup "$native")" ] || { echo "FAIL: the config folder lookup not found in $native"; exit 1; }
+for xdg in unset "" relative/dir /abs/dir; do
+  case $xdg in
+    (unset) want=/h/.config/notproton; set -- env -u XDG_CONFIG_HOME HOME=/h ;;
+    (/*) want=$xdg/notproton; set -- env HOME=/h XDG_CONFIG_HOME="$xdg" ;;
+    (*) want=/h/.config/notproton; set -- env HOME=/h XDG_CONFIG_HOME="$xdg" ;;
+  esac
+  for f in "$SRC" "$native"; do
+    [ -f "$f" ] || continue
+    # shellcheck disable=SC2016 # expanded by the inner shell
+    got=$("$@" sh -c "$(lookup "$f")"'
+printf "%s/notproton" "$np_config"')
+    [ "$got" = "$want" ] || { echo "FAIL: ${f##*/} puts the config folder at $got for XDG_CONFIG_HOME=$xdg, not $want"; exit 1; }
+  done
+  if [ -n "$confdump" ]; then
+    got=$("$@" "$confdump" --config /h)
+    [ "$got" = "$want" ] || { echo "FAIL: np_config_path gives $got for XDG_CONFIG_HOME=$xdg, not $want"; exit 1; }
+  fi
+done
+
+echo "==> confcheck: $lines normalised lines match EXPECTED, the config folder merges"

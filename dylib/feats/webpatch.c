@@ -393,10 +393,11 @@ static void feat_file(const char *shown, void *ctx) {
 static int feat_load(const char *home, np_conf_rec_t *list, np_refused_t *why) {
     const np_conf_sink_t sink = { feat_take, feat_refused, feat_file };
     feat_ctx_t fc = { list, 0, why };
-    char dir[2048];
+    char dir[2048], over[2048];
 
     if (snprintf(dir, sizeof(dir), "%s/" NP_FEAT_DIR, home) >= (int)sizeof(dir)) return 0;
-    np_conf_read_dir(dir, NULL, NP_CONF_PLUGIN, &sink, &fc);
+    np_config_path(over, sizeof(over), home, "plugins");
+    np_conf_read_dirs(dir, over, NP_CONF_PLUGIN, &sink, &fc);
     return fc.count;
 }
 
@@ -407,10 +408,11 @@ static void feat_tr_refused(const char *scope, const char *code, const char *det
 }
 
 static np_conf_tr_t *feat_load_tr(const char *home, int *count) {
-    char dir[2048];
+    char dir[2048], over[2048];
     *count = 0;
     if (snprintf(dir, sizeof(dir), "%s/" NP_FEAT_DIR, home) >= (int)sizeof(dir)) return NULL;
-    return np_conf_read_tr(dir, count, feat_tr_refused, NULL);
+    np_config_path(over, sizeof(over), home, "plugins");
+    return np_conf_read_tr(dir, over, count, feat_tr_refused, NULL);
 }
 
 static _Thread_local int g_feat_ready_done;
@@ -1310,10 +1312,11 @@ static void var_file(const char *shown, void *ctx) {
 static int var_load(const char *home, np_var_t *list, np_refused_t *why) {
     const np_conf_sink_t sink = { var_take, var_refused, var_file };
     var_ctx_t vc = { list, 0, home, why };
-    char dir[2048];
+    char dir[2048], over[2048];
 
     np_support_path(dir, sizeof(dir), home, "variants");
-    np_conf_read_dir(dir, NULL, NP_CONF_VARIANT, &sink, &vc);
+    np_config_path(over, sizeof(over), home, "variants");
+    np_conf_read_dirs(dir, over, NP_CONF_VARIANT, &sink, &vc);
     return vc.count;
 }
 

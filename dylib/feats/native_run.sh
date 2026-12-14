@@ -95,7 +95,9 @@ fi
 
 # np-conf-reader
 
-np_conf_feat_table=$(np_conf_normalise "$HOME/Library/Application Support/notproton/plugins" "" plugin 2>/dev/null) ||
+np_config="${XDG_CONFIG_HOME-}"
+case "$np_config" in (/*) ;; (*) np_config="$HOME/.config" ;; esac
+np_conf_feat_table=$(np_conf_normalise "$HOME/Library/Application Support/notproton/plugins" "" plugin "$np_config/notproton/plugins" 2>/dev/null) ||
   np_conf_feat_table=""
 np_owned=$(
   np_conf_ids "$np_conf_feat_table" | while IFS= read -r np_id; do

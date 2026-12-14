@@ -336,9 +336,9 @@ inputgencheck:
 CONF_FIXTURES := dylib/tests/conf-fixtures
 CONFDUMP      := $(OUT_DIR)/confdump
 
-$(CONFDUMP): dylib/tests/confdump.c dylib/feats/conf.c dylib/feats/conf.h
+$(CONFDUMP): dylib/tests/confdump.c dylib/feats/conf.c dylib/feats/conf.h dylib/util/file.c dylib/util/file.h
 	@mkdir -p $(dir $@)
-	$(TEST_CC) -O1 -o $@ dylib/tests/confdump.c dylib/feats/conf.c
+	$(TEST_CC) -O1 -o $@ dylib/tests/confdump.c dylib/feats/conf.c dylib/util/file.c
 
 # One corpus, both readers: webpatch.c through confdump, compat_run.sh through its own
 # normaliser. A difference between them is a difference between the panel and the launch.
@@ -364,13 +364,26 @@ conf-fixtures:
 	if ! diff -u $$tmp/want $$tmp/got > $$tmp/diff; then \
 		echo "FAIL: translation files are not read as LANG_EXPECTED says"; \
 		head -40 $$tmp/diff; rm -rf $$tmp; exit 1; fi; \
-	l=$$(grep -c . $$tmp/got); rm -rf $$tmp; \
-	echo "==> conf fixtures: $$n normalised lines match EXPECTED, $$l match LANG_EXPECTED"
+	l=$$(grep -c . $$tmp/got); \
+	x=$(CONF_FIXTURES)/xdg; \
+	grep -v '^\#' $$x/EXPECTED | grep -v '^$$' > $$tmp/want; \
+	$(CONFDUMP) --dirs $$x/base $$x/over > $$tmp/got || { rm -rf $$tmp; exit 1; }; \
+	if ! diff -u $$tmp/want $$tmp/got > $$tmp/diff; then \
+		echo "FAIL: webpatch.c's reader does not merge the config folder as xdg/EXPECTED says"; \
+		head -40 $$tmp/diff; rm -rf $$tmp; exit 1; fi; \
+	grep -v '^\#' $$x/TR_EXPECTED | grep -v '^$$' > $$tmp/want; \
+	$(CONFDUMP) --tr $$x/base/plugins $$x/over/plugins > $$tmp/got || { rm -rf $$tmp; exit 1; }; \
+	if ! diff -u $$tmp/want $$tmp/got > $$tmp/diff; then \
+		echo "FAIL: translations are not taken from their plugin's folder as xdg/TR_EXPECTED says"; \
+		head -40 $$tmp/diff; rm -rf $$tmp; exit 1; fi; \
+	rm -rf $$tmp; \
+	echo "==> conf fixtures: $$n normalised lines match EXPECTED, $$l match LANG_EXPECTED, the config folder merges"
 
 confcheck:
 	@if [ ! -f dylib/tests/confcheck.sh ]; then \
 		$(call SKIP,confcheck,dylib/tests/confcheck.sh); exit 0; fi; \
-	sh dylib/tests/confcheck.sh dylib/feats/compat_run.sh $(CONF_FIXTURES)
+	$(MAKE) -s $(CONFDUMP) || exit 1; \
+	sh dylib/tests/confcheck.sh dylib/feats/compat_run.sh $(CONF_FIXTURES) $(CONFDUMP)
 
 SIGDB_FIXTURES := dylib/tests/sigdb-fixtures
 

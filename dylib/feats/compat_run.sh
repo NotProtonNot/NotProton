@@ -18,6 +18,10 @@ case "$verb" in
 esac
 
 np_support="$HOME/Library/Application Support/notproton"
+# Kept in sync with np_config_path in file.c.
+np_config="${XDG_CONFIG_HOME-}"
+case "$np_config" in (/*) ;; (*) np_config="$HOME/.config" ;; esac
+np_config="$np_config/notproton"
 iconmaker="$np_support/iconmaker"
 ownlaunch="$np_support/ownlaunch"
 
@@ -370,25 +374,38 @@ np_conf_normalise() (
   np_conf_dir=$1
   np_conf_shown=$2
   np_conf_kind=$3
+  np_conf_over=${4-}
+  [ -z "$np_conf_over" ] || [ "$(stat -f %d:%i "$np_conf_dir" 2>/dev/null)" != "$(stat -f %d:%i "$np_conf_over" 2>/dev/null)" ] ||
+    np_conf_over=""
   # Byte order, which is the order webpatch.c reads them in. A name carrying a tab or a
   # newline is skipped rather than normalised: either would break the lines below.
   np_conf_names=$(
-    for np_conf_file in "$np_conf_dir"/*.conf; do
-      case ${np_conf_file##*/} in
+    for np_conf_file in "$np_conf_dir"/*.conf ${np_conf_over:+"$np_conf_over"/*.conf}; do
+      np_conf_name=${np_conf_file##*/}
+      case $np_conf_name in
         (*'	'*) continue ;;
       esac
+      np_conf_from=b
+      if [ -n "$np_conf_over" ] && [ "$np_conf_file" = "$np_conf_over/$np_conf_name" ]; then
+        np_conf_from=o
+      elif [ -n "$np_conf_over" ] && [ -f "$np_conf_over/$np_conf_name" ]; then
+        echo "=== $np_conf_kind $np_conf_name is read from $np_conf_over, not $np_conf_dir ===" >> "${log:-/dev/null}" 2>&1 || true
+        continue
+      fi
       if [ -f "$np_conf_file" ] && [ ! -r "$np_conf_file" ]; then
-        printf '!\t%s\tunreadable\n' "${np_conf_file##*/}" >&2
+        printf '!\t%s\tunreadable\n' "$np_conf_name" >&2
       fi
       [ -f "$np_conf_file" ] && [ -r "$np_conf_file" ] || continue
-      printf '%s\n' "${np_conf_file##*/}"
-    done | LC_ALL=C sort
+      printf '%s\t%s\n' "$np_conf_name" "$np_conf_from"
+    done | LC_ALL=C sort -t '	' -k1,1
   )
   [ -n "$np_conf_names" ] || return 0
   set --
-  while IFS= read -r np_conf_name; do
-    [ -f "$np_conf_dir/$np_conf_name" ] || continue
-    set -- "$@" "$np_conf_dir/$np_conf_name"
+  while IFS='	' read -r np_conf_name np_conf_from; do
+    np_conf_file="$np_conf_dir/$np_conf_name"
+    [ "$np_conf_from" = b ] || np_conf_file="$np_conf_over/$np_conf_name"
+    [ -f "$np_conf_file" ] || continue
+    set -- "$@" "$np_conf_file"
   done <<NP_CONF_NAMES
 $np_conf_names
 NP_CONF_NAMES
@@ -669,7 +686,7 @@ np_conf_log() {
 np_variant_conf_dir="$np_support/variants"
 np_variant_used=""
 np_v_quiet=""
-np_conf_var_table=$(np_conf_normalise "$np_variant_conf_dir" "" variant) || np_conf_var_table=""
+np_conf_var_table=$(np_conf_normalise "$np_variant_conf_dir" "" variant "${np_config:+$np_config/variants}") || np_conf_var_table=""
 np_conf_log "$np_conf_var_table" variants
 np_variant_say() {
   [ -n "$np_v_quiet" ] || echo "=== variants: $* ===" >> "${log:-/dev/null}" 2>&1 || true
@@ -1353,7 +1370,7 @@ np_saved_libs=${NOTPROTON_PLUGIN_LIBS-}
 np_feat_log() {
   echo "=== $* ===" >> "$log" 2>&1 || true
 }
-np_conf_feat_table=$(np_conf_normalise "$np_feat_dir" "" plugin) || np_conf_feat_table=""
+np_conf_feat_table=$(np_conf_normalise "$np_feat_dir" "" plugin "${np_config:+$np_config/plugins}") || np_conf_feat_table=""
 np_conf_log "$np_conf_feat_table" plugins
 
 np_feat_first() {

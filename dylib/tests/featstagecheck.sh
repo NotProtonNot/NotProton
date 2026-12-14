@@ -1078,5 +1078,36 @@ ok "but the processes the plugin names still get it" \
    "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=' | cut -f2)" "Real Game.exe,other.exe"
 rm -f "$host"
 
+echo "== plugins in the config folder"
+cfg="$work/cfg/plugins"
+mkdir -p "$cfg" "$work/stage-mine"
+printf 'mine\n' > "$work/stage-mine/d3d11.dll"
+reset
+rm -rf "$keep"
+cat > "$cfg/50-mine.conf" <<EOF
+[NOTPROTON_MINE]
+label = Mine
+on = 1
+stage = $work/stage-mine
+overrides = d3d11=n
+EOF
+out=$(run np_config="$work/cfg" NOTPROTON_MINE=1 verb=waitforexitandrun)
+ok "a plugin there stages like one in Application Support" "$(cat "$sys32/d3d11.dll")|$(line "$out" 1)" \
+  "mine|steamclient=n;lsteamclient=b;d3d11=n"
+restore
+rm -rf "$keep"
+conf 50-mine.conf <<EOF
+[NOTPROTON_MINE]
+label = Mine
+on = 1
+stage = $work/stage
+EOF
+: > "$work/log"
+run np_config="$work/cfg" NOTPROTON_MINE=1 verb=waitforexitandrun > /dev/null
+ok "and replaces the file of its name in Application Support" "$(cat "$sys32/d3d11.dll")" "mine"
+ok "which the log says" "$(grep -c "plugin 50-mine.conf is read from $cfg, not $feats" "$work/log")" "1"
+reset
+rm -rf "$keep" "$work/cfg" "$work/stage-mine"
+
 [ "$fail" -eq 0 ] || exit 1
 echo "==> featstagecheck: plugins stage into the prefix and extend the overrides"
