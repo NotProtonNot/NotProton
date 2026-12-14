@@ -770,7 +770,6 @@ np_variant_dir_arch() {
     (x86_64|x86_64-*)   printf 'x86_64' ;;
     (aarch64|aarch64-*) printf 'aarch64' ;;
     (i386|i386-*)       printf 'i386' ;;
-    (arm64ec|arm64ec-*) printf 'arm64ec' ;;
   esac
 }
 
@@ -786,7 +785,7 @@ np_variant_bridge_hit() {
   done <<NP_V_REMOVES
 $3
 NP_V_REMOVES
-  for np_v_slot in x86_64 i386 aarch64 arm64ec; do
+  for np_v_slot in x86_64 i386 aarch64; do
     for np_v_p in "lib/wine/$np_v_slot-windows/ntdll.dll" "lib/wine/$np_v_slot-windows/lsteamclient.dll" \
                   "lib/wine/$np_v_slot-unix/ntdll.so" "lib/wine/$np_v_slot-unix/lsteamclient.so"; do
       case "
@@ -801,7 +800,7 @@ $np_v_p
   np_v_p=$( ( cd "$1" && find . -name '.?*' -prune -o -type f -print ) |
     awk -v d="$np_v_nd" '{
       sub(/^\.\//, ""); p = tolower(d == "" ? $0 : d "/" $0)
-      if (p ~ /^lib\/wine\/(x86_64|i386|aarch64|arm64ec)-(windows\/(ntdll|lsteamclient)\.dll|unix\/(ntdll|lsteamclient)\.so)$/) { print p; exit }
+      if (p ~ /^lib\/wine\/(x86_64|i386|aarch64)-(windows\/(ntdll|lsteamclient)\.dll|unix\/(ntdll|lsteamclient)\.so)$/) { print p; exit }
     }')
   [ -n "$np_v_p" ] || return 1
   printf '%s' "$np_v_p"
@@ -1304,7 +1303,6 @@ np_variant_stage_prefix() {
       np_v_d_arch=$(np_variant_dir_arch "${np_v_rel%%/*}")
       case "$np_v_d_arch" in
         (i386) ;;
-        (arm64ec) [ "$np_v_want" = aarch64 ] || continue ;;
         (*) [ "$np_v_d_arch" = "$np_v_want" ] || continue ;;
       esac
       case "$np_v_rel" in

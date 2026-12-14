@@ -984,7 +984,7 @@ void np_webpatch_set_tool_builds(const char *const *names, const char *const *bu
 // A directory named for an architecture, such as x86_64-windows, only serves the tool
 // that runs that architecture
 static const char *var_arch_of(const char *dir) {
-    static const char *const known[] = { "x86_64", "aarch64", "i386", "arm64ec" };
+    static const char *const known[] = { "x86_64", "aarch64", "i386" };
     for (size_t i = 0; i < sizeof(known) / sizeof(*known); i++) {
         size_t n = strlen(known[i]);
         if (strncmp(dir, known[i], n) == 0 && (dir[n] == 0 || dir[n] == '-'))
@@ -1136,7 +1136,7 @@ static int var_fits(const np_var_t *v, const char *runner, const char *arch) {
 
 // APFS ignores case, so NTDLL.DLL is ntdll.dll.
 static int var_bridge_path(const char *land, char *hit, size_t size) {
-    static const char *const slots[] = { "x86_64", "i386", "aarch64", "arm64ec" };
+    static const char *const slots[] = { "x86_64", "i386", "aarch64" };
     static const char *const files[] = { "windows/ntdll.dll", "windows/lsteamclient.dll",
                                          "unix/ntdll.so", "unix/lsteamclient.so" };
     char p[256];
