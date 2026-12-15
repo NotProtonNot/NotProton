@@ -441,6 +441,23 @@ enum PrefixStore {
             && flock(fd, LOCK_EX | LOCK_NB) == 0
     }
 
+    static func serverProcesses(in dir: URL, lsof: String = "/usr/sbin/lsof") -> [pid_t] {
+        guard FileManager.default.fileExists(atPath: dir.path(percentEncoded: false)),
+            let result = try? Shell.run(lsof, ["-t", "+D", dir.path(percentEncoded: false)], drainTimeout: .seconds(2))
+        else { return [] }
+        let pids = result.stdout.split(whereSeparator: \.isNewline).compactMap { pid_t($0) }
+        return Set(pids.filter { $0 > 1 && $0 != getpid() }).sorted()
+    }
+
+    static func running(
+        _ prefixes: [WinePrefix], root: URL = serverRoot, lsof: String = "/usr/sbin/lsof"
+    ) -> [WinePrefix] {
+        prefixes.filter { prefix in
+            guard let dir = serverDirectory(of: prefix, root: root) else { return false }
+            return !serverProcesses(in: dir, lsof: lsof).isEmpty
+        }
+    }
+
     private static func serverIsBusy(
         _ prefix: WinePrefix, root: URL, lsof: String, drainTimeout: DispatchTimeInterval
     ) -> Bool {
