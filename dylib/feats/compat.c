@@ -877,9 +877,12 @@ static int match_ports(const char *appid, const char *game, void *ctx) {
     for (int i = 0; i < ports->count; i++) {
         const np_conf_rec_t *rec = &ports->patterns[i];
         const char *key, *value;
-        int match = !np_conf_get(rec, "apps");
-        for (int it = 0; !match && np_conf_next(rec, &it, &key, &value);)
-            match = !strcmp(key, "apps") && !strcmp(value, appid);
+        int match = 1;
+        for (int it = 0; np_conf_next(rec, &it, &key, &value);) {
+            if (strcmp(key, "apps")) continue;
+            match = !strcmp(value, appid);
+            if (match) break;
+        }
         if (match && np_conf_present(rec, game) && add_port(rec, ports->dir, appid)) return 0;
     }
     return 1;

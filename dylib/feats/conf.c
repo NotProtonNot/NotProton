@@ -135,7 +135,6 @@ static int conf_tool_match(const char *pat, const char *name) {
 }
 
 int np_conf_for_tool(const np_conf_rec_t *list, int count, int r, const char *tool, const char *flavor) {
-    if (r >= 0 && r < count && np_conf_get(&list[r], "native_port")) return 0;
     for (int depth = 0; r >= 0 && r < count && depth <= 32; depth++) {
         const char *n, *v, *dep;
         int named = 0;
@@ -587,11 +586,11 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
             return NP_CONF_BAD_VALUE;
         }
     }
-    if (!np_conf_get(rec, "native_port") && (np_conf_get(rec, "pass_paths") || np_conf_get(rec, "hide_launch"))) {
+    v = np_conf_get(rec, "pass_paths");
+    if ((v || np_conf_get(rec, "hide_launch")) && !np_conf_get(rec, "native_port")) {
         *detail = "native_port";
         return NP_CONF_REQUIRED;
     }
-    v = np_conf_get(rec, "pass_paths");
     if (v && strpbrk(v, "/\\")) {
         *detail = "pass_paths";
         return NP_CONF_BAD_VALUE;

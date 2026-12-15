@@ -294,10 +294,8 @@ expect_port "$game/ULTRAKILL.app/Contents/MacOS/Port" -novid
 port 1229490-ULTRAKILL run legacycompat/iscriptevaluator.exe
 [ ! -f "$work/got" ] || ok "Steam helper was skipped" ran skipped
 ok "native path queries do not launch a game" "$(port 1229490-ULTRAKILL getnativepath '/x y')" '/x y'
-if other_id=123 port 1229490-ULTRAKILL run ULTRAKILL.exe 2>"$work/error"; then
-  ok "conflicting app IDs" accepted refused
-fi
-grep -q 'Expected Steam AppID' "$work/error"
+other_id=123 port 1229490-ULTRAKILL run ULTRAKILL.exe
+ok "the launcher preserves the IDs supplied by Steam" "$(cat "$work/got.ids")" "123 1229490"
 unset other_id
 mv "$game/ULTRAKILL.app" "$game/Missing.app"
 if port 1229490-ULTRAKILL run ULTRAKILL.exe 2>"$work/error"; then
@@ -337,21 +335,16 @@ expect_port "$W/home/Engine/launch.sh" -steam -game "$game/One Mod"
 ok "preserve the mod ID" "$(cat "$work/got.ids")" "$appid $game_id"
 appid=0
 other_id=220 port any-SHARED run Client.exe
-ok "fall back to SteamAppId and preserve the mod ID" "$(cat "$work/got.ids")" "220 $game_id"
+ok "preserve the mod ID without a compatibility AppID" "$(cat "$work/got.ids")" "220 $game_id"
 unset other_id game_id
 appid=221
 port any-SHARED run Game.exe -game "Another Mod"
 expect_port "$W/home/Engine/launch.sh" -game "Another Mod"
 port any-SHARED run "$game/_CommonRedist/setup.exe"
 [ ! -f "$work/got" ] || ok "shared launcher skips redistributables" ran skipped
-touch "$game/One Mod/gameinfo.txt"
+# Registration already checked the file pattern.
 port 221-DETECTED run Client.exe -game "One Mod"
 expect_port "$W/home/Engine/launch.sh" -game "One Mod"
-rm "$game/One Mod/gameinfo.txt"
-if port 221-DETECTED run Client.exe 2>"$work/error"; then
-  ok "a stale file match" accepted refused
-fi
-grep -q 'No matching files' "$work/error"
 
 # Config paths are literal, even when they contain shell syntax.
 appid=42

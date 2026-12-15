@@ -23,10 +23,10 @@ Give each section a unique `[NOTPROTON_...]` ID using uppercase letters, digits 
 
 Omit `apps` and `present` to offer a shared launcher for every Windows game. If you specify both, the game must match both. NotProton checks installed files at Steam startup, so restart Steam after installing a new matching game. The port handles all Windows executable names for the selected game. NotProton skips Steam's `_CommonRedist` and `legacycompat` folders.
 
-For mods that share a base game, select the port on the base game once. Steam's `-game` argument tells the launcher which mod to start. The launcher receives the base AppID and retains the mod's Steam game ID.
+For mods that share a base game, select the port on the base game once. Steam's `-game` argument tells the launcher which mod to start. The launcher preserves the IDs Steam supplies.
 
 `hide_launch` affects Play and the preferred launch option in Properties while this port is selected. NotProton ignores names that Steam doesn't list. If filtering leaves one choice, Play starts it automatically. If it would hide every choice, Steam keeps the original list. NotProton forwards all arguments from the selected choice and your Steam launch options.
 
 NotProton runs the target in the game folder. Use a port's own launcher for extra setup. Only install plugins you trust, since they choose which program Steam starts.
 
-If Play returns immediately, check `~/Library/Application Support/notproton/notproton-native.log` for a missing target or a mismatched AppID. Update the path if you moved a separately installed app.
+If Play returns immediately, check `~/Library/Application Support/notproton/notproton-native.log` for a missing plugin or target. Update the path if you moved a separately installed app.

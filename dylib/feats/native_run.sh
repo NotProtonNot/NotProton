@@ -49,7 +49,7 @@ np_port_error() {
 
 np_say "=== $(date): native launch of ${STEAM_COMPAT_APP_ID:-unknown} ==="
 
-# The links under np-native carry the tool name. Recheck the plugin in case it changed.
+# The last part of the tool name is the plugin ID without NOTPROTON_.
 np_dir=${0%/*}
 np_dir=${np_dir%/.}
 np_port=""
@@ -62,25 +62,9 @@ if [ -n "$np_port" ]; then
     *) exit 0 ;;
   esac
   [ "$#" -gt 0 ] || exit 0
-  np_key=${np_port#np-port-}
-  np_scope=${np_key%%-*}
-  np_key=NOTPROTON_${np_key#*-}
-
-  # SteamGameId can identify a mod. Match the base game by AppID.
-  np_appid=${STEAM_COMPAT_APP_ID-}
-  case $np_appid in ""|0) np_appid=${SteamAppId-} ;; esac
-  case $np_appid in ""|0|*[!0-9]*) np_port_error "Missing Steam AppID." ;; esac
-  case ${SteamAppId-} in
-    ""|0|"$np_appid") ;;
-    *) np_port_error "Expected Steam AppID $np_appid, got $SteamAppId." ;;
-  esac
-  [ "$np_scope" = any ] || [ "$np_scope" = "$np_appid" ] || np_port_error "Expected Steam AppID $np_scope, got $np_appid."
+  np_key=NOTPROTON_${np_port##*-}
   np_target=$(np_conf_value "$np_conf_feat_table" "$np_key" native_port)
-  np_apps=$(np_conf_values "$np_conf_feat_table" "$np_key" apps)
-  np_patterns=$(np_conf_values "$np_conf_feat_table" "$np_key" present)
-  if [ -z "$np_target" ] || { [ -n "$np_apps" ] && ! printf '%s\n' "$np_apps" | grep -Fxq -- "$np_appid"; }; then
-    np_port_error "Check $np_key in the plugins folder and restart Steam."
-  fi
+  [ -n "$np_target" ] || np_port_error "Check $np_key in the plugins folder and restart Steam."
   np_path=$(printf '%s' "$1" | tr '\134' '/')
   shift
   case /$np_path in
@@ -100,22 +84,6 @@ if [ -n "$np_port" ]; then
   fi
   CDPATH="" cd "$np_game" || np_port_error "Cannot open the game folder at $np_game."
   np_game=$PWD
-  if [ -n "$np_patterns" ]; then
-    np_found=""
-    while IFS= read -r np_pattern; do
-      # Expand the pattern only under the game directory, keeping spaces literal.
-      np_ifs=$IFS
-      IFS=""
-      for np_file in "$np_game"/$np_pattern; do
-        [ ! -f "$np_file" ] || np_found=1
-      done
-      IFS=$np_ifs
-      [ -z "$np_found" ] || break
-    done <<NP_PORT_FILES
-$np_patterns
-NP_PORT_FILES
-    [ -n "$np_found" ] || np_port_error "No matching files for $np_key in $np_game."
-  fi
   # shellcheck disable=SC2088,SC2016
   case $np_target in
     /*|"~/"*|'$HOME/'*) np_target=$(np_home_path "$np_target") ;;
@@ -129,8 +97,6 @@ NP_PORT_FILES
     [ -f "$np_game/$np_real" ] || np_port_error "Cannot find $np_game/$np_real. Check the game installation."
     set -- "$np_game/$np_real" "$np_game" "$@"
   fi
-  export SteamAppId="$np_appid"
-  case ${SteamGameId-} in ""|0) export SteamGameId="$np_appid" ;; esac
   set -- "$np_target" "$@"
 else
   case ${1-} in
@@ -159,10 +125,6 @@ case ${1-} in
     fi
     ;;
 esac
-
-if [ -n "$np_port" ] && [ ! -f "$1" ]; then
-  np_port_error "Expected an executable or .app at $1."
-fi
 
 # Steam spawns this script x86_64 first, so uname -m says x86_64 here even on Apple silicon.
 np_native=x86_64
@@ -194,6 +156,8 @@ if [ -z "$np_open" ] && [ -f "${1-}" ]; then
     [ "$np_a" = x86_64 ] || [ "$np_a" = "$np_native" ] || continue
     if np_macho_has_arch "$1" "$np_a"; then np_arch=$np_a; break; fi
   done
+elif [ -n "$np_port" ]; then
+  np_port_error "Expected an executable or .app at $1."
 fi
 
 np_owned=$(
