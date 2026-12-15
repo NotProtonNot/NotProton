@@ -8,6 +8,7 @@ static void *checked_calloc(size_t count, size_t size);
 static void checked_free(void *ptr);
 static void *checked_dlsym(void *handle, const char *name);
 
+#define np_home_dir test_home_dir
 #define calloc checked_calloc
 #define free checked_free
 #define dlsym checked_dlsym
@@ -625,6 +626,15 @@ static void put_file(const char *path, const char *text) {
     fclose(f);
 }
 
+static void register_port(void *mgr, void *source) {
+    uint8_t *tool = source;
+    uint32_t *count = (uint32_t *)((uint8_t *)mgr + COMPAT_MANAGER_TOOL_COUNT_OFF);
+    check(!strcmp(*(char **)(tool + COMPAT_TOOL_FROM_OSLIST_OFF), "windows")
+          && !strcmp(*(char **)(tool + COMPAT_TOOL_TO_OSLIST_OFF), "macos"),
+          "a port keeps the Windows depot and runs on macOS");
+    memcpy(entries + (*count)++ * np_compat_tool_stride(), tool, np_compat_tool_stride());
+}
+
 static void native_tool_cases(void) {
     static const char home[] = "out/compatcheck-native-home";
 
@@ -654,6 +664,85 @@ static void native_tool_cases(void) {
     snprintf(p, sizeof(p), "%s/Library/Application Support/Steam/compatibilitytools.d/np-native/build", home);
     check(access(p, F_OK) != 0, "and no build file, so it is never adopted as a runner");
 
+    snprintf(p, sizeof p, "%s/Library/Application Support/notproton", home);
+    mkdir(p, 0755);
+    strcat(p, "/plugins");
+    mkdir(p, 0755);
+    strcat(p, "/port.conf");
+    put_file(p, "[NOTPROTON_DEMO]\nlabel = Demo port\napps = 42\napps = 421\napps = 42\n"
+                "native_port = Game.app\n");
+    check(!np_compat_ensure_tool_manifest() && g_port_count == 2, "one local entry per distinct AppID");
+    if (g_port_count == 2) {
+        const char *name = "np-port-42-DEMO";
+        check(np_compat_tool_allowed(name, 42) && !np_compat_tool_allowed(name, 421)
+              && !np_compat_tool_allowed(name, 0) && !np_compat_tool_allowed("np-port-42-MISSING", 42),
+              "only the configured app can select the port");
+        char path[768];
+        snprintf(path, sizeof path, "%s/run", g_ports[0].dir);
+        check(!access(path, X_OK), "the port runs through the native shim");
+        snprintf(path, sizeof path, "%s/toolmanifest.vdf", g_ports[0].dir);
+        check(!access(path, R_OK), "the port shares the native manifest");
+        snprintf(path, sizeof path, "%s/compatibilitytool.vdf", g_ports[0].dir);
+        check(access(path, F_OK) != 0, "the disk scan cannot add an unscoped port");
+        np_compat_set_register_fn((uintptr_t)register_port);
+        np_compat_register_crossover(build_manager(0, -1));
+        const char *names[4], *flavors[4];
+        check(np_compat_mac_tools(names, 4) == 2 && !strcmp(names[0], name)
+              && !strcmp(*(const char **)(entries + COMPAT_TOOL_DISPLAY_OFF), "Demo port"),
+              "the manager and native plugin list include both entries");
+        check(np_compat_tool_flavors(names, flavors, 4) == 3 && !strcmp(flavors[1], "native"),
+              "ports accept native plugins");
+        np_compat_tool_info_t runner;
+        check(!np_compat_registered_tool(manager) && np_compat_tools(&runner, 1) == 0,
+              "a port cannot supply a runner or become the fallback");
+        unlink(p);
+        check(!np_compat_ensure_tool_manifest() && !g_port_count && access(g_ports[0].dir, F_OK)
+              && !np_compat_tool_allowed(name, 42), "removing a plugin retires its port");
+    }
+    const char *library = "out/compatcheck-native-home/External [SSD]";
+    if (system("mkdir -p 'out/compatcheck-native-home/Library/Application Support/Steam/steamapps' "
+               "'out/compatcheck-native-home/External [SSD]/steamapps/common/Base Game/Mod A' "
+               "'out/compatcheck-native-home/External [SSD]/steamapps/common/Other'") != 0) {
+        check(0, "the port library can be made");
+        return;
+    }
+    char file[768], vdf_path[768];
+    snprintf(file, sizeof file, "%s/Library/Application Support/Steam/steamapps/libraryfolders.vdf", home);
+    snprintf(vdf_path, sizeof vdf_path, "\"path\" \"%s\"\n", library);
+    put_file(file, vdf_path);
+    snprintf(file, sizeof file, "%s/steamapps/appmanifest_43.acf", library);
+    put_file(file, "\"installdir\" \"Base Game\"\n");
+    snprintf(file, sizeof file, "%s/steamapps/appmanifest_44.acf", library);
+    put_file(file, "\"installdir\" \"Other\"\n");
+    snprintf(file, sizeof file, "%s/steamapps/common/Base Game/Mod A/gameinfo.txt", library);
+    put_file(file, "");
+    put_file(p, "[NOTPROTON_SHARED]\nlabel = Shared\nnative_port = ~/Engine/launch.sh\n"
+                "[NOTPROTON_FILES]\nlabel = Detected\npresent = */gameinfo.txt\nnative_port = ~/Engine/launch.sh\n"
+                "[NOTPROTON_LIMITED]\nlabel = Restricted\napps = 44\npresent = */gameinfo.txt\nnative_port = run.sh\n");
+    check(!np_compat_ensure_tool_manifest() && g_port_count == 2, "one shared tool and one detected game");
+    check(np_compat_tool_allowed("np-port-any-SHARED", 43) && np_compat_tool_allowed("np-port-any-SHARED", 44)
+          && !np_compat_tool_allowed("np-port-any-SHARED", 0)
+          && !np_compat_tool_allowed("np-port-any-SHARED", 0x80000001),
+          "the shared tool is available per game, never for shortcuts or the global default");
+    check(np_compat_tool_allowed("np-port-43-FILES", 43) && !np_compat_tool_allowed("np-port-44-FILES", 44)
+          && !np_compat_tool_allowed("np-port-43-LIMITED", 43),
+          "file matches in an external library respect an optional AppID list");
+    unlink(file);
+    check(!np_compat_ensure_tool_manifest() && g_port_count == 1 && !np_compat_tool_allowed("np-port-43-FILES", 43),
+          "a missing file retires only the detected tool");
+    unlink(p);
+    snprintf(p, sizeof p, "%s/.config", home);
+    mkdir(p, 0755);
+    strcat(p, "/notproton");
+    mkdir(p, 0755);
+    strcat(p, "/plugins");
+    mkdir(p, 0755);
+    strcat(p, "/port.conf");
+    put_file(p, "[NOTPROTON_XDG]\nlabel = XDG port\napps = 42\nnative_port = Game.app\n");
+    check(!np_compat_ensure_tool_manifest() && np_compat_tool_allowed("np-port-42-XDG", 42),
+          "ports in the config folder are registered");
+    unlink(p);
+    np_compat_ensure_tool_manifest();
     home_override = NULL;
 }
 
@@ -786,6 +875,7 @@ static void app_tool_cases(void) {
         { "/t/compatibilitytools.d/notproton", 1 },
         { "/t/compatibilitytools.d/fexmac", 1 },
         { "/t/compatibilitytools.d/np-native/", 1 },
+        { "/t/compatibilitytools.d/np-native/np-port-42-DEMO", 1 },
         { "/t/compatibilitytools.d/proton-other/.", 1 },
         { "/t/steamapps/common/Proton 9.0", 0 },
         { "/t/compatibilitytools.d/fexmac/sub", 0 },
@@ -1142,6 +1232,7 @@ static void shortcut_exe_cases(void) {
 }
 
 int main(void) {
+    unsetenv("XDG_CONFIG_HOME");
     concurrent_fallback_cases();
     probe_cases();
     oslist_cases();

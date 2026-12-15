@@ -138,6 +138,7 @@ static uint64_t hook_InternalSpecifyCompatTool(void *self, uint64_t appid,
         return 0;
     }
 
+    if (!np_compat_tool_allowed(name, (uint32_t)appid)) return 0;
     uint64_t result = orig(self, appid, name, config, priority);
     np_compatsvc_state_changed();
     return result;

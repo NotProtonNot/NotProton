@@ -57,6 +57,7 @@ void *np_compat_user(const void *compat_mgr);
 uint32_t np_compat_tool_off(uint32_t reference_off);
 
 const char *np_compat_tool_name(const void *tool);
+bool np_compat_tool_allowed(const char *name, uint32_t appid);
 // Live stride of the manager's tool array.
 size_t np_compat_tool_stride(void);
 
@@ -122,7 +123,7 @@ void np_compat_map_tool(void *compat_mgr, uint32_t appid, const char *tool_name)
 // CCompatManager::YldRegisterTool, resolved at install time.
 void np_compat_set_register_fn(uintptr_t yld_register_tool);
 
-// Registers every tool in the app's list into the given manager once. The local
+// Registers the app's tools and native ports into the manager once. The local
 // compatibilitytools.d scan uses a different instance than the dropdown reads
 // and does not run on every launch, so this registers into the right one.
 void np_compat_register_crossover(void *compat_mgr);
@@ -169,7 +170,7 @@ int np_compat_runs_tool(const char *cmd);
 // True when the app is set to run with a NotProton compatibility tool.
 int np_compat_app_runs_tool(uint32_t appid);
 
-// True when the app's tool is a folder directly in compatibilitytools.d.
+// True when the app's tool gets the launch shell, including ports under np-native.
 int np_compat_app_runs_any_tool(uint32_t appid);
 
 // NULL when the app doesn't have a Steam Play compatibility tool.

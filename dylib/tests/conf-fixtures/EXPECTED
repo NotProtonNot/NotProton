@@ -551,6 +551,28 @@ NOTPROTON_PATCH_ARCH	patch	D3DMetal/i386: 31 d2 e8 85 75=eb
 !	NOTPROTON_PATCH_BAD_ARCH	bad-value:patch
 !	NOTPROTON_PATCH_EMPTY_ARCH	bad-value:patch
 
+== plugins/39-ports.conf
+NOTPROTON_PORT	label	My port
+NOTPROTON_PORT	apps	12
+NOTPROTON_PORT	apps	34
+NOTPROTON_PORT	native_port	~/My Game.app
+NOTPROTON_PORT	pass_paths	Game.exe
+NOTPROTON_PORT	hide_launch	DXVK
+NOTPROTON_PORT	hide_launch	Direct3D 9 Fallback
+!	NOTPROTON_HIDE_WITHOUT_PORT	missing-required:native_port
+!	NOTPROTON_PORT_PROCESS	bad-value:processes
+NOTPROTON_NOEXE	label	No executable
+NOTPROTON_NOEXE	native_port	Game.app
+NOTPROTON_NOEXE	apps	12
+NOTPROTON_SHARED	label	Shared engine
+NOTPROTON_SHARED	native_port	~/Shared/launch.sh
+NOTPROTON_FILES	label	Match files
+NOTPROTON_FILES	native_port	~/Shared/launch.sh
+NOTPROTON_FILES	present	*/gameinfo.txt
+!	NOTPROTON_NOPORT	missing-required:native_port
+!	NOTPROTON_TRAVERSAL	bad-value:native_port
+!	NOTPROTON_BADPATHS	bad-value:pass_paths
+!	NOTPROTON_MIXED	bad-value:inject
 == plugins/39-processes.conf
 NOTPROTON_PROC_A	label	Processes
 NOTPROTON_PROC_A	processes	Game_steam.exe

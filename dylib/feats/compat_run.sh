@@ -524,6 +524,19 @@ NP_CONF_NAMES
       if (names[i] == "graphics_backends" && !backendsok(vals[i])) { detail = "graphics_backends"; return "bad-value" }
       if (names[i] == "processes" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/ || vals[i] ~ /[\/\\,|:]/)) { detail = "processes"; return "bad-value" }
     }
+    if ("native_port" in cnt || "pass_paths" in cnt || "hide_launch" in cnt) {
+      if (length(id) > 54) return "bad-id"
+      if (!("native_port" in cnt)) { detail = "native_port"; return "missing-required" }
+      for (i = 1; i <= nkv; i++) {
+        f = names[i]; t = vals[i]
+        if (f == "apps" || f == "name" || f == "present") continue
+        if ((f == "label" || f == "hide_launch") && length(t) <= 64 && t !~ /[\001-\037\177]/) continue
+        if (f == "native_port" && !index(t, "..") && t !~ /[\\\r\n]/ && t !~ /\/$/) continue
+        if (f == "pass_paths" && length(t) <= 64 && t !~ /[\001-\037\177\/\\,|:]/ && tolower(t) ~ /.+\.exe$/) continue
+        detail = f; return "bad-value"
+      }
+      return ""
+    }
     for (i = 1; i <= nkv; i++)
       if (names[i] == "needed_for" && (forapp(vals[i]) in rcs)) { detail = "needed_for"; return "bad-value" }
     if (("hide_crossover" in cnt) && !("tools" in cnt) && !("compatible_with" in cnt)) { detail = "compatible_with"; return "missing-required" }
@@ -582,8 +595,8 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
-      split("label description description_on section on off depends requires inject env overrides stage stage32 tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends processes", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 1 8 1 16 1 1 1 1 1 1 128 16 8 1 128 128 1 16 16 1 1 8 1 1 8", m, " ")
+      split("label description description_on section on off depends requires inject env overrides stage stage32 tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends processes native_port pass_paths hide_launch", f, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 1 8 1 16 1 1 1 1 1 1 128 16 8 1 128 128 1 16 16 1 1 8 1 1 8 1 1 16", m, " ")
       split("label", req, " "); nreq = 1
     } else {
       split("label variant src dst build remove apps", f, " ")
@@ -1523,6 +1536,7 @@ np_feat_cw_of() {
   np_conf_values "$np_conf_feat_table" "$1" tools
 }
 np_feat_for_tool() {
+  [ -z "$(np_feat_first "$1" native_port)" ] || return 1
   np_feat_cw=$(np_feat_cw_of "$1")
   np_feat_cwid=$1
   np_feat_cwn=0

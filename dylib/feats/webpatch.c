@@ -51,6 +51,7 @@
 #define NP_DEFAULTS "\027"
 #define NP_BUILDS "\030"
 // MSCXReady and MSCXFeat.
+#define NP_PORT_CHOICES "\013"
 #define NP_READY "\031"
 #define NP_FEATS "\032"
 // Stands for the runner variants read from the support directory.
@@ -65,10 +66,10 @@
 #define NP_UNREAD_DEFAULTS "{rosetta:null,fex:null}"
 
 enum { IN_FALLBACK_TOOL, IN_FEX_TOOLS, IN_DEFAULTS, IN_BUILDS, IN_READY, IN_FEATS, IN_VARS,
-       IN_OUR_TOOLS, IN_SHOW_ALL, IN_TOOL_FLAVORS, IN_FIX_NOTICES, IN_COUNT };
+       IN_OUR_TOOLS, IN_SHOW_ALL, IN_TOOL_FLAVORS, IN_FIX_NOTICES, IN_PORT_CHOICES, IN_COUNT };
 typedef struct { char *text[IN_COUNT]; } np_inputs_t;
 static const char *const g_unset[IN_COUNT] = { "", "[]", NP_UNREAD_DEFAULTS, "[]", "{}", "[]", "[]",
-                                               "[]", "0", "[]", "0" };
+                                               "[]", "0", "[]", "0", "[]" };
 static pthread_key_t g_inputs_key;
 static pthread_once_t g_inputs_once = PTHREAD_ONCE_INIT;
 
@@ -300,7 +301,6 @@ static int has_suffix(const char *s, const char *suf);
 
 // "Developer" section rows are declared in ~/Library/Application Support/notproton/plugins/*.conf,
 // read by conf.c and applied at launch by compat_run.sh.
-#define NP_FEAT_DIR  "Library/Application Support/notproton/plugins"
 
 static int feat_pe(const char *path) {
     unsigned char h[4096 + 26];
@@ -429,8 +429,10 @@ static const char *marker_text(char c) {
     if (c == NP_BUILDS[0]) return input_text(IN_BUILDS);
     if (c == NP_OUR_TOOLS[0]) return input_text(IN_OUR_TOOLS);
     if (c == NP_TOOL_FLAVORS[0]) return input_text(IN_TOOL_FLAVORS);
-    if (c == NP_READY[0] || c == NP_FEATS[0] || c == NP_SHOW_ALL[0] || c == NP_FIX_NOTICES[0]) {
+    if (c == NP_READY[0] || c == NP_FEATS[0] || c == NP_SHOW_ALL[0] || c == NP_FIX_NOTICES[0]
+        || c == NP_PORT_CHOICES[0]) {
         if (!g_feat_ready_done) feat_build();
+        if (c == NP_PORT_CHOICES[0]) return input_text(IN_PORT_CHOICES);
         return input_text(c == NP_READY[0] ? IN_READY : c == NP_FEATS[0] ? IN_FEATS
                           : c == NP_SHOW_ALL[0] ? IN_SHOW_ALL : IN_FIX_NOTICES);
     }
@@ -752,9 +754,9 @@ static int fix_notices_hidden(const char *home) {
     return flag_on(home, NP_HIDE_FIX_ALERTS_FILE) | flag_on(home, NP_HIDE_FIX_MARKS_FILE) << 1;
 }
 
-static int feat_rows(const char *home, char **ready_out, char **rows_out, np_refused_t *why) {
+static int feat_rows(const char *home, char **ready_out, char **rows_out, char **ports_out, np_refused_t *why) {
     np_conf_rec_t *list = NULL;
-    np_out_t ready = { 0 }, rows = { 0 };
+    np_out_t ready = { 0 }, rows = { 0 }, ports = { 0 };
     int n = 0, wrote = 0, ok_all = 0;
 
     // 512 records, too much for the stack of a thread Steam owns.
@@ -765,6 +767,18 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
     if (!out_put(&ready, "{", 1) || !out_put(&rows, "[", 1)) goto done;
     for (int i = 0; i < n; i++) {
         const np_conf_rec_t *rec = &list[i];
+        if (np_conf_get(rec, "native_port")) {
+            // The picker only needs the port ID, AppIDs and hidden Steam descriptions.
+            if (ports_out && np_conf_get(rec, "hide_launch")) {
+                if (!out_put(&ports, ports.len ? ",[" : "[[", 2)
+                    || !out_jsstr(&ports, rec->id + strlen("NOTPROTON_"))
+                    || !(np_conf_get(rec, "apps") ? feat_put_list(&ports, ",[", rec, "apps")
+                                                 : out_put(&ports, ",[]", 3))
+                    || !feat_put_list(&ports, ",[", rec, "hide_launch")
+                    || !out_put(&ports, "]", 1)) goto done;
+            }
+            continue;
+        }
         const char *label = np_conf_get(rec, "label");
         const char *on = np_conf_get(rec, "on");
         const char *off = np_conf_get(rec, "off");
@@ -789,7 +803,7 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
             if (!np_conf_home_path(resolved, sizeof(resolved), home, fv)) resolved[0] = 0;
         }
         if (!nreq) ok = 1;
-        len = snprintf(item, sizeof(item), "%s\"%s\":%d", i ? "," : "", rec->id, ok);
+        len = snprintf(item, sizeof(item), "%s\"%s\":%d", wrote ? "," : "", rec->id, ok);
         if (len < 0 || len >= (int)sizeof(item) || !out_put(&ready, item, (size_t)len)) goto done;
 
         if (wrote++ && !out_put(&rows, ",", 1)) goto done;
@@ -868,10 +882,13 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
         if (!out_put(&rows, "}", 1)) goto done;
     }
     if (!out_put(&ready, "}", 1) || !out_put(&rows, "]", 1)) goto done;
+    if (ports.len && !out_put(&ports, "]", 1)) goto done;
+    if (ports_out) *ports_out = out_take(&ports);
     *ready_out = out_take(&ready);
     *rows_out = out_take(&rows);
     ok_all = 1;
 done:
+    free(ports.buf);
     free(ready.buf);
     free(rows.buf);
     np_conf_recs_free(list, n);
@@ -881,9 +898,10 @@ done:
 
 static void feat_build(void) {
     const char *home = getenv("HOME");
-    char *ready, *rows;
+    char *ready, *rows, *ports;
 
     g_feat_ready_done = 1;
+    set_input(IN_PORT_CHOICES, NULL);
     set_input(IN_READY, NULL);
     set_input(IN_FEATS, NULL);
     set_input(IN_SHOW_ALL, NULL);
@@ -892,7 +910,8 @@ static void feat_build(void) {
     if (show_all_on(home)) set_input(IN_SHOW_ALL, strdup("1"));
     char hidden[2] = { (char)('0' + fix_notices_hidden(home)), 0 };
     set_input(IN_FIX_NOTICES, strdup(hidden));
-    if (!feat_rows(home, &ready, &rows, NULL)) return;
+    if (!feat_rows(home, &ready, &rows, &ports, NULL)) return;
+    set_input(IN_PORT_CHOICES, ports);
     set_input(IN_READY, ready);
     set_input(IN_FEATS, rows);
 }
@@ -1449,7 +1468,7 @@ char *np_webpatch_live_json(const char *const *names, const char *const *builds,
 
     if (!home || !vt || !why) goto done;
     var_tools_fill(vt, names, builds, archs, count);
-    if (!feat_rows(home, &ready, &rows, why) || !(vars = var_rows(home, vt, 1, why))) goto done;
+    if (!feat_rows(home, &ready, &rows, NULL, why) || !(vars = var_rows(home, vt, 1, why))) goto done;
     char hidden = (char)('0' + fix_notices_hidden(home));
     if (!out_put(&o, "{\"s\":", 5) || !out_put(&o, show_all_on(home) ? "1" : "0", 1)
         || !out_put(&o, ",\"h\":", 5) || !out_put(&o, &hidden, 1)
@@ -2303,6 +2322,18 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "const det=id=>new Promise(res=>{const S=globalThis.appDetailsStore;if(!S)return res(null);" \
     "let h,done=0;const end=d=>{if(done)return;done=1;clearTimeout(t);queueMicrotask(()=>h?.unregister());res(d)}," \
     "t=setTimeout(()=>end(null),3000);h=S.RegisterForAppData(id,d=>d&&end(d))});" \
+    /* Steam saves the position in the displayed list, but Play needs the original nIndex. */ \
+    "const ports=" NP_PORT_CHOICES ";" \
+    "globalThis.MSCXPortChoices=(id,ls,d)=>{" \
+    "if(!ports.length||!Array.isArray(ls)||ls.length<2)return;" \
+    "const rules=ports.filter(p=>(!p[1].length||p[1].includes(String(id)))&&ls.some(e=>p[2].includes(e?.strDescription)));" \
+    "if(!rules.length)return;" \
+    "const filter=t=>{const tool=t?.strCompatToolName,rule=rules.find(p=>tool===\"np-port-\"+id+\"-\"+p[0]" \
+    "||!p[1].length&&tool===\"np-port-any-\"+p[0]);" \
+    "if(!rule)return;const keep=ls.filter(e=>!rule[2].includes(e?.strDescription));" \
+    "if(!keep.length||keep.some(e=>!Number.isInteger(e?.nIndex)))return;" \
+    "return{keep,list:keep.map((e,nIndex)=>({...e,nIndex}))}};" \
+    "return d?filter(d):det(id).then(filter).catch(()=>null)};" \
     /* A row is on when its KEY=value is before %command%. */ \
     "const on=(o,k,v)=>{const c=o.search(/%command%/i);return(c<0?o:o.slice(0,c)).split(/\\s+/)" \
     ".some(w=>w===k+\"=\"+v||w===k+\"='\"+v+\"'\"||w===k+'=\"'+v+'\"')};" \
@@ -2575,22 +2606,26 @@ static const np_gate_t g_gates_selecttool_ui[] = {
     "case\"notprotonWindows\":return(0," OS ".Pr)()&&" NP_WINDOWS(APP) "&&!" \
     NP_MAC_64(APP) ";"
 
+#define NP_FORCE_TOOLS \
+    ".q3)(()=>" NP_C1 ".rV.settings.bCompatEnabled)," NP_C2 "=function(" NP_C3 "," NP_C4 \
+    "){const[" NP_C5 "," NP_C6 "]=" NP_C7 ".useState([]);return " NP_C7 ".useEffect(()=>{" \
+    "SteamClient.Apps.GetAvailableCompatTools(" NP_C3 ").then(" NP_C6 ")},[" NP_C3 "," NP_C4 "])," NP_C5
+#define NP_FORCE_DEFAULT \
+    "(" NP_C8 ".unAppID," NP_C11 ")," NP_C9 "=" NP_C11 "&&!!" NP_C8 ".strCompatToolName&&" NP_C8 \
+    ".nCompatToolPriority==" NP_C10 ".JN," NP_C12 "=" NP_C2 ".length?"
+
 static const np_gate_t g_fixes[] = {
     { "(\"#AddNonSteam_Filter_Exe_MacOS\"),rFilePatterns:[\"*.app\"]",
       "(\"#AddNonSteam_Filter_Exe_MacOS\"),rFilePatterns:[\"*.app\",\"*.exe\"]", 1, 0 },
     { "{strFileTypeName:\"Image Files (*.tga,*.png)\",rFilePatterns:[\"*.tga\",\"*.png\"]}",
       "{strFileTypeName:" NP_IMAGE_FILES_LABEL ","
       "rFilePatterns:[\"*.tga\",\"*.png\",\"*.exe\"]}", 1, 0 },
-    // Makes Steam's default compatibility tool setting work
-    { "r=(0,s.q3)(()=>u.rV.settings.bCompatEnabled),a=function(e,t){const[r,i]=n.useState([]);"
-      "return n.useEffect(()=>{SteamClient.Apps.GetAvailableCompatTools(e).then(i)},[e,t]),r}"
-      "(t.unAppID,r),o=r&&!!t.strCompatToolName&&t.nCompatToolPriority==h.JN,"
-      "l=a.length?a[0].strToolName:\"\"",
-      "r=(0,s.q3)(()=>u.rV.settings.bCompatEnabled),a=function(e,t){const[r,i]=n.useState([]);"
-      "return n.useEffect(()=>{SteamClient.Apps.GetAvailableCompatTools(e).then(i)},[e,t]),r}"
-      "(t.unAppID,r),o=r&&!!t.strCompatToolName&&t.nCompatToolPriority==h.JN,"
-      "l=a.length?(a.find(e=>e.strToolName===u.rV.settings.strCompatTool)||a[0]).strToolName:\"\"",
-      1, 0 },
+    // The older page bypasses CompatManager.GetCompatTools. Filter before it picks a default.
+    { NP_FORCE_TOOLS "}" NP_FORCE_DEFAULT NP_C2 "[0].strToolName:\"\"",
+      NP_FORCE_TOOLS ".filter(np=>!np.strToolName.startsWith(\"np-port-\")||np.strToolName.startsWith(\"np-port-\"+"
+      NP_C3 "+\"-\")||" NP_C3 ">0&&" NP_C3 "<2**31&&np.strToolName.startsWith(\"np-port-any-\"))}"
+      NP_FORCE_DEFAULT "(" NP_C2 ".find(np=>np.strToolName===" NP_C1
+      ".rV.settings.strCompatTool)||" NP_C2 "[0]).strToolName:\"\"", 1, 0 },
     // Shows the default tool picker before a default has been saved
     { "return " NP_C1 "?(0," NP_C2 ".jsx)(" NP_C3 ".B,{feature:" NP_C4 ".OK,label:(0," NP_C5 ".we)"
       "(\"#Settings_SteamPlay_DefaultTool\"),rgOptions:" NP_C6 ",disabled:0==" NP_C6 ".length,"
@@ -2600,21 +2635,27 @@ static const np_gate_t g_fixes[] = {
       "{detail:globalThis.MSCXDefaultTool})))),"
       NP_C1 "||" NP_C6 ".some(e=>e.data===\"" NP_FALLBACK_TOOL "\"))?(0," NP_C2 ".jsx)("
       NP_C3 ".B,{feature:" NP_C4 ".OK,label:(0," NP_C5 ".we)"
-      "(\"#Settings_SteamPlay_DefaultTool\"),rgOptions:" NP_C6 ",disabled:0==" NP_C6 ".length,"
-      "selectedOption:" NP_C1 "||\"" NP_FALLBACK_TOOL "\",",
+      "(\"#Settings_SteamPlay_DefaultTool\"),rgOptions:" NP_C6 ".filter(np=>!np.data.startsWith(\"np-port-\")),"
+      "disabled:!" NP_C6 ".some(np=>!np.data.startsWith(\"np-port-\")),selectedOption:" NP_C1 "||\"" NP_FALLBACK_TOOL "\",",
       1, 0 },
     { "this.m_bServicesInitialized=!0,SteamClient.UI.NotifyAppInitialized()",
       "this.m_bServicesInitialized=!0," NP_LAUNCH_MIGRATION ",SteamClient.UI.NotifyAppInitialized()", 1, 0 },
     // Steam's launch option picker
     { "async function " NP_C1 "(" NP_C2 "," NP_C3 "){" NP_GAP "showing launch options",
       "globalThis.MSCXLaunchOptions=(t,l)=>" NP_C1 "({ownerWindow:" NP_LAUNCH_OWNER ",...t},l);"
-      NP_PLUGIN_LAUNCH_JS "async function  " NP_C1 "(" NP_C2 "," NP_C3 "){" NP_GAP "showing launch options", 1, 0 },
+      NP_PLUGIN_LAUNCH_JS "async function  " NP_C1 "(" NP_C2 "," NP_C3 "){"
+      "const npPending=globalThis.MSCXPortChoices?.(" NP_C2 ".appid," NP_C3 ");"
+      "if(npPending){const np=await npPending;if(np){const orig=" NP_C2 ";"
+      "if(np.keep.length===1)return orig.continue(np.keep[0].nIndex);"
+      NP_C2 "={...orig,continue:i=>orig.continue(np.keep[i].nIndex)};" NP_C3 "=np.list}}"
+      NP_GAP "showing launch options", 1, 0 },
     // Steam's default launch option setting, shown on the shortcut page too
     { "function " NP_C1 "(" NP_C2 "){" NP_GAP "{details:" NP_C3 "}=" NP_C2 ",[" NP_C4 "," NP_C5 "]="
       NP_C6 ".useState()," NP_GAP "(" NP_C3 ".unAppID," NP_C4 "),",
       NP_UI_REG("DefaultLaunchOption", "(d=>" NP_C6 ".createElement(" NP_C1 ",{details:d}))")
-      ";function  " NP_C1 "(" NP_C2 "){" NP_GAP "{details:" NP_C3 "}=" NP_C2 ",[" NP_C4 "," NP_C5 "]="
-      NP_C6 ".useState()," NP_GAP "(" NP_C3 ".unAppID," NP_C4 "),", 1, 0 },
+      ";function  " NP_C1 "(" NP_C2 "){" NP_GAP "{details:" NP_C3 "}=" NP_C2 ",[npRaw," NP_C5 "]="
+      NP_C6 ".useState()," NP_C4 "=globalThis.MSCXPortChoices?.(" NP_C3 ".unAppID,npRaw," NP_C3 ")?.list??npRaw,"
+      NP_GAP "(" NP_C3 ".unAppID," NP_C4 "),", 1, 0 },
     { ",value:" NP_C1 ".strLaunchOptions,setValue:" NP_C2 "=>SteamClient.Apps.SetShortcutLaunchOptions("
       NP_C3 "," NP_C2 "),title:" NP_GAP "#AppProperties_LaunchOptionsSection" NP_GAP "}),",
       ",value: " NP_C1 ".strLaunchOptions,setValue:" NP_C2 "=>SteamClient.Apps.SetShortcutLaunchOptions("

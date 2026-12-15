@@ -410,6 +410,14 @@ static void check_output(const char *out, size_t out_len, const int *applied) {
             wrong("fix %zu replacement is missing from the patch", f);
     }
 
+    if (!strcmp(S->name, NP_SHAPE_FORCETOOL)) {
+        if (strstr(out, "GetAvailableCompatTools") && (!strstr(out, "np.strToolName.startsWith(\"np-port-\"+")
+            || !strstr(out, "np.strToolName.startsWith(\"np-port-any-\")")))
+            wrong("the old properties picker does not check the port AppID");
+        if (strstr(out, "#Settings_SteamPlay_DefaultTool") && !strstr(out, "!np.data.startsWith(\"np-port-\")"))
+            wrong("the global picker includes ports");
+    }
+
     // This pass is meant to be refused, so its drift report is not a finding.
     size_t again_len = 0;
     int saved = np_log_level;
@@ -815,6 +823,11 @@ int main(int argc, char **argv) {
         (strcmp(argv[1], "--library") == 0 || strcmp(argv[1], "--library-literal") == 0)) {
         check_library(argv[2], argc == 4 ? argv[3] : NULL, strcmp(argv[1], "--library-literal") == 0);
         return g_wrong;
+    }
+    if (argc >= 3 && strcmp(argv[1], "--launch") == 0) {
+        np_webpatch_set_features("{}", "[]");
+        set_input(IN_PORT_CHOICES, strdup("[[\"DEMO\",[\"42\"],[\"DXVK\",\"Direct3D 9 Fallback\"]],"
+                                          "[\"SHARED\",[],[\"Renderer\"]]]"));
     }
     if (argc == 4 && strcmp(argv[1], "--extract-launch") == 0)
         return extract_launch(argv[2], argv[3]);

@@ -122,12 +122,15 @@ for (const form of Object.keys(FORMS)) {
       ev: ['NAMED_SUB=1'] },
   ]).replace(/"(\w+)":/g, '$1:');
   {
-    const { render: PO, written: owritten } = panel(emit, form, liveList(PORTABLE, ['fexmac']), { feats: PORTABLE });
+    const port = 'np-port-287700-DEMO';
+    const { render: PO, written: owritten } = panel(emit, form, liveList(PORTABLE, ['fexmac', port]), { feats: PORTABLE });
     const row = (tool, opts) => walk(PO({ details: details(opts, { strCompatToolName: tool }) }))
       .find(x => x.props && x.props.label === 'Hud');
     const labels = tool => walk(PO({ details: details('', { strCompatToolName: tool }) }))
       .filter(x => x.props && x.props.label).map(x => x.props.label);
 
+    t.ok(labels(port).includes('Hud') && !labels(port).includes('Graphics') && !labels(port).includes('Winey'),
+         'a Windows depot run by a native port gets native plugins without CrossOver controls');
     t.ok(labels('fexmac').includes('Hud'), 'a plugin a launch option can carry is offered');
     t.ok(!labels('fexmac').includes('Winey'),
          'one wanting a staged DLL or an override is not, since only our runner does those');

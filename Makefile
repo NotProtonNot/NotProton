@@ -201,7 +201,7 @@ compatcheck: $(RUN_SCRIPT_H) $(NATIVE_RUN_H)
 	@if [ ! -f dylib/tests/compatcheck.c ]; then $(call SKIP,compatcheck,dylib/tests/compatcheck.c); exit 0; fi; \
 	mkdir -p $(OUT_DIR) && \
 	$(TEST_CC) -I$(GENERATED_DIR) \
-	  -o $(COMPATCHECK) dylib/tests/compatcheck.c && \
+	  -o $(COMPATCHECK) dylib/tests/compatcheck.c dylib/feats/conf.c dylib/feats/prefixstate.c dylib/util/file.c && \
 	$(COMPATCHECK)
 
 PREFIXSTATE_CHECK := $(OUT_DIR)/prefixstate-check

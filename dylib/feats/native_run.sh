@@ -32,14 +32,127 @@ np_macho_has_arch() {
   return 1
 }
 
-[ "${1-}" != getcompatpath ] || { printf '%s\n' "${2-}"; exit 0; }
+case ${1-} in
+  getcompatpath|getnativepath) printf '%s\n' "${2-}"; exit 0 ;;
+esac
+
+# np-conf-reader
+
+np_conf_feat_table=$(np_conf_normalise "$HOME/Library/Application Support/notproton/plugins" "" plugin "$np_config/plugins" 2>/dev/null) ||
+  np_conf_feat_table=""
+
+np_port_error() {
+  np_say "$np_port: $*"
+  printf '%s: %s\n' "$np_port" "$*" >&2
+  exit 1
+}
 
 np_say "=== $(date): native launch of ${STEAM_COMPAT_APP_ID:-unknown} ==="
 
-# Steam passes the manifest's verb before the game's command.
-case ${1-} in
-  run|waitforexitandrun) shift ;;
+# The links under np-native carry the tool name. Recheck the plugin in case it changed.
+np_dir=${0%/*}
+np_dir=${np_dir%/.}
+np_port=""
+case $np_dir in
+  */np-native/np-port-*) np_port=${np_dir##*/} ;;
 esac
+if [ -n "$np_port" ]; then
+  case ${1-} in
+    run|waitforexitandrun|waitforexit) shift ;;
+    *) exit 0 ;;
+  esac
+  [ "$#" -gt 0 ] || exit 0
+  np_key=${np_port#np-port-}
+  np_scope=${np_key%%-*}
+  np_key=NOTPROTON_${np_key#*-}
+
+  # A mod keeps its 64-bit SteamGameId. Its low word is type 1 and the 24-bit base AppID.
+  np_game_app=${SteamGameId:-0}
+  if [ "${#np_game_app}" -gt 10 ]; then
+    np_game_app=$(LC_ALL=C awk 'BEGIN {
+      id = ENVIRON["SteamGameId"]
+      if (id !~ /^[1-9][0-9]*$/ || length(id) < 19 || length(id) > 20 ||
+          (length(id) == 19 && "x" id < "x9223372036854775808") ||
+          (length(id) == 20 && "x" id > "x18446744073709551615")) exit 1
+      for (i = 1; i <= length(id); i++) low = (low * 10 + substr(id, i, 1)) % 4294967296
+      if (low <= 16777216 || low >= 33554432) exit 1
+      print low - 16777216
+    }') || np_port_error "Invalid Steam mod ID."
+  fi
+  np_appid=""
+  for np_sid in "${STEAM_COMPAT_APP_ID-}" "${SteamAppId-}" "$np_game_app"; do
+    case $np_sid in
+      ""|0) continue ;;
+      0*|*[!0-9]*) np_port_error "Invalid Steam AppID." ;;
+    esac
+    [ "${#np_sid}" -le 10 ] && [ "$np_sid" -le 4294967295 ] || np_port_error "Invalid Steam AppID."
+    [ -n "$np_appid" ] || np_appid=$np_sid
+    [ "$np_sid" = "$np_appid" ] || np_port_error "Expected Steam AppID $np_appid, got $np_sid."
+  done
+  [ -n "$np_appid" ] || np_port_error "Missing Steam AppID."
+  [ "$np_scope" = any ] || [ "$np_scope" = "$np_appid" ] || np_port_error "Expected Steam AppID $np_scope, got $np_appid."
+  np_target=$(np_conf_value "$np_conf_feat_table" "$np_key" native_port)
+  np_apps=$(np_conf_values "$np_conf_feat_table" "$np_key" apps)
+  np_patterns=$(np_conf_values "$np_conf_feat_table" "$np_key" present)
+  if [ -z "$np_target" ] || { [ -n "$np_apps" ] && ! printf '%s\n' "$np_apps" | grep -Fxq -- "$np_appid"; }; then
+    np_port_error "Check $np_key in the plugins folder and restart Steam."
+  fi
+  np_path=$(printf '%s' "$1" | tr '\134' '/')
+  shift
+  case /$np_path in
+    */_CommonRedist/*|*/legacycompat/*) exit 0 ;;
+    *.[Ee][Xx][Ee]) ;;
+    *) exit 0 ;;
+  esac
+
+  np_real=$(np_conf_value "$np_conf_feat_table" "$np_key" pass_paths)
+  np_game=${STEAM_COMPAT_INSTALL_PATH-}
+  if [ -z "$np_game" ]; then
+    np_game=$(dirname "$np_path")
+    # Steam can start a launcher one folder below the game executable.
+    if [ -n "$np_real" ] && [ ! -f "$np_game/$np_real" ] && [ -f "$np_game/../$np_real" ]; then
+      np_game=$np_game/..
+    fi
+  fi
+  CDPATH="" cd "$np_game" || np_port_error "Cannot open the game folder at $np_game."
+  np_game=$PWD
+  if [ -n "$np_patterns" ]; then
+    np_found=""
+    while IFS= read -r np_pattern; do
+      # Expand the pattern only under the game directory, keeping spaces literal.
+      np_ifs=$IFS
+      IFS=""
+      for np_file in "$np_game"/$np_pattern; do
+        [ ! -f "$np_file" ] || np_found=1
+      done
+      IFS=$np_ifs
+      [ -z "$np_found" ] || break
+    done <<NP_PORT_FILES
+$np_patterns
+NP_PORT_FILES
+    [ -n "$np_found" ] || np_port_error "No matching files for $np_key in $np_game."
+  fi
+  # shellcheck disable=SC2088,SC2016
+  case $np_target in
+    /*|"~/"*|'$HOME/'*) np_target=$(np_home_path "$np_target") ;;
+    *) np_target=$np_game/$np_target ;;
+  esac
+  if [ ! -x "$np_target" ]; then
+    np_port_error "Missing or non-executable target at $np_target. Check native_port in $np_key."
+  fi
+
+  if [ -n "$np_real" ]; then
+    [ -f "$np_game/$np_real" ] || np_port_error "Cannot find $np_game/$np_real. Check the game installation."
+    set -- "$np_game/$np_real" "$np_game" "$@"
+  fi
+  export SteamAppId="$np_appid"
+  case ${SteamGameId-} in ""|0) export SteamGameId="$np_appid" ;; esac
+  set -- "$np_target" "$@"
+else
+  case ${1-} in
+    run|waitforexitandrun) shift ;;
+  esac
+fi
 
 # Steam's Stop can't kill a game started through open.
 np_open=""
@@ -54,12 +167,18 @@ case ${1-} in
       case "$np_app" in (/System/*) np_exe="" ;; esac
       if [ -n "$np_exe" ] && [ -x "$np_app/Contents/MacOS/$np_exe" ]; then
         set -- "$np_app/Contents/MacOS/$np_exe" "$@"
+      elif [ -n "$np_port" ]; then
+        np_port_error "Cannot find the bundle executable in $np_app."
       else
         np_open=$np_app
       fi
     fi
     ;;
 esac
+
+if [ -n "$np_port" ] && [ ! -f "$1" ]; then
+  np_port_error "Expected an executable or .app at $1."
+fi
 
 # Steam spawns this script x86_64 first, so uname -m says x86_64 here even on Apple silicon.
 np_native=x86_64
@@ -93,10 +212,6 @@ if [ -z "$np_open" ] && [ -f "${1-}" ]; then
   done
 fi
 
-# np-conf-reader
-
-np_conf_feat_table=$(np_conf_normalise "$HOME/Library/Application Support/notproton/plugins" "" plugin "$np_config/plugins" 2>/dev/null) ||
-  np_conf_feat_table=""
 np_owned=$(
   np_conf_ids "$np_conf_feat_table" | while IFS= read -r np_id; do
     [ "$(np_conf_value "$np_conf_feat_table" "$np_id" inject)" = 1 ] || continue

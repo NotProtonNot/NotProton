@@ -6,7 +6,6 @@
 #include "../util/file.h"
 #include "../util/log.h"
 
-#include <glob.h>
 #include <limits.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -54,38 +53,12 @@ static const char *tool_flavor(const char *tool) {
     return NULL;
 }
 
-// A row with no present lines is for every shortcut.
-static int present_ok(const np_conf_rec_t *rec, const char *dir) {
-    char pattern[PATH_MAX * 2];
-    const char *name, *v;
-    int named = 0, found = 0;
-    size_t n = 0;
-    // Escaped, so a folder like "Game [GOG]" isn't read as a pattern.
-    for (; *dir && n + 2 < PATH_MAX; dir++) {
-        if (strchr("*?[\\", *dir)) pattern[n++] = '\\';
-        pattern[n++] = *dir;
-    }
-    if (*dir) return 0;
-    for (int it = 0; !found && np_conf_next(rec, &it, &name, &v);) {
-        glob_t g;
-        struct stat st;
-        if (strcmp(name, "present") != 0) continue;
-        named = 1;
-        if (snprintf(pattern + n, sizeof pattern - n, "/%s", v) >= (int)(sizeof pattern - n))
-            continue;
-        if (glob(pattern, GLOB_NOSORT, NULL, &g) == 0)
-            for (size_t i = 0; i < g.gl_pathc && !found; i++)
-                found = stat(g.gl_pathv[i], &st) == 0 && S_ISREG(st.st_mode);
-        globfree(&g);
-    }
-    return found || !named;
-}
-
 typedef struct { np_conf_rec_t *list; int count; } recs_t;
 
 static const char *rec_take(const np_conf_rec_t *rec, void *ctx, const char **detail) {
     (void)detail;
     recs_t *recs = ctx;
+    if (np_conf_get(rec, "native_port")) return NULL;
     if (!np_conf_rec_copy(&recs->list[recs->count], rec)) return NP_CONF_NO_MEMORY;
     recs->count++;
     return NULL;
@@ -170,7 +143,7 @@ static int launch_entries(uint32_t appid, FILE *json, const char *want, pick_row
         const char *on = np_conf_get(&list[r], "on"), *name, *value;
         if (!on) on = "1";
         if (!np_conf_count(&list[r], "launch") || !rec_usable(list, count, r, home, tool, flavor)
-            || !present_ok(&list[r], dir)) continue;
+            || !np_conf_present(&list[r], dir)) continue;
         for (int it = 0; np_conf_next(&list[r], &it, &name, &value);) {
             np_conf_launch_t l;
             char path[PATH_MAX];
@@ -211,7 +184,7 @@ static void present_rows(uint32_t appid, FILE *json) {
     if (!home || !shortcut_dir(appid, dir, sizeof dir)
         || !(list = read_recs(home, &count))) return;
     for (int r = 0; r < count; r++) {
-        if (!np_conf_count(&list[r], "present") || !present_ok(&list[r], dir)) continue;
+        if (!np_conf_count(&list[r], "present") || !np_conf_present(&list[r], dir)) continue;
         if (written++) fputc(',', json);
         json_str(json, list[r].id, strlen(list[r].id));
     }

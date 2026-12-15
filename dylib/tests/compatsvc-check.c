@@ -27,6 +27,11 @@ static const char *last_map_tool;
 
 void *np_compat_manager(void) { return fake_manager; }
 
+bool np_compat_tool_allowed(const char *name, uint32_t appid) {
+    if (name && !strcmp(name, "np-port-any-SHARED")) return appid != 0;
+    return !name || strcmp(name, "np-port-42-DEMO") || appid == 42;
+}
+
 uint32_t np_compat_tool_off(uint32_t ref) {
     if (ref < 0x58) return ref;
     return (uint32_t)((int32_t)ref + stub_tool_shift);
@@ -519,6 +524,36 @@ static void offered_cases(void) {
     check(rc == RESULT_OK, "a tool for the wrong platform is answered without error");
     decode_reply(&r);
     check(r.count == 0, "a tool converting from a platform the app does not ship for is not offered");
+}
+
+static void port_cases(void) {
+    const char *port = "np-port-42-DEMO";
+    tool_spec_t tools[] = {
+        { "crossover", "CrossOver", COMPAT_PLATFORM_WINDOWS, 0, 0, 0 },
+        { port, "My port", COMPAT_PLATFORM_WINDOWS, 0, 0, 0 },
+        { "np-port-any-SHARED", "Shared engine", COMPAT_PLATFORM_WINDOWS, 0, 0, 0 },
+    };
+    const uint32_t ids[] = { 42, 4, 0 };
+    for (int i = 0; i < 3; i++) {
+        reset();
+        build_tools(tools, 3);
+        stub_platforms_val = COMPAT_PLATFORM_WINDOWS;
+        stub_app_mapping_val = stub_chosen_tool_name = stub_tool_for_app_name = port;
+        stub_wildcard_val = port;
+        uint32_t id = ids[i];
+        int rc = get_compat_tools(build_request(id ? REQ_HAS_APPID : 0, id), (uintptr_t)response_buf);
+        reply_t r;
+        decode_reply(&r);
+        check(rc == RESULT_OK && r.count == (id == 42 ? 3 : id ? 2 : 1)
+              && (!id || !strcmp(r.tools[r.count - 1].name, "np-port-any-SHARED"))
+              && !strcmp(r.selected, id == 42 ? port : "") && !*r.fallback
+              && !strcmp(r.tools[0].name, "crossover"),
+              "ports only appear for the matching game, never as the default");
+        rc = specify_compat_tool(build_specify_request(id ? SPECIFY_HAS_APPID : 0, id, port),
+                                 (uintptr_t)response_buf);
+        check(rc == (id == 42 ? RESULT_OK : RESULT_FAIL) && !!last_map_tool == (id == 42),
+              "specifying a port checks the app too");
+    }
 }
 
 static void hidden_cases(void) {
@@ -1268,6 +1303,7 @@ static void get_plugins_cases(void) {
 
 int main(void) {
     offered_cases();
+    port_cases();
     hidden_cases();
     is_a_tool_cases();
     none_entry_cases();
