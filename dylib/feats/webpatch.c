@@ -1592,10 +1592,17 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 
 #define NP_PATH_SPLIT "/:(?!(?<=(?:^|[:;\\\\])[A-Za-z]:)[\\\\/])/"
 
+// A selected port is the parent of its settings, without a separate on/off row.
+#define NP_PORT_ROWS \
+    "(rows,tool,app)=>{const p=/^np-port-(any|[0-9]+)-(.+)$/.exec(tool);" \
+    "if(!p||p[1]!==\"any\"&&p[1]!==String(app))return rows;" \
+    "const id=\"NOTPROTON_\"+p[2];" \
+    "return rows.map(f=>f.dep===id?{...f,dep:\"\",cw:f.cw||[tool]}:f)}"
+
 #define NP_CX_PICK \
     "(t,n)=>{const o=t.strLaunchOptions||\"\",mac=(globalThis.MSCXLive?.m||[]).indexOf(n)>=0;" \
     "if(!mac&&" NP_FEX_TOOLS ".indexOf(n)<0||/[<>\\n]|\\$'/.test(o))return;" \
-    "const L=MSCXLaunch(o,t.unAppID),F=globalThis.MSCXLive?.f||[]," \
+    "const L=MSCXLaunch(o,t.unAppID),F=MSCXPortRows(globalThis.MSCXLive?.f||[],n,t.unAppID)," \
     "fl=(" NP_TOOL_FLAVORS ".find(x=>x[0]===n)||[0,\"\"])[1]," \
     "fr=p=>\"*\"===p.slice(-1)?n.startsWith(p.slice(0,-1))||!!fl&&fl.startsWith(p.slice(0,-1)):p===n||p===fl," \
     "cw=(f,d=0)=>f&&f.cw||f&&f.dep&&d<32&&cw(F.find(x=>x.k===f.dep),d+1)||[\"rosetta\",\"fex\"]," \
@@ -1829,7 +1836,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npLoc=f=>{const t=npTr(f.tr);if(!t)return f;" \
     "return{...f,l:t.l??f.l,d:t.d??f.d,gt:t.gr,sf:t.sf??f.sf,dn:t.dn??f.dn,im:npRe(f.im,t.im),nf:npRe(f.nf,t.nf)," \
     "ch:f.ch&&t.ch?f.ch.map(c=>t.ch[c.v]===undefined?c:{...c,l:t.ch[c.v]}):f.ch}}," \
-    "npLv=globalThis.MSCXLive,npFeat0=(npLv?npLv.f:" NP_FEATS ").map(npLoc)," \
+    "npLv=globalThis.MSCXLive,npFeat0=MSCXPortRows(npLv?npLv.f:" NP_FEATS ",npTool,app).map(npLoc)," \
     "npCw=(f,n=0)=>f&&f.cw||f&&f.dep&&n<32&&npCw(npFeat0.find(x=>x.k===f.dep),n+1)||[\"rosetta\",\"fex\"]," \
     "MSCXReady=npLv?npLv.r:" NP_READY ",MSCXFeat=npFeat0.filter(f=>npCw(f).some(npFor)" \
     "&&(!f.ap||!app||" NP_CX_SHOW_ALL "||f.ap.includes(String(app)))" \
@@ -2289,13 +2296,14 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "?(0,npR().jsx)(W,p):C(p)})(()=>" RT "," C ")"
 
 #define NP_CX_OPTIONS_COMPONENT \
-    "MSCXLaunch=" NP_CX_LAUNCH ",MSCXPick=" NP_CX_PICK "," \
+    "MSCXLaunch=" NP_CX_LAUNCH ",MSCXPortRows=" NP_PORT_ROWS ",MSCXPick=" NP_CX_PICK "," \
     "MSCXPanel=" NP_CX_CAPTURE(NP_CX_PANEL, NP_C4, NP_C5) "," \
     "MSCXOpts=" NP_CX_LIVE_WRAP(NP_C4, NP_CX_CAPTURE(NP_CX_OPTIONS_BODY, NP_C4, NP_C5)) ","
 
 // Valve is testing a new compatibility page UI, this logic relates to supporting that
 #define NP_CX_OPTIONS_STATEMENT_FOR(RT, BARREL, OPTS) \
     "var MSCXLaunch=" NP_CX_LAUNCH ";" \
+    "var MSCXPortRows=" NP_PORT_ROWS ";" \
     "var MSCXPick=" NP_CX_PICK ";" \
     "var MSCXToolQuery=" NP_CX_TOOL_QUERY ";" \
     "var MSCXPanel=" NP_CX_CAPTURE(NP_CX_PANEL, RT, BARREL) ";" \

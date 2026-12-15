@@ -107,6 +107,25 @@ for (const form of Object.keys(FORMS)) {
     t.ok(labels(PRS, 3000000002).includes('Here only'), 'present: show all');
   }
 
+  {
+    const port = 'np-port-287700-DEMO', shared = 'np-port-any-DEMO';
+    const settings = '[{k:"NOTPROTON_ENV_SHOW_FPS",l:"FPS",dep:"NOTPROTON_DEMO",ty:"choice",' +
+      'ch:[{v:"1",l:"On"},{v:"0",l:"Off"}]}]';
+    const { render, written, pick } = panel(emit, form, liveList(settings, [port, shared, 'np-port-287700-OTHER']));
+    const fps = (tool, opts = '') => walk(render({ details: details(opts, { strCompatToolName: tool }) }))
+      .find(x => x.props.label === 'FPS')?.props;
+    fps(port, '%command% -novid').onChange({ data: '0' });
+    const opts = written.at(-1).opts;
+    t.ok(opts === '/usr/bin/env SHOW_FPS=0 %command% -novid' && fps(shared, opts).selectedOption === '0',
+         'the selected port enables its settings without a toggle, including shared ports');
+    t.ok(!fps('np-port-287700-OTHER', opts) && !fps('notproton', opts),
+         'switching away hides the port settings even with a saved value');
+    fps(port, opts).onChange({ data: '' });
+    t.ok(written.at(-1).opts === '%command% -novid', 'Default removes the override and keeps game arguments');
+    pick(details('NOTPROTON_ENV_SHOW_FPS=1 %command%'), port);
+    t.ok(written.at(-1).opts === '/usr/bin/env SHOW_FPS=1 %command%', 'selecting a port carries its saved setting');
+  }
+
   // For a tool we did not install there is no run script of ours in the launch, so the
   // panel writes what that script would have exported: the dylib on the insert list and
   // the plugin's own env, in the form that carries a variable without our launch hook.
