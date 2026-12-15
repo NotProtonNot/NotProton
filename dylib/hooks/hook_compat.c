@@ -34,6 +34,8 @@ static void *hook_CCompatManager_Init(void *self, void *arg1) {
     return ret;
 }
 
+static void *orig_FindToolForTargetApp = NULL;
+
 static void *orig_CCompatManager_BIsEnabled = NULL;
 typedef bool (*fn_CCompatManager_BIsEnabled)(void *self, uint32_t appid);
 
@@ -47,6 +49,9 @@ static bool hook_CCompatManager_BIsEnabled(void *self, uint32_t appid) {
     }
     np_compat_force_enable(self);
     np_compat_register_crossover(self);
+    // Steam caches compat on/off per game and only clears it on unmap. "No Compatibility Tool" doesn't unmap
+    if (orig_FindToolForTargetApp && np_compat_resolves_no_tool(self, appid))
+        return false;
     return orig(self, appid);
 }
 
@@ -64,7 +69,6 @@ void np_hooks_compat_set_helpers(uintptr_t yld_register_tool,
     np_compat_set_wildcard_fn(get_wildcard_mapping);
 }
 
-static void *orig_FindToolForTargetApp = NULL;
 typedef void *(*fn_FindToolForTargetApp)(void *self, uint32_t appid);
 
 // An unmapped windows-only app resolves to no tool ("Install on Windows").
@@ -161,6 +165,13 @@ static void instrument_oslist_override_gate(void *address, void *ctx_) {
     uint32_t appid = (tool && np_plausible_ptr(tool))
                      ? *(uint32_t *)(tool + np_compat_tool_off(COMPAT_TOOL_APPID_OFF)) : 0;
     NP_LOG("instrument_oslist_override_gate: appid=%u install platform forced to tool from_oslist", appid);
+}
+
+#define PLATFORM_JOIN_LABEL "CCompatManager::GetValidPlatforms.macos_depot"
+
+static void instrument_platform_join(void *address, void *ctx_) {
+    (void)address;
+    np_compat_platform_join(((np_arm64_ctx_t *)ctx_)->general.x);
 }
 
 //
@@ -261,12 +272,26 @@ static np_patch_entry_t g_hooks[] = {
         .mode     = NP_PATCH_PREHOOK,
     },
     {
+        .label    = PLATFORM_JOIN_LABEL,
+        .entry    = (void *)instrument_platform_join,
+        .trampoline = NULL,
+        .mode     = NP_PATCH_PREHOOK,
+        .optional = 1,
+    },
+    {
         .label    = "CAppManager::TerminateProcessByPid",
         .signature = "CAppManager::TerminateProcessByPid",
         .entry    = (void *)hook_TerminateProcessByPid,
         .trampoline = &orig_TerminateProcessByPid,
     },
 };
+
+void np_hooks_compat_bind_platform_join(uintptr_t get_valid_platforms) {
+    uintptr_t join = np_compat_probe_platform_join(get_valid_platforms);
+    for (size_t i = 0; i < sizeof(g_hooks) / sizeof(g_hooks[0]); i++)
+        if (strcmp(g_hooks[i].label, PLATFORM_JOIN_LABEL) == 0)
+            g_hooks[i].address = join;
+}
 
 int np_hooks_compat_count(void) {
     return (int)(sizeof(g_hooks) / sizeof(g_hooks[0]));

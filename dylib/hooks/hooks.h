@@ -27,6 +27,7 @@ typedef struct {
 } np_patch_entry_t;
 
 int               np_hooks_compat_count(void);
+void              np_hooks_compat_bind_platform_join(uintptr_t get_valid_platforms);
 np_patch_entry_t *np_hooks_compat_defs(void);
 
 void np_hooks_compat_publish_originals(void);
