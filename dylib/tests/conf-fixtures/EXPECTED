@@ -560,19 +560,18 @@ NOTPROTON_PORT	pass_paths	Game.exe
 NOTPROTON_PORT	hide_launch	DXVK
 NOTPROTON_PORT	hide_launch	Direct3D 9 Fallback
 !	NOTPROTON_HIDE_WITHOUT_PORT	missing-required:native_port
-!	NOTPROTON_PORT_PROCESS	bad-value:processes
-NOTPROTON_NOEXE	label	No executable
-NOTPROTON_NOEXE	native_port	Game.app
-NOTPROTON_NOEXE	apps	12
 NOTPROTON_SHARED	label	Shared engine
 NOTPROTON_SHARED	native_port	~/Shared/launch.sh
 NOTPROTON_FILES	label	Match files
 NOTPROTON_FILES	native_port	~/Shared/launch.sh
 NOTPROTON_FILES	present	*/gameinfo.txt
 !	NOTPROTON_NOPORT	missing-required:native_port
-!	NOTPROTON_TRAVERSAL	bad-value:native_port
+NOTPROTON_PATHS	label	Shared engine
+NOTPROTON_PATHS	description	An ordinary plugin description
+NOTPROTON_PATHS	native_port	../Build..Debug/Game.app/
+NOTPROTON_PATHS	pass_paths	Game.bin
+NOTPROTON_PATHS	hide_launch	A launch option with a description longer than sixty-four bytes still works
 !	NOTPROTON_BADPATHS	bad-value:pass_paths
-!	NOTPROTON_MIXED	bad-value:inject
 == plugins/39-processes.conf
 NOTPROTON_PROC_A	label	Processes
 NOTPROTON_PROC_A	processes	Game_steam.exe

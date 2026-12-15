@@ -66,30 +66,14 @@ if [ -n "$np_port" ]; then
   np_scope=${np_key%%-*}
   np_key=NOTPROTON_${np_key#*-}
 
-  # A mod keeps its 64-bit SteamGameId. Its low word is type 1 and the 24-bit base AppID.
-  np_game_app=${SteamGameId:-0}
-  if [ "${#np_game_app}" -gt 10 ]; then
-    np_game_app=$(LC_ALL=C awk 'BEGIN {
-      id = ENVIRON["SteamGameId"]
-      if (id !~ /^[1-9][0-9]*$/ || length(id) < 19 || length(id) > 20 ||
-          (length(id) == 19 && "x" id < "x9223372036854775808") ||
-          (length(id) == 20 && "x" id > "x18446744073709551615")) exit 1
-      for (i = 1; i <= length(id); i++) low = (low * 10 + substr(id, i, 1)) % 4294967296
-      if (low <= 16777216 || low >= 33554432) exit 1
-      print low - 16777216
-    }') || np_port_error "Invalid Steam mod ID."
-  fi
-  np_appid=""
-  for np_sid in "${STEAM_COMPAT_APP_ID-}" "${SteamAppId-}" "$np_game_app"; do
-    case $np_sid in
-      ""|0) continue ;;
-      0*|*[!0-9]*) np_port_error "Invalid Steam AppID." ;;
-    esac
-    [ "${#np_sid}" -le 10 ] && [ "$np_sid" -le 4294967295 ] || np_port_error "Invalid Steam AppID."
-    [ -n "$np_appid" ] || np_appid=$np_sid
-    [ "$np_sid" = "$np_appid" ] || np_port_error "Expected Steam AppID $np_appid, got $np_sid."
-  done
-  [ -n "$np_appid" ] || np_port_error "Missing Steam AppID."
+  # SteamGameId can identify a mod. Match the base game by AppID.
+  np_appid=${STEAM_COMPAT_APP_ID-}
+  case $np_appid in ""|0) np_appid=${SteamAppId-} ;; esac
+  case $np_appid in ""|0|*[!0-9]*) np_port_error "Missing Steam AppID." ;; esac
+  case ${SteamAppId-} in
+    ""|0|"$np_appid") ;;
+    *) np_port_error "Expected Steam AppID $np_appid, got $SteamAppId." ;;
+  esac
   [ "$np_scope" = any ] || [ "$np_scope" = "$np_appid" ] || np_port_error "Expected Steam AppID $np_scope, got $np_appid."
   np_target=$(np_conf_value "$np_conf_feat_table" "$np_key" native_port)
   np_apps=$(np_conf_values "$np_conf_feat_table" "$np_key" apps)
@@ -215,6 +199,7 @@ fi
 np_owned=$(
   np_conf_ids "$np_conf_feat_table" | while IFS= read -r np_id; do
     [ "$(np_conf_value "$np_conf_feat_table" "$np_id" inject)" = 1 ] || continue
+    [ -z "$(np_conf_value "$np_conf_feat_table" "$np_id" native_port)" ] || continue
     np_conf_values "$np_conf_feat_table" "$np_id" requires | while IFS= read -r np_req; do
       np_home_path "$np_req"
       echo

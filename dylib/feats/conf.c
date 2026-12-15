@@ -587,25 +587,14 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
             return NP_CONF_BAD_VALUE;
         }
     }
-    if (np_conf_get(rec, "native_port") || np_conf_get(rec, "pass_paths")
-        || np_conf_get(rec, "hide_launch")) {
-        // np-port-<appid>-<id after NOTPROTON_> must fit a 64-byte tool name.
-        if (strlen(rec->id) > 54) return NP_CONF_BAD_ID;
-        if (!np_conf_get(rec, "native_port")) {
-            *detail = "native_port";
-            return NP_CONF_REQUIRED;
-        }
-        for (it = 0; np_conf_next(rec, &it, &n, &v);) {
-            if (!strcmp(n, "apps") || !strcmp(n, "name") || !strcmp(n, "present")) continue;
-            if ((!strcmp(n, "label") || !strcmp(n, "hide_launch")) && conf_name_ok(v)) continue;
-            if (!strcmp(n, "native_port") && !strstr(v, "..") && !strchr(v, '\\')
-                && v[strlen(v) - 1] != '/' && !strpbrk(v, "\r\n")) continue;
-            if (!strcmp(n, "pass_paths") && conf_process_ok(v) && strlen(v) > 4
-                && !strcasecmp(v + strlen(v) - 4, ".exe")) continue;
-            *detail = n;
-            return NP_CONF_BAD_VALUE;
-        }
-        return NULL;
+    if (!np_conf_get(rec, "native_port") && (np_conf_get(rec, "pass_paths") || np_conf_get(rec, "hide_launch"))) {
+        *detail = "native_port";
+        return NP_CONF_REQUIRED;
+    }
+    v = np_conf_get(rec, "pass_paths");
+    if (v && strpbrk(v, "/\\")) {
+        *detail = "pass_paths";
+        return NP_CONF_BAD_VALUE;
     }
     // Checked last ala compat_run.sh
     for (it = 0; np_conf_next(rec, &it, &n, &v);) {

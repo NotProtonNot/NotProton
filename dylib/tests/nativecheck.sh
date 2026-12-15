@@ -49,7 +49,8 @@ ok "and with no overlay staged it still sees the plugins" \
    "$(run '' "$L/p1.dylib")" "$L/p1.dylib"
 ok "a plugin that is not there is left out" \
    "$(run "$L/o.dylib" "$L/gone.dylib:$L/p1.dylib")" "$L/o.dylib:$L/p1.dylib"
-ok "a library no installed plugin injects is left out" \
+printf '[NOTPROTON_PORT]\nlabel = Port\nnative_port = Game.app\ninject = 1\nrequires = %s\n' "$L/o.dylib" > "$plugins/port.conf"
+ok "a port cannot authorize a library for injection" \
    "$(run "$L/o.dylib" "$L/o.dylib:$L/p1.dylib")" "$L/o.dylib:$L/p1.dylib"
 cp "$L/o.dylib" "$L/stale.dylib"
 ok "so is one from a plugin that was removed" \
@@ -251,8 +252,8 @@ native_port = ~/Engine/launch.sh
 [NOTPROTON_EXTERNAL]
 label = External
 apps = 44
-native_port = ~/Applications/External Game.app
-pass_paths = Game.exe
+native_port = ~/Applications/External Game.app/
+pass_paths = Game.bin
 CONF
 cat > "$work/port" <<'PORT'
 #!/bin/sh
@@ -311,9 +312,9 @@ port 43-SCRIPT run Client.exe -steam -disabledxvk -game "My mod" "$literal" '' '
 expect_port "$game/launch.sh" -steam -disabledxvk -game "My mod" "$literal" '' 'a\b'
 [ ! -f "$game/BAD" ]
 appid=44
-real="$game/Game.exe"
+real="$game/Game.bin"
 touch "$real"
-for exe in "$game/launcher/Launcher.exe" "$real"; do
+for exe in "$game/launcher/Launcher.exe" "$game/Game.exe"; do
   port 44-EXTERNAL run "$exe" '+a b'
   expect_port "$W/home/Applications/External Game.app/Contents/MacOS/Port" "$real" "$game" '+a b'
 done
@@ -334,11 +335,11 @@ game_id=12135177933039861980
 port any-SHARED waitforexitandrun hl2.exe -steam -game "$game/One Mod"
 expect_port "$W/home/Engine/launch.sh" -steam -game "$game/One Mod"
 ok "preserve the mod ID" "$(cat "$work/got.ids")" "$appid $game_id"
+appid=0
+other_id=220 port any-SHARED run Client.exe
+ok "fall back to SteamAppId and preserve the mod ID" "$(cat "$work/got.ids")" "220 $game_id"
+unset other_id game_id
 appid=221
-if port any-SHARED run Client.exe 2>"$work/error"; then
-  ok "a mod for another base game" accepted refused
-fi
-unset game_id
 port any-SHARED run Game.exe -game "Another Mod"
 expect_port "$W/home/Engine/launch.sh" -game "Another Mod"
 port any-SHARED run "$game/_CommonRedist/setup.exe"

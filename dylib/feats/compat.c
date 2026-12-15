@@ -824,10 +824,13 @@ static int port_link(const char *dir, const char *file, int remove) {
 
 static const char *add_port(const np_conf_rec_t *rec, const char *dir, const char *app) {
     tool_entry_t t = {0};
-    snprintf(t.name, sizeof t.name, PORT_PREFIX "%s-%s", app, rec->id + strlen("NOTPROTON_"));
+    if (snprintf(t.name, sizeof t.name, PORT_PREFIX "%s-%s", app, rec->id + strlen("NOTPROTON_")) >= (int)sizeof t.name
+        || snprintf(t.display, sizeof t.display, "%s", np_conf_get(rec, "label")) >= (int)sizeof t.display) {
+        NP_WARN("native port: tool name or label too long for %s on app %s", rec->id, app);
+        return NULL;
+    }
     if (listed_port(t.name)) return NULL;
     if (g_port_count == NP_CONF_RECORDS_MAX) return NP_CONF_LIMIT;
-    snprintf(t.display, sizeof t.display, "%s", np_conf_get(rec, "label"));
     snprintf(t.dir, sizeof t.dir, "%s/%s", dir, t.name);
     struct stat st;
     if ((mkdir(t.dir, 0755) && errno != EEXIST) || lstat(t.dir, &st) || !S_ISDIR(st.st_mode)

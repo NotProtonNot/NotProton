@@ -524,19 +524,8 @@ NP_CONF_NAMES
       if (names[i] == "graphics_backends" && !backendsok(vals[i])) { detail = "graphics_backends"; return "bad-value" }
       if (names[i] == "processes" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/ || vals[i] ~ /[\/\\,|:]/)) { detail = "processes"; return "bad-value" }
     }
-    if ("native_port" in cnt || "pass_paths" in cnt || "hide_launch" in cnt) {
-      if (length(id) > 54) return "bad-id"
-      if (!("native_port" in cnt)) { detail = "native_port"; return "missing-required" }
-      for (i = 1; i <= nkv; i++) {
-        f = names[i]; t = vals[i]
-        if (f == "apps" || f == "name" || f == "present") continue
-        if ((f == "label" || f == "hide_launch") && length(t) <= 64 && t !~ /[\001-\037\177]/) continue
-        if (f == "native_port" && !index(t, "..") && t !~ /[\\\r\n]/ && t !~ /\/$/) continue
-        if (f == "pass_paths" && length(t) <= 64 && t !~ /[\001-\037\177\/\\,|:]/ && tolower(t) ~ /.+\.exe$/) continue
-        detail = f; return "bad-value"
-      }
-      return ""
-    }
+    if (!("native_port" in cnt) && ("pass_paths" in cnt || "hide_launch" in cnt)) { detail = "native_port"; return "missing-required" }
+    if ("pass_paths" in cnt && first["pass_paths"] ~ /[\/\\]/) { detail = "pass_paths"; return "bad-value" }
     for (i = 1; i <= nkv; i++)
       if (names[i] == "needed_for" && (forapp(vals[i]) in rcs)) { detail = "needed_for"; return "bad-value" }
     if (("hide_crossover" in cnt) && !("tools" in cnt) && !("compatible_with" in cnt)) { detail = "compatible_with"; return "missing-required" }

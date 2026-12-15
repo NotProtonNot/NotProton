@@ -10,16 +10,16 @@ The ULTRAKILL example starts `ULTRAKILL.app` in the game folder. Its launcher ma
 
 ## Write a plugin
 
-Give each section a unique `[NOTPROTON_...]` ID with up to 44 uppercase letters, digits or underscores after the prefix. Keep it stable so Steam remembers your selection.
+Give each section a unique `[NOTPROTON_...]` ID using uppercase letters, digits or underscores after the prefix. A suffix of 44 characters or fewer fits every AppID. Keep it stable so Steam remembers your selection.
 
 | Field | What to put in it |
 | --- | --- |
-| `label` | The name in Steam's picker, up to 64 bytes. |
+| `label` | The name in Steam's picker, up to 95 bytes. |
 | `apps` | Optional. Limit the port to these Steam AppIDs, one per line. |
 | `present` | Optional. Offer the port when a file in the install folder matches any listed pattern, such as `*/gameinfo.txt`. |
 | `native_port` | A macOS app bundle or executable. Relative paths follow the Steam install folder when you move a game. Absolute paths and paths starting with `~/` also work. |
 | `hide_launch` | Optional. Hide one Steam launch choice by its exact description. Repeat for each choice. |
-| `pass_paths` | Optional. Name an existing Windows executable in the game folder. The port receives its full path and the game folder as two arguments before Steam's arguments. |
+| `pass_paths` | Optional. Give the filename of an existing file in the game folder. The port receives its full path and the game folder as two arguments before Steam's arguments. |
 
 Omit `apps` and `present` to offer a shared launcher for every Windows game. If you specify both, the game must match both. NotProton checks installed files at Steam startup, so restart Steam after installing a new matching game. The port handles all Windows executable names for the selected game. NotProton skips Steam's `_CommonRedist` and `legacycompat` folders.
 
