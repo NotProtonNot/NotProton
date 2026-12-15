@@ -36,11 +36,6 @@ case ${1-} in
   getcompatpath|getnativepath) printf '%s\n' "${2-}"; exit 0 ;;
 esac
 
-# np-conf-reader
-
-np_conf_feat_table=$(np_conf_normalise "$HOME/Library/Application Support/notproton/plugins" "" plugin "$np_config/plugins" 2>/dev/null) ||
-  np_conf_feat_table=""
-
 np_port_error() {
   np_say "$np_port: $*"
   printf '%s: %s\n' "$np_port" "$*" >&2
@@ -54,25 +49,31 @@ np_dir=${0%/*}
 np_dir=${np_dir%/.}
 np_port=""
 case $np_dir in
-  */np-native/np-port-*) np_port=${np_dir##*/} ;;
+  */np-native/np-port-*)
+    np_port=${np_dir##*/}
+    case ${1-} in run|waitforexitandrun|waitforexit) shift ;; *) exit 0 ;; esac
+    np_path=$(printf '%s' "${1-}" | tr '\134' '/')
+    case /$np_path in
+      */_CommonRedist/*|*/legacycompat/*) exit 0 ;;
+      *.[Ee][Xx][Ee]) shift ;;
+      *) exit 0 ;;
+    esac
+    ;;
+  *) case ${1-} in run|waitforexitandrun) shift ;; esac ;;
 esac
+
+# np-conf-reader
+
+np_rest=${NOTPROTON_PLUGIN_LIBS-}
+if [ -n "$np_port$np_rest" ]; then
+  np_conf_feat_table=$(np_conf_normalise "$HOME/Library/Application Support/notproton/plugins" "" plugin "$np_config/plugins" 2>/dev/null) ||
+    np_conf_feat_table=""
+fi
+
 if [ -n "$np_port" ]; then
-  case ${1-} in
-    run|waitforexitandrun|waitforexit) shift ;;
-    *) exit 0 ;;
-  esac
-  [ "$#" -gt 0 ] || exit 0
   np_key=NOTPROTON_${np_port##*-}
   np_target=$(np_conf_value "$np_conf_feat_table" "$np_key" native_port)
   [ -n "$np_target" ] || np_port_error "Check $np_key in the plugins folder and restart Steam."
-  np_path=$(printf '%s' "$1" | tr '\134' '/')
-  shift
-  case /$np_path in
-    */_CommonRedist/*|*/legacycompat/*) exit 0 ;;
-    *.[Ee][Xx][Ee]) ;;
-    *) exit 0 ;;
-  esac
-
   np_real=$(np_conf_value "$np_conf_feat_table" "$np_key" pass_paths)
   np_game=${STEAM_COMPAT_INSTALL_PATH-}
   if [ -z "$np_game" ]; then
@@ -98,10 +99,6 @@ if [ -n "$np_port" ]; then
     set -- "$np_game/$np_real" "$np_game" "$@"
   fi
   set -- "$np_target" "$@"
-else
-  case ${1-} in
-    run|waitforexitandrun) shift ;;
-  esac
 fi
 
 # Steam's Stop can't kill a game started through open.
@@ -160,20 +157,20 @@ elif [ -n "$np_port" ]; then
   np_port_error "Expected an executable or .app at $1."
 fi
 
-np_owned=$(
-  np_conf_ids "$np_conf_feat_table" | while IFS= read -r np_id; do
-    [ "$(np_conf_value "$np_conf_feat_table" "$np_id" inject)" = 1 ] || continue
-    [ -z "$(np_conf_value "$np_conf_feat_table" "$np_id" native_port)" ] || continue
-    np_conf_values "$np_conf_feat_table" "$np_id" requires | while IFS= read -r np_req; do
-      np_home_path "$np_req"
-      echo
-    done
+np_owned=${np_rest:+$(
+  printf '%s\n' "$np_conf_feat_table" | awk -F'\t' '
+    $2 == "native_port" { port[$1] = 1 }
+    $2 == "inject" && $3 == "1" { inject[$1] = 1 }
+    $2 == "requires" { owner[++n] = $1; path[n] = $3 }
+    END { for (i = 1; i <= n; i++) if (inject[owner[i]] && !port[owner[i]]) print path[i] }
+  ' | while IFS= read -r np_req; do
+    np_home_path "$np_req"
+    echo
   done
-)
+)}
 
 # dyld kills the game over an inserted library it can't load, so those are left out.
 np_plugins=""
-np_rest=${NOTPROTON_PLUGIN_LIBS-}
 while [ -n "$np_rest" ]; do
   np_lib=${np_rest%%:*}
   case "$np_rest" in (*:*) np_rest=${np_rest#*:} ;; (*) np_rest="" ;; esac

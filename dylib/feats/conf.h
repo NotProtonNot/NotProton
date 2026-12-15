@@ -3,7 +3,6 @@
 
 #include <stddef.h>
 
-#define NP_FEAT_DIR      "Library/Application Support/notproton/plugins"
 #define NP_CONF_LINE     2048
 #define NP_CONF_ID_MAX    192
 #define NP_CONF_ROW_MAX  65536  // a record's fields, names and values together
@@ -62,8 +61,8 @@ typedef struct {
 // Returns 0 unless it has a label and a file below the shortcut's folder.
 int np_conf_launch(const char *v, np_conf_launch_t *out);
 
-// A file under dir matches at least one present pattern, or the row has no patterns.
-int np_conf_present(const np_conf_rec_t *rec, const char *dir);
+// Match any present pattern under dir. With no patterns, return if_absent.
+int np_conf_present(const np_conf_rec_t *rec, const char *dir, int if_absent);
 
 // Keep in sync with np_feat_for_tool in compat_run.sh.
 int np_conf_for_tool(const np_conf_rec_t *list, int count, int r, const char *tool, const char *flavor);

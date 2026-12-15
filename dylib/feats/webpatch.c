@@ -301,6 +301,7 @@ static int has_suffix(const char *s, const char *suf);
 
 // "Developer" section rows are declared in ~/Library/Application Support/notproton/plugins/*.conf,
 // read by conf.c and applied at launch by compat_run.sh.
+#define NP_FEAT_DIR  "Library/Application Support/notproton/plugins"
 
 static int feat_pe(const char *path) {
     unsigned char h[4096 + 26];
@@ -591,14 +592,12 @@ static int feat_put_lists(np_out_t *o, const char *key, const np_conf_rec_t *rec
                           const char *field, const char *alias) {
     const char *n, *v;
     int it = 0, wrote = 0;
-    if (!np_conf_get(rec, field) && !(alias && np_conf_get(rec, alias))) return 1;
-    if (!out_put(o, key, strlen(key))) return 0;
     while (np_conf_next(rec, &it, &n, &v)) {
         if (strcmp(n, field) != 0 && !(alias && strcmp(n, alias) == 0)) continue;
-        if (wrote++ && !out_put(o, ",", 1)) return 0;
-        if (!out_jsstr(o, v)) return 0;
+        const char *prefix = wrote++ ? "," : key;
+        if (!out_put(o, prefix, strlen(prefix)) || !out_jsstr(o, v)) return 0;
     }
-    return out_put(o, "]", 1);
+    return !wrote || out_put(o, "]", 1);
 }
 
 static int feat_put_list(np_out_t *o, const char *key, const np_conf_rec_t *rec,
@@ -2630,13 +2629,14 @@ static const np_gate_t g_fixes[] = {
     { "return " NP_C1 "?(0," NP_C2 ".jsx)(" NP_C3 ".B,{feature:" NP_C4 ".OK,label:(0," NP_C5 ".we)"
       "(\"#Settings_SteamPlay_DefaultTool\"),rgOptions:" NP_C6 ",disabled:0==" NP_C6 ".length,"
       "selectedOption:" NP_C1 ",",
+      "const npGlobalTools=" NP_C6 ".filter(np=>!np.data.startsWith(\"np-port-\"));"
       "return(globalThis.MSCXDefaultTool!==(" NP_C1 "||\"" NP_FALLBACK_TOOL "\")&&(globalThis.MSCXDefaultTool="
       NP_C1 "||\"" NP_FALLBACK_TOOL "\",queueMicrotask(()=>globalThis.dispatchEvent?.(new CustomEvent(\"mscxdefaulttool\","
       "{detail:globalThis.MSCXDefaultTool})))),"
-      NP_C1 "||" NP_C6 ".some(e=>e.data===\"" NP_FALLBACK_TOOL "\"))?(0," NP_C2 ".jsx)("
+      NP_C1 "||npGlobalTools.some(e=>e.data===\"" NP_FALLBACK_TOOL "\"))?(0," NP_C2 ".jsx)("
       NP_C3 ".B,{feature:" NP_C4 ".OK,label:(0," NP_C5 ".we)"
-      "(\"#Settings_SteamPlay_DefaultTool\"),rgOptions:" NP_C6 ".filter(np=>!np.data.startsWith(\"np-port-\")),"
-      "disabled:!" NP_C6 ".some(np=>!np.data.startsWith(\"np-port-\")),selectedOption:" NP_C1 "||\"" NP_FALLBACK_TOOL "\",",
+      "(\"#Settings_SteamPlay_DefaultTool\"),rgOptions:npGlobalTools,disabled:!npGlobalTools.length,"
+      "selectedOption:" NP_C1 "||\"" NP_FALLBACK_TOOL "\",",
       1, 0 },
     { "this.m_bServicesInitialized=!0,SteamClient.UI.NotifyAppInitialized()",
       "this.m_bServicesInitialized=!0," NP_LAUNCH_MIGRATION ",SteamClient.UI.NotifyAppInitialized()", 1, 0 },

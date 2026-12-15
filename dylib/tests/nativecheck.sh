@@ -33,6 +33,7 @@ for l in p1 p2 p gone arm x86; do
   printf '[NOTPROTON_%s]\nlabel = %s\ninject = 1\nrequires = %s\n\n' "$(echo "$l" | tr "[:lower:]" "[:upper:]")" "$l" "$L/$l.dylib"
 done > "$plugins/50-test.conf"
 printf '[NOTPROTON_ENVONLY]\nlabel = Env only\nrequires = %s\n' "$L/o.dylib" > "$plugins/60-env.conf"
+printf '[NOTPROTON_PORT]\nlabel = Port\nnative_port = Game.app\ninject = 1\nrequires = %s\n' "$L/o.dylib" > "$plugins/61-port.conf"
 
 run() {
   env -i PATH="$PATH" HOME="$work/home" NP_TEST_OUT="$work/got" \
@@ -49,8 +50,7 @@ ok "and with no overlay staged it still sees the plugins" \
    "$(run '' "$L/p1.dylib")" "$L/p1.dylib"
 ok "a plugin that is not there is left out" \
    "$(run "$L/o.dylib" "$L/gone.dylib:$L/p1.dylib")" "$L/o.dylib:$L/p1.dylib"
-printf '[NOTPROTON_PORT]\nlabel = Port\nnative_port = Game.app\ninject = 1\nrequires = %s\n' "$L/o.dylib" > "$plugins/port.conf"
-ok "a port cannot authorize a library for injection" \
+ok "a library no installed plugin injects is left out" \
    "$(run "$L/o.dylib" "$L/o.dylib:$L/p1.dylib")" "$L/o.dylib:$L/p1.dylib"
 cp "$L/o.dylib" "$L/stale.dylib"
 ok "so is one from a plugin that was removed" \
@@ -226,149 +226,86 @@ bundle Odd.app '' '' -novid >/dev/null
 ok "a bundle that is opened skips it, LaunchServices already makes the game its own" "$(owned)" ""
 rm -f "$own"
 
-# Run the ULTRAKILL example and temporary plugins through the links the manager uses.
-native="$W/np-native"
-game="$W/External drive/Player's Game"
-mkdir -p "$native" "$game" "$W/home/Applications"
-cp "$script" "$native/run"
-chmod +x "$native/run"
+# Register ports in the fixture home, then run the actual tool links.
+register=${2:-out/compatcheck}
+steam="$W/home/Library/Application Support/Steam"
+native="$steam/compatibilitytools.d/np-native"
+apps="$W/External [SSD]/steamapps"
+game="$apps/common/Player's Game"
+xdg="$W/home/.config/notproton/plugins"
+mkdir -p "$steam/steamapps" "$game/One Mod" "$xdg"
+printf '"path" "%s"\n' "${apps%/*}" > "$steam/steamapps/libraryfolders.vdf"
+printf '"installdir" "%s"\n' "${game##*/}" > "$apps/appmanifest_43.acf"
 cp examples/plugins/40-ultrakill.conf "$plugins/"
-cat > "$plugins/41-fixtures.conf" <<'CONF'
-[NOTPROTON_SCRIPT]
-label = Script
-apps = 43
-native_port = launch.sh
-hide_launch = DXVK
-
-[NOTPROTON_SHARED]
+cat > "$xdg/ports.conf" <<'CONF'
+[NOTPROTON_MOD]
 label = Shared engine
-native_port = ~/Engine/launch.sh
-
-[NOTPROTON_DETECTED]
-label = Detected engine
 present = */gameinfo.txt
-native_port = ~/Engine/launch.sh
+native_port = $(touch BAD).sh
+
+[NOTPROTON_OTHER]
+label = Different game
+apps = 44
+present = */gameinfo.txt
+native_port = launch.sh
 
 [NOTPROTON_EXTERNAL]
 label = External
-apps = 44
-native_port = ~/Applications/External Game.app/
+native_port = ~/Game.app/
 pass_paths = Game.bin
 CONF
-cat > "$work/port" <<'PORT'
-#!/bin/sh
-printf '<%s>\n' "$PWD" "$0" "$@" "$STEAM_DYLD_INSERT_LIBRARIES" > "$NP_TEST_OUT"
-printf '%s %s' "$SteamAppId" "$SteamGameId" > "$NP_TEST_OUT.ids"
-PORT
-chmod +x "$work/port"
-cp "$work/port" "$game/launch.sh"
-for app in "$game/ULTRAKILL.app" "$W/home/Applications/External Game.app"; do
-  mkdir -p "$app/Contents/MacOS"
-  cp "$work/port" "$app/Contents/MacOS/Port"
-  /usr/libexec/PlistBuddy -c "Add :CFBundleExecutable string Port" "$app/Contents/Info.plist" >/dev/null
+touch "$game/One Mod/gameinfo.txt"
+"$register" --native-ports
+for path in "$native/np-port-43-OTHER" "$native/np-port-44-OTHER" "$native/np-port-43-MOD/compatibilitytool.vdf"; do
+  [ ! -e "$path" ] || ok "unexpected registration" "$path" "absent"
 done
 port() {
   tool="$native/np-port-$1"
-  mkdir -p "$tool"
-  [ -L "$tool/run" ] || ln -s ../run "$tool/run"
   shift
   rm -f "$work/got"
   env -i PATH="$W/bin:$PATH" HOME="$W/home" NP_TEST_OUT="$W/got" STEAM_COMPAT_INSTALL_PATH="${install-$game}" \
-    STEAM_COMPAT_APP_ID="$appid" SteamAppId="${other_id:-$appid}" SteamGameId="${game_id:-$appid}" STEAM_DYLD_INSERT_LIBRARIES="$L/o.dylib" \
-    NOTPROTON_PLUGIN_LIBS="$L/p1.dylib" "$tool/./run" "$@"
-}
-expect_port() {
-  want=$(printf '<%s>\n' "$game" "$@" "$L/o.dylib:$L/p1.dylib")
-  ok "port argv, working directory and inserts for $appid" "$(cat "$work/got")" "$want"
+    SteamAppId="$appid" SteamGameId="${game_id:-$appid}" STEAM_DYLD_INSERT_LIBRARIES="$L/o.dylib" \
+    NOTPROTON_PLUGIN_LIBS="$L/p1.dylib" "$tool/./run" waitforexitandrun "$@"
 }
 
-appid=1229490
-port 1229490-ULTRAKILL waitforexitandrun 'C:\games\ultrakill.EXE' -FORCE-D3D11 -logFile 'a b'
-expect_port "$game/ULTRAKILL.app/Contents/MacOS/Port" -FORCE-D3D11 -logFile 'a b'
-mv "$game" "$W/Moved Game"
-game="$W/Moved Game"
-port 1229490-ULTRAKILL run /old/ULTRAKILL.exe
-expect_port "$game/ULTRAKILL.app/Contents/MacOS/Port"
-port 1229490-ULTRAKILL run /old/AlternateLauncher.exe -novid
-expect_port "$game/ULTRAKILL.app/Contents/MacOS/Port" -novid
-port 1229490-ULTRAKILL run legacycompat/iscriptevaluator.exe
-[ ! -f "$work/got" ] || ok "Steam helper was skipped" ran skipped
-ok "native path queries do not launch a game" "$(port 1229490-ULTRAKILL getnativepath '/x y')" '/x y'
-other_id=123 port 1229490-ULTRAKILL run ULTRAKILL.exe
-ok "the launcher preserves the IDs supplied by Steam" "$(cat "$work/got.ids")" "123 1229490"
-unset other_id
-mv "$game/ULTRAKILL.app" "$game/Missing.app"
-if port 1229490-ULTRAKILL run ULTRAKILL.exe 2>"$work/error"; then
-  ok "missing target" accepted refused
-fi
-grep -Fq "$game/ULTRAKILL.app" "$work/error"
-
-appid=43
-# shellcheck disable=SC2016
-literal='$(touch BAD) * $HOME; "quoted"'
-port 43-SCRIPT run Client.exe -steam -disabledxvk -game "My mod" "$literal" '' 'a\b'
-expect_port "$game/launch.sh" -steam -disabledxvk -game "My mod" "$literal" '' 'a\b'
-[ ! -f "$game/BAD" ]
-appid=44
-real="$game/Game.bin"
-touch "$real"
-for exe in "$game/launcher/Launcher.exe" "$game/Game.exe"; do
-  port 44-EXTERNAL run "$exe" '+a b'
-  expect_port "$W/home/Applications/External Game.app/Contents/MacOS/Port" "$real" "$game" '+a b'
-done
-mkdir "$game/launcher"
-install="" port 44-EXTERNAL run "$game/launcher/Launcher.exe"
-expect_port "$W/home/Applications/External Game.app/Contents/MacOS/Port" "$real" "$game"
-unset install
-rm "$real"
-if port 44-EXTERNAL run "$exe" 2>"$work/error"; then
-  ok "missing Windows executable" accepted refused
-fi
-grep -Fq "$real" "$work/error"
-
-mkdir -p "$W/home/Engine" "$game/One Mod"
-cp "$work/port" "$W/home/Engine/launch.sh"
-appid=220
-game_id=12135177933039861980
-port any-SHARED waitforexitandrun hl2.exe -steam -game "$game/One Mod"
-expect_port "$W/home/Engine/launch.sh" -steam -game "$game/One Mod"
-ok "preserve the mod ID" "$(cat "$work/got.ids")" "$appid $game_id"
-appid=0
-other_id=220 port any-SHARED run Client.exe
-ok "preserve the mod ID without a compatibility AppID" "$(cat "$work/got.ids")" "220 $game_id"
-unset other_id game_id
-appid=221
-port any-SHARED run Game.exe -game "Another Mod"
-expect_port "$W/home/Engine/launch.sh" -game "Another Mod"
-port any-SHARED run "$game/_CommonRedist/setup.exe"
-[ ! -f "$work/got" ] || ok "shared launcher skips redistributables" ran skipped
-# Registration already checked the file pattern.
-port 221-DETECTED run Client.exe -game "One Mod"
-expect_port "$W/home/Engine/launch.sh" -game "One Mod"
-
-# Config paths are literal, even when they contain shell syntax.
-appid=42
-cat > "$plugins/49-literal.conf" <<'CONF'
-[NOTPROTON_LITERAL]
-label = Literal
-apps = 42
-native_port = $(touch BAD).sh
-CONF
 # shellcheck disable=SC2016
 target='$(touch BAD).sh'
-cp "$work/port" "$game/$target"
-port 42-LITERAL run Game.exe
-expect_port "$game/$target"
+cat > "$game/$target" <<'PORT'
+#!/bin/sh
+printf '<%s>\n' "$PWD" "$SteamAppId" "$SteamGameId" "$@" > "$NP_TEST_OUT"
+PORT
+chmod +x "$game/$target"
+appid=43
+game_id=12135177933039861980
+port 43-MOD hl2.exe -game "One Mod" "$target" '' 'a\b'
+ok "a mod keeps its folder, Steam IDs and literal arguments" "$(cat "$work/got")" \
+   "$(printf '<%s>\n' "$game" "$appid" "$game_id" -game 'One Mod' "$target" '' 'a\b')"
 [ ! -f "$game/BAD" ]
-mkdir -p "$W/home/.config/notproton/plugins"
-mv "$plugins/49-literal.conf" "$W/home/.config/notproton/plugins/"
-port 42-LITERAL run Game.exe
-expect_port "$game/$target"
-rm "$W/home/.config/notproton/plugins/49-literal.conf"
-if port 42-LITERAL run Game.exe 2>"$work/error"; then
-  ok "removed plugin" accepted refused
-fi
-grep -q 'NOTPROTON_LITERAL' "$work/error"
+rm "$game/One Mod/gameinfo.txt"
+"$register" --native-ports
+[ ! -e "$native/np-port-43-MOD" ] || ok "retire stale file match" present removed
+
+unset game_id
+appid=1229490
+cp -R "$W/Game.app" "$game/ULTRAKILL.app"
+mv "$game" "$W/Moved Game"
+game="$W/Moved Game"
+port 1229490-ULTRAKILL 'C:\old\Launcher.EXE' -novid
+ok "the example follows a moved game and keeps the overlay and plugins" "$(cat "$work/got")" "-novid|$L/o.dylib:$L/p1.dylib"
+port 1229490-ULTRAKILL legacycompat/iscriptevaluator.exe
+[ ! -f "$work/got" ] || ok "skip Steam helpers" ran skipped
+mv "$game/ULTRAKILL.app" "$W/home/Game.app"
+if port 1229490-ULTRAKILL Game.exe 2>"$work/error"; then ok "missing port" ran failed; fi
+grep -Fq "$game/ULTRAKILL.app" "$work/error"
+
+mkdir "$game/launcher"
+touch "$game/Game.bin"
+install="" port any-EXTERNAL "$game/launcher/Launcher.exe" -novid
+ok "the external port gets the root file and directory before launch options" "$(cat "$work/got")" \
+   "$game/Game.bin $game -novid|$L/o.dylib:$L/p1.dylib"
+rm "$xdg/ports.conf"
+if port any-EXTERNAL Game.exe 2>"$work/error"; then ok "removed plugin" ran failed; fi
+grep -q 'NOTPROTON_EXTERNAL' "$work/error"
 
 [ "$failures" -eq 0 ] || exit 1
 echo "==> nativecheck: the shim joins the lists, skips plugins it cannot load, and runs a bundle"

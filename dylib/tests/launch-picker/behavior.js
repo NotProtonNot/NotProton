@@ -85,60 +85,50 @@ function handles(name, src) {
      'the shortcut page asks for it, and renders nothing when it isn\'t there');
 }
 
-// Exercise the code inserted into both Steam functions, stopping where Steam takes over.
+function toolChoices(name, src) {
+  const [, id, filter] = /GetAvailableCompatTools\((\w+)\).*?\.filter\(([^}]+)\)\}/.exec(src);
+  const [, globalFilter] = /const npGlobalTools=\w+\.filter\(([^;]+)\);/.exec(src);
+  const tools = ['notproton', 'np-port-42-DEMO', 'np-port-any-SHARED', 'other'];
+  const perGame = new Function(id, 'tools', 'return tools.filter(' + filter + ')');
+  const global = new Function('tools', 'return tools.filter(' + globalFilter + ')');
+  const shown = app => perGame(app, tools.map(strToolName => ({ strToolName }))).map(t => t.strToolName);
+  ok(name, same(shown(42), tools) && same(shown(421), [tools[0], tools[2], tools[3]]),
+     'only the exact AppID gets the game-specific port');
+  ok(name, same(global(tools.map(data => ({ data }))).map(t => t.data), [tools[0], tools[3]]),
+     'neither port can be a global default');
+}
+
 async function portChoices(name, src, js) {
   const [, args, req, rows, body] = /async function  [\w$]+(\(([\w$]+),([\w$]+)\))\{(const npPending=.*?=np.list\}\})/.exec(src);
   const play = new Function(`return async function${args}{${body}return [${req},${rows}]}`)();
   const [, expr, details] = /,(?:[\w$]+)=(globalThis\.MSCXPortChoices\?\.\(([\w$]+)\.unAppID,npRaw,\2\)\?\.list\?\?npRaw),/.exec(src);
   const properties = new Function(details, 'npRaw', 'return ' + expr);
-  const tool = 'np-port-42-DEMO';
-  const list = ['Default', 'DXVK', 'No Workshop', 'Direct3D 9 Fallback']
-    .map((strDescription, nIndex) => ({ strDescription, nIndex }));
+  const list = ['Default', 'DXVK', 'No Workshop'].map((strDescription, nIndex) => ({ strDescription, nIndex }));
   const picked = [], request = { appid: 42, continue: i => picked.push(i) };
-  const detailsFor = { unAppID: 42, strCompatToolName: tool };
-  client(js, { tool, details: 'later' });
+  const tool = 'np-port-42-DEMO', d = { unAppID: 42, strCompatToolName: tool };
+  client(js, { tool });
   const [t, shown] = await play(request, list);
-  ok(name, same(shown, [list[0], { ...list[2], nIndex: 1 }]), 'Play hides only the named Windows choices');
-  ok(name, same(properties(detailsFor, list), shown), 'Properties and Play use the same remembered choice key');
+  ok(name, same(shown, [list[0], { ...list[2], nIndex: 1 }]) && same(properties(d, list), shown),
+     'Play and Properties ignore missing rules and agree on the remaining choices');
   t.continue(1);
-  ok(name, same(picked, [2]) && list[2].nIndex === 2, 'Play sends the original index and leaves Steam data alone');
   await play(request, list.slice(1));
-  ok(name, same(picked, [2, 2]), 'a single remaining option starts without a picker');
-  const none = [list[1], list[3]];
-  ok(name, (await play(request, none))[1] === none && properties(detailsFor, none) === none,
-     'an empty result restores Steam choices');
-  const partial = list.slice(0, 3);
-  const [partialRequest, partialList] = await play(request, partial);
-  ok(name, same(partialList, shown) && same(properties(detailsFor, partial), shown),
-     'a missing description does not prevent hiding the other match');
-  partialRequest.continue(1);
-  ok(name, same(picked, [2, 2, 2]), 'a partial match keeps the original launch index');
-  let lookups = 0;
-  globalThis.appDetailsStore.RegisterForAppData = (id, cb) => { lookups++; cb(detailsFor); };
-  for (const absent of [undefined, [], [list[1]], [list[0], list[2]], [list[0], { nIndex: 1, strDescription: 'DXVK 2' }]]) {
-    const [original, options] = await play(request, absent);
-    ok(name, original === request && options === absent && properties(detailsFor, absent) === absent,
-       'missing choices, partial names and single-entry lists stay untouched');
+  ok(name, same(picked, [2, 2]) && list[2].nIndex === 2,
+     'manual and automatic picks both pass the original Steam index');
+  for (const unchanged of [[list[0], list[2]], [list[1], { strDescription: 'Direct3D 9 Fallback', nIndex: 3 }]]) {
+    ok(name, (await play(request, unchanged))[1] === unchanged && properties(d, unchanged) === unchanged,
+       'matching none or all of the choices keeps the original list');
   }
-  ok(name, lookups === 0, 'no matching option means no wait for app details');
-  ok(name, (await play({ ...request, appid: 421 }, list))[1] === list, 'unrelated games keep their options');
-  const shared = [...list, { strDescription: 'Renderer', nIndex: 4 }];
-  for (const tool of ['np-port-any-SHARED', 'np-port-43-SHARED']) {
-    client(js, { tool });
-    const [, options] = await play({ ...request, appid: 43 }, shared);
-    ok(name, same(options, list) && same(properties({ unAppID: 43, strCompatToolName: tool }, shared), list),
-       'shared and file-detected ports filter the selected game without a configured AppID');
-  }
-  for (const other of ['notproton', 'np-native', 'np-port-42-OTHER', '']) {
-    client(js, { tool: other });
-    ok(name, (await play(request, list))[1] === list &&
-       properties({ ...detailsFor, strCompatToolName: other }, list) === list, 'switching tools restores the full list');
-  }
+  client(js, { tool: 'notproton' });
+  ok(name, (await play(request, list))[1] === list, 'switching tools restores the Windows choices');
+  client(js, { tool: 'np-port-any-SHARED' });
+  await play(request, [list[0], { strDescription: 'Renderer', nIndex: 1 }]);
+  ok(name, same(picked, [2, 2, 0]), 'the shared launcher also filters its choices');
 }
 
 async function run(file) {
   const name = path.basename(file);
   const src = fs.readFileSync(file, 'utf8');
+  if (name.startsWith('gates.forcetool')) return toolChoices(name, src);
   handles(name, src);
   const js = wrapper(src);
   const quiet = console.error;

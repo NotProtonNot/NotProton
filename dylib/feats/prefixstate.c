@@ -103,10 +103,10 @@ void np_steam_installs(const char *steam_root,
         while ((e = readdir(d))) {
             char id[11];
             int end = 0;
-            if (sscanf(e->d_name, "appmanifest_%10[0-9].acf%n", id, &end) != 1 || !end || e->d_name[end]
-                || id[0] == '0' || strtoull(id, NULL, 10) > UINT32_MAX
+            sscanf(e->d_name, "appmanifest_%10[0-9].acf%n", id, &end);
+            if (!end || e->d_name[end] || id[0] == '0' || strtoull(id, NULL, 10) > UINT32_MAX
                 || snprintf(path, sizeof path, "%s/%s", apps, e->d_name) >= (int)sizeof path
-                || !is_file(path)) continue;
+                || (e->d_type != DT_REG && !is_file(path))) continue;
             FILE *f = fopen(path, "r");
             if (!f) continue;
             char line[LINE_MAX_LEN], key[FIELD_MAX], dir[PATH_MAX];

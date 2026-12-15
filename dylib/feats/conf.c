@@ -348,7 +348,7 @@ int np_conf_launch(const char *v, np_conf_launch_t *out) {
     return out->label_len && out->file_len && *f != '/' && !memmem(f, out->file_len, "..", 2);
 }
 
-int np_conf_present(const np_conf_rec_t *rec, const char *dir) {
+int np_conf_present(const np_conf_rec_t *rec, const char *dir, int if_absent) {
     char pattern[PATH_MAX * 2];
     const char *name, *v;
     int named = 0, found = 0;
@@ -371,7 +371,7 @@ int np_conf_present(const np_conf_rec_t *rec, const char *dir) {
                 found = stat(g.gl_pathv[i], &st) == 0 && S_ISREG(st.st_mode);
         globfree(&g);
     }
-    return found || !named;
+    return named ? found : if_absent;
 }
 
 static int conf_present_ok(const char *v) {

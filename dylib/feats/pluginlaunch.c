@@ -143,7 +143,7 @@ static int launch_entries(uint32_t appid, FILE *json, const char *want, pick_row
         const char *on = np_conf_get(&list[r], "on"), *name, *value;
         if (!on) on = "1";
         if (!np_conf_count(&list[r], "launch") || !rec_usable(list, count, r, home, tool, flavor)
-            || !np_conf_present(&list[r], dir)) continue;
+            || !np_conf_present(&list[r], dir, 1)) continue;
         for (int it = 0; np_conf_next(&list[r], &it, &name, &value);) {
             np_conf_launch_t l;
             char path[PATH_MAX];
@@ -184,7 +184,7 @@ static void present_rows(uint32_t appid, FILE *json) {
     if (!home || !shortcut_dir(appid, dir, sizeof dir)
         || !(list = read_recs(home, &count))) return;
     for (int r = 0; r < count; r++) {
-        if (!np_conf_count(&list[r], "present") || !np_conf_present(&list[r], dir)) continue;
+        if (!np_conf_present(&list[r], dir, 0)) continue;
         if (written++) fputc(',', json);
         json_str(json, list[r].id, strlen(list[r].id));
     }

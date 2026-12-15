@@ -56,7 +56,7 @@ static void check_fallback(void) {
         char *out = np_webpatch_transform((const uint8_t *)source, sizeof(source) - 1,
                                          &length, NULL);
         int ok = out && !memchr(out, '\0', length)
-            && strstr(out, "A.some(e=>e.data===\"notproton-fex\")")
+            && strstr(out, "npGlobalTools.some(e=>e.data===\"notproton-fex\")")
             && strstr(out, "selectedOption:t||\"notproton-fex\"")
             && strstr(out, "globalThis.MSCXDefaultTool=t||\"notproton-fex\"");
         free(out);
@@ -408,14 +408,6 @@ static void check_output(const char *out, size_t out_len, const int *applied) {
             wrong("fix %zu anchor survived the patch", f);
         if (repl < (size_t)g_fixes[f].expect)
             wrong("fix %zu replacement is missing from the patch", f);
-    }
-
-    if (!strcmp(S->name, NP_SHAPE_FORCETOOL)) {
-        if (strstr(out, "GetAvailableCompatTools") && (!strstr(out, "np.strToolName.startsWith(\"np-port-\"+")
-            || !strstr(out, "np.strToolName.startsWith(\"np-port-any-\")")))
-            wrong("the old properties picker does not check the port AppID");
-        if (strstr(out, "#Settings_SteamPlay_DefaultTool") && !strstr(out, "!np.data.startsWith(\"np-port-\")"))
-            wrong("the global picker includes ports");
     }
 
     // This pass is meant to be refused, so its drift report is not a finding.
@@ -824,14 +816,12 @@ int main(int argc, char **argv) {
         check_library(argv[2], argc == 4 ? argv[3] : NULL, strcmp(argv[1], "--library-literal") == 0);
         return g_wrong;
     }
-    if (argc >= 3 && strcmp(argv[1], "--launch") == 0) {
-        np_webpatch_set_features("{}", "[]");
-        set_input(IN_PORT_CHOICES, strdup("[[\"DEMO\",[\"42\"],[\"DXVK\",\"Direct3D 9 Fallback\"]],"
-                                          "[\"SHARED\",[],[\"Renderer\"]]]"));
-    }
     if (argc == 4 && strcmp(argv[1], "--extract-launch") == 0)
         return extract_launch(argv[2], argv[3]);
     if ((argc == 3 || argc == 4) && strcmp(argv[1], "--launch") == 0) {
+        np_webpatch_set_features("{}", "[]");
+        set_input(IN_PORT_CHOICES, strdup("[[\"DEMO\",[\"42\"],[\"DXVK\",\"Direct3D 9 Fallback\"]],"
+                                          "[\"SHARED\",[],[\"Renderer\"]]]"));
         check_launch(argv[2], argc == 4 ? argv[3] : NULL);
         return g_wrong;
     }
@@ -865,6 +855,8 @@ int main(int argc, char **argv) {
         char *out = np_webpatch_transform(buf, len, &out_len, NULL);
         if (out) {
             check_output(out, out_len, applied);
+            const char *dest = getenv("NP_TEST_PICKER_OUT");
+            if (dest && !write_file(dest, out, out_len)) wrong("cannot write %s", dest);
             printf("APPLIED  %s\n", argv[i]);
             free(out);
             for (size_t g = 0; S && g < S->count; g++)

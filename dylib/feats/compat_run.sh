@@ -1521,18 +1521,18 @@ np_macho_has_arch() {
   return 1
 }
 np_feat_cw_of() {
-  np_conf_values "$np_conf_feat_table" "$1" compatible_with
-  np_conf_values "$np_conf_feat_table" "$1" tools
+  printf '%s\n' "$np_conf_feat_table" | awk -F'\t' -v id="$1" '
+    $1 == id && $2 == "native_port" { exit 1 }
+    $1 == id && ($2 == "compatible_with" || $2 == "tools") { print $3 }'
 }
 np_feat_for_tool() {
-  [ -z "$(np_feat_first "$1" native_port)" ] || return 1
-  np_feat_cw=$(np_feat_cw_of "$1")
+  np_feat_cw=$(np_feat_cw_of "$1") || return 1
   np_feat_cwid=$1
   np_feat_cwn=0
   while [ -z "$np_feat_cw" ] && [ "$np_feat_cwn" -lt 32 ]; do
     np_feat_cwid=$(np_feat_first "$np_feat_cwid" depends)
     [ -n "$np_feat_cwid" ] || break
-    np_feat_cw=$(np_feat_cw_of "$np_feat_cwid")
+    np_feat_cw=$(np_feat_cw_of "$np_feat_cwid") || return 1
     np_feat_cwn=$((np_feat_cwn + 1))
   done
   [ -n "$np_feat_cw" ] || np_feat_cw="rosetta

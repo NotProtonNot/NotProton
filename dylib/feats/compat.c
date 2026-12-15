@@ -761,6 +761,131 @@ static void remove_unlisted_tools(const char *tools_dir) {
     closedir(dir);
 }
 
+static bool listed_port(const char *name) {
+    for (int i = 0; i < g_port_count; i++)
+        if (!strcmp(name, g_ports[i].name)) return true;
+    return false;
+}
+
+bool np_compat_tool_allowed(const char *name, uint32_t appid) {
+    if (!name || strncmp(name, PORT_PREFIX, sizeof(PORT_PREFIX) - 1)) return true;
+    if (!appid) return false;
+    if (!strncmp(name, PORT_PREFIX "any-", sizeof(PORT_PREFIX "any-") - 1))
+        return appid < 0x80000000u && listed_port(name);
+    char prefix[32];
+    snprintf(prefix, sizeof prefix, PORT_PREFIX "%u-", appid);
+    return !strncmp(name, prefix, strlen(prefix)) && listed_port(name);
+}
+
+// No compatibilitytool.vdf here. Steam's disk scan would offer ports to every Windows game.
+static int port_link(const char *dir, const char *file, int remove) {
+    char path[PATH_MAX], target[64], existing[64];
+    snprintf(path, sizeof path, "%s/%s", dir, file);
+    snprintf(target, sizeof target, "../%s", file);
+    if (!remove && symlink(target, path) == 0) return 1;
+    ssize_t n = readlink(path, existing, sizeof existing);
+    if (n != (ssize_t)strlen(target) || memcmp(existing, target, n)) return 0;
+    return !remove || unlink(path) == 0;
+}
+
+static const char *add_port(const np_conf_rec_t *rec, const char *dir, const char *app) {
+    tool_entry_t t = {0};
+    if (snprintf(t.name, sizeof t.name, PORT_PREFIX "%s-%s", app, rec->id + strlen("NOTPROTON_")) >= (int)sizeof t.name
+        || snprintf(t.display, sizeof t.display, "%s", np_conf_get(rec, "label")) >= (int)sizeof t.display) {
+        NP_WARN("native port: tool name or label too long for %s on app %s", rec->id, app);
+        return NULL;
+    }
+    if (listed_port(t.name)) return NULL;
+    if (g_port_count == NP_CONF_RECORDS_MAX) return NP_CONF_LIMIT;
+    snprintf(t.dir, sizeof t.dir, "%s/%s", dir, t.name);
+    struct stat st;
+    if ((mkdir(t.dir, 0755) && (errno != EEXIST || lstat(t.dir, &st) || !S_ISDIR(st.st_mode)))
+        || !port_link(t.dir, "run", 0) || !port_link(t.dir, "toolmanifest.vdf", 0)) {
+        NP_WARN("native port: cannot set up %s", t.dir);
+        return NULL;
+    }
+    tool_entry_t *more = realloc(g_ports, (g_port_count + 1) * sizeof t);
+    if (!more) return NP_CONF_NO_MEMORY;
+    g_ports = more;
+    g_ports[g_port_count++] = t;
+    return NULL;
+}
+
+typedef struct {
+    const char *dir;
+    np_conf_rec_t *patterns;
+    int count;
+} port_context_t;
+
+static const char *port_take(const np_conf_rec_t *rec, void *ctx, const char **detail) {
+    port_context_t *ports = ctx;
+    if (!np_conf_get(rec, "native_port")) return NULL;
+    if (np_conf_get(rec, "present")) {
+        // Check all file-based plugins in one pass over the installed games.
+        if (!ports->patterns) ports->patterns = calloc(NP_CONF_RECORDS_MAX, sizeof *ports->patterns);
+        if (!ports->patterns || !np_conf_rec_copy(&ports->patterns[ports->count], rec))
+            return NP_CONF_NO_MEMORY;
+        ports->count++;
+        return NULL;
+    }
+    const char *key, *app;
+    int scoped = 0;
+    for (int it = 0; np_conf_next(rec, &it, &key, &app);) {
+        if (strcmp(key, "apps")) continue;
+        scoped = 1;
+        const char *err = add_port(rec, ports->dir, app);
+        if (err) return err;
+    }
+    return scoped ? NULL : add_port(rec, ports->dir, "any");
+}
+
+static int match_ports(const char *appid, const char *game, void *ctx) {
+    port_context_t *ports = ctx;
+    for (int i = 0; i < ports->count; i++) {
+        const np_conf_rec_t *rec = &ports->patterns[i];
+        const char *key, *value;
+        int match = 1;
+        for (int it = 0; np_conf_next(rec, &it, &key, &value);) {
+            if (strcmp(key, "apps")) continue;
+            match = !strcmp(value, appid);
+            if (match) break;
+        }
+        if (match && np_conf_present(rec, game, 0) && add_port(rec, ports->dir, appid)) return 0;
+    }
+    return 1;
+}
+
+static void write_ports(const char *dir) {
+    g_port_count = 0;
+    const char *home = np_home_dir();
+    char plugins[PATH_MAX], over[PATH_MAX];
+    np_support_path(plugins, sizeof plugins, home, "plugins");
+    np_config_path(over, sizeof over, home, "plugins");
+    const np_conf_sink_t sink = { .record = port_take };
+    port_context_t ports = { .dir = dir };
+    np_conf_read_dirs(plugins, over, NP_CONF_PLUGIN, &sink, &ports);
+    if (ports.count) {
+        char steam[PATH_MAX];
+        snprintf(steam, sizeof steam, "%s/Library/Application Support/Steam", home);
+        np_steam_installs(steam, match_ports, &ports);
+    }
+    np_conf_recs_free(ports.patterns, ports.count);
+
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *e;
+    while ((e = readdir(d))) {
+        const char *name = e->d_name;
+        if (e->d_type != DT_DIR || strncmp(name, PORT_PREFIX, sizeof(PORT_PREFIX) - 1)) continue;
+        if (listed_port(name)) continue;
+        char old[PATH_MAX];
+        snprintf(old, sizeof old, "%s/%s", dir, name);
+        if (port_link(old, "run", 1) && port_link(old, "toolmanifest.vdf", 1))
+            rmdir(old);
+    }
+    closedir(d);
+}
+
 static int write_native_tool(const char *tools_dir) {
     char dir[576];
     snprintf(dir, sizeof(dir), "%s/%s", tools_dir, NATIVE_TOOL_NAME);
@@ -793,131 +918,8 @@ static int write_native_tool(const char *tools_dir) {
 
     if (wrote > 0)
         NP_LOG("np_compat_ensure_tool_manifest: wrote %d file(s) to %s", wrote, dir);
+    write_ports(dir);
     return 0;
-}
-
-static bool listed_port(const char *name) {
-    for (int i = 0; i < g_port_count; i++)
-        if (!strcmp(name, g_ports[i].name)) return true;
-    return false;
-}
-
-bool np_compat_tool_allowed(const char *name, uint32_t appid) {
-    if (!name || strncmp(name, PORT_PREFIX, sizeof(PORT_PREFIX) - 1)) return true;
-    char prefix[32];
-    snprintf(prefix, sizeof prefix, PORT_PREFIX "%u-", appid);
-    bool shared = !strncmp(name, PORT_PREFIX "any-", sizeof(PORT_PREFIX "any-") - 1);
-    return appid && (shared ? appid < 0x80000000u : !strncmp(name, prefix, strlen(prefix)))
-           && listed_port(name);
-}
-
-// No compatibilitytool.vdf here. Steam's disk scan would offer ports to every Windows game.
-static int port_link(const char *dir, const char *file, int remove) {
-    char path[PATH_MAX], target[64], existing[64];
-    snprintf(path, sizeof path, "%s/%s", dir, file);
-    snprintf(target, sizeof target, "../%s", file);
-    if (!remove && symlink(target, path) == 0) return 1;
-    ssize_t n = readlink(path, existing, sizeof existing);
-    if (n != (ssize_t)strlen(target) || memcmp(existing, target, n)) return 0;
-    return !remove || unlink(path) == 0;
-}
-
-static const char *add_port(const np_conf_rec_t *rec, const char *dir, const char *app) {
-    tool_entry_t t = {0};
-    if (snprintf(t.name, sizeof t.name, PORT_PREFIX "%s-%s", app, rec->id + strlen("NOTPROTON_")) >= (int)sizeof t.name
-        || snprintf(t.display, sizeof t.display, "%s", np_conf_get(rec, "label")) >= (int)sizeof t.display) {
-        NP_WARN("native port: tool name or label too long for %s on app %s", rec->id, app);
-        return NULL;
-    }
-    if (listed_port(t.name)) return NULL;
-    if (g_port_count == NP_CONF_RECORDS_MAX) return NP_CONF_LIMIT;
-    snprintf(t.dir, sizeof t.dir, "%s/%s", dir, t.name);
-    struct stat st;
-    if ((mkdir(t.dir, 0755) && errno != EEXIST) || lstat(t.dir, &st) || !S_ISDIR(st.st_mode)
-        || !port_link(t.dir, "run", 0) || !port_link(t.dir, "toolmanifest.vdf", 0)) {
-        NP_WARN("native port: cannot set up %s", t.dir);
-        return NULL;
-    }
-    tool_entry_t *more = realloc(g_ports, (g_port_count + 1) * sizeof t);
-    if (!more) return NP_CONF_NO_MEMORY;
-    g_ports = more;
-    g_ports[g_port_count++] = t;
-    return NULL;
-}
-
-typedef struct {
-    const char *dir;
-    np_conf_rec_t *patterns;
-    int count;
-} port_context_t;
-
-static const char *port_take(const np_conf_rec_t *rec, void *ctx, const char **detail) {
-    port_context_t *ports = ctx;
-    if (!np_conf_get(rec, "native_port")) return NULL;
-    if (np_conf_get(rec, "present")) {
-        // Check all file-based plugins in one pass over the installed games.
-        if (!ports->patterns) ports->patterns = calloc(NP_CONF_RECORDS_MAX, sizeof *ports->patterns);
-        if (!ports->patterns || !np_conf_rec_copy(&ports->patterns[ports->count], rec))
-            return NP_CONF_NO_MEMORY;
-        ports->count++;
-        return NULL;
-    }
-    if (!np_conf_get(rec, "apps")) return add_port(rec, ports->dir, "any");
-    const char *key, *app;
-    for (int it = 0; np_conf_next(rec, &it, &key, &app);) {
-        if (strcmp(key, "apps")) continue;
-        const char *err = add_port(rec, ports->dir, app);
-        if (err) return err;
-    }
-    return NULL;
-}
-
-static int match_ports(const char *appid, const char *game, void *ctx) {
-    port_context_t *ports = ctx;
-    for (int i = 0; i < ports->count; i++) {
-        const np_conf_rec_t *rec = &ports->patterns[i];
-        const char *key, *value;
-        int match = 1;
-        for (int it = 0; np_conf_next(rec, &it, &key, &value);) {
-            if (strcmp(key, "apps")) continue;
-            match = !strcmp(value, appid);
-            if (match) break;
-        }
-        if (match && np_conf_present(rec, game) && add_port(rec, ports->dir, appid)) return 0;
-    }
-    return 1;
-}
-
-static void write_ports(const char *tools_dir) {
-    g_port_count = 0;
-    const char *home = np_home_dir();
-    char dir[576], plugins[PATH_MAX], over[PATH_MAX];
-    snprintf(dir, sizeof dir, "%s/" NATIVE_TOOL_NAME, tools_dir);
-    np_support_path(plugins, sizeof plugins, home, "plugins");
-    np_config_path(over, sizeof over, home, "plugins");
-    const np_conf_sink_t sink = { .record = port_take };
-    port_context_t ports = { .dir = dir };
-    np_conf_read_dirs(plugins, over, NP_CONF_PLUGIN, &sink, &ports);
-    if (ports.count) {
-        char steam[PATH_MAX];
-        snprintf(steam, sizeof steam, "%s/Library/Application Support/Steam", home);
-        np_steam_installs(steam, match_ports, &ports);
-    }
-    np_conf_recs_free(ports.patterns, ports.count);
-
-    DIR *d = opendir(dir);
-    if (!d) return;
-    struct dirent *e;
-    while ((e = readdir(d))) {
-        const char *name = e->d_name;
-        if (e->d_type != DT_DIR || strncmp(name, PORT_PREFIX, sizeof(PORT_PREFIX) - 1)) continue;
-        if (listed_port(name)) continue;
-        char old[PATH_MAX];
-        snprintf(old, sizeof old, "%s/%s", dir, name);
-        if (port_link(old, "run", 1) && port_link(old, "toolmanifest.vdf", 1))
-            rmdir(old);
-    }
-    closedir(d);
 }
 
 int np_compat_ensure_tool_manifest(void) {
@@ -933,7 +935,6 @@ int np_compat_ensure_tool_manifest(void) {
 
     // Needs no runner, so it's written even without a tool list.
     int failed = write_native_tool(tools_dir) != 0;
-    if (!failed) write_ports(tools_dir);
 
     if (!g_tool_list_present) return failed ? -1 : 0;
 
