@@ -4189,7 +4189,7 @@ while IFS= read -r np_feat_key; do
     if [ ! -f "$np_feat_lib" ]; then
       np_feat_log "$np_feat_key is skipped as it asks to load a dylib but doesn't name one"
     elif [ -n "$np_mfx_lib" ] && [ "$np_feat_lib" -ef "$np_mfx_lib" ]; then
-      np_feat_log "$np_feat_lib is already loaded by MFXSwitch"
+      np_feat_log "skipped $np_feat_lib in favor of the default MFXSwitch provider"
     elif np_pe_file "$np_feat_lib"; then
       np_feat_windll "$np_feat_key" "${1:-}"
     elif [ "${np_feat_lib#*:}" != "$np_feat_lib" ]; then
