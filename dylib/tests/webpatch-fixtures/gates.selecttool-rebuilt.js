@@ -1,3 +1,4 @@
+function Jkr(e){return(0,e.jsx)(n.B,{feature:s.OK,label:b,rgOptions:y,selectedOption:D.data.selected_tool_identifier,onChange:T=>I(T.data)})}
 "#AppProperties_Compat_SelectTool"
 tle:(0,d.we)("#AppProperties_ShortcutPage"),route:G.BV.AppProperties.Shortcut(),link:G.BV.AppProperties.Shortcut(Ur),content:(0,e.jsx)(Ji,{appId:Xr.unAppID})}),(0,y.CI)()&&Nr.push({title:(0,d.we)("#AppProperties_CompatibilityPage"),route:G.BV.AppProperties.Compatibility(),link:G.BV.AppProperties.Compatibility(Ur),content:(0,e.jsx)(pe,{details:Xr})}),Nr.push({title:(0,d.we)("#AppProperties
 .push({title:(0,d.we)("#AppProperties_GeneralPage"),route:G.BV.AppProperties.General(),link:G.BV.AppProperties.General(Ur),content:(0,e.jsx)(et,{details:Xr})}),(0,y.CI)()&&Nr.push({title:(0,d.we)("#AppProperties_CompatibilityPage"),route:G.BV.AppProperties.Compatibility(),link:G.BV.AppProperties.Compatibility(Ur),content:(0,e.jsx)(pe,{details:Xr})}),Nr.push({title:(0,d.we)("#AppProperties

@@ -1641,6 +1641,10 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 
 #define NP_WEB_EN(S) NP_WEB_TEXT(S, S, S)
 
+// Equal width digits so the dates in tool names line up
+#define NP_TABULAR_OPTIONS(RT, OPTS) \
+    OPTS ".map(o=>({...o,label:(0," RT ".jsx)(\"span\",{style:{fontVariantNumeric:\"tabular-nums\"},children:o.label})}))"
+
 #define NP_CX_REFUSED_ROW(RT, BARREL) \
     "(()=>{const EB=globalThis.MSCXLive||{},EL=EB.e||[],EN=+EB.en||0;if(!EN)return null;" \
     "const T={\"unknown-field\":" NP_WEB_EN("%s is not a field that this version of NotProton recognizes") "," \
@@ -2231,7 +2235,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     NP_CX_REFUSED_ROW(RT, BARREL) "]})},\"plugins\");" \
     "return MSCXPanel({fex,d3dm:!fex||!!(b?b.dm:BL.some(x=>\"fex\"===x.runner&&x.dm)),xa:fex&&!!(b?b.xa:BL.some(x=>\"fex\"===x.runner&&x.xa)),get:G,saved:G,set:s,head:(0," RT ".jsxs)(" RT ".Fragment,{children:[NPS,(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
     "BL.length?(0," RT ".jsx)(" BARREL ".Vb,{label:" NP_WEB_TEXT("CrossOver version", "CrossOver version", "Versione di CrossOver") "," \
-    "bMatchWidth:!1,rgOptions:BL.map(x=>({data:x.id,label:x.label}))," \
+    "bMatchWidth:!1,rgOptions:" NP_TABULAR_OPTIONS(RT, "BL.map(x=>({data:x.id,label:x.label}))") "," \
     "selectedOption:b?b.id:\"\",onChange:v=>{const p=BL.find(x=>x.id===v.data);if(!p)return;" \
     "si(p.id);sr(p.runner===\"fex\"?1:0);clr()}},\"version\"):null," \
     "b?btn(\"apply\",(" NP_WEB_IS_IT "?\"Applica come predefinite a tutti gli strumenti di compatibilit\\u00e0 \"+kind:\"Apply as defaults for all \"+kind+\" Compatibility Tools\")," NP_WEB_TEXT("Apply", "Apply", "Applica") ",apply,ok||void 0):null" \
@@ -2366,7 +2370,8 @@ static const np_gate_t g_gates_forcetool[] = {
       "(" NP_C11 ".unAppID," NP_C12 ".data)})]})",
       "return(0," NP_C1 ".jsxs)(" NP_C1 ".Fragment,{children:[0!=" NP_C2 ".length&&(0," NP_C1 ".jsx)(" NP_C3 ",{label:(0," NP_C4 ".we)"
       "(\"#AppProperties_CompatilibityForceTool\"),checked:" NP_C5 ",onChange:" NP_C6 ",disabled:!" NP_C7 "||0===" NP_C2 ".length}),"
-      NP_C5 "&&" NP_C2 ".length>0&&(0," NP_C1 ".jsx)(" NP_C8 ".m,{strClassName:" NP_C9 "().TopGap+\" MSCXNoBottomGap\",rgOptions:" NP_C10 ","
+      NP_C5 "&&" NP_C2 ".length>0&&(0," NP_C1 ".jsx)(" NP_C8 ".m,{strClassName:" NP_C9 "().TopGap+\" MSCXNoBottomGap\",rgOptions:"
+      NP_TABULAR_OPTIONS(NP_C1, NP_C10) ","
       "selectedOption:" NP_C11 ".strCompatToolName,onChange:" NP_C12 "=>{SteamClient.Apps.SpecifyCompatTool"
       "(" NP_C11 ".unAppID," NP_C12 ".data);MSCXPick(" NP_C11 "," NP_C12 ".data)}})]})", 1, 0 },
     // Compatibility page container
@@ -2402,6 +2407,10 @@ static const np_gate_t g_gates_selecttool[] = {
     // Settings page Compatibility entry.
     { "Compatibility:{visible:" NP_C1 "&&(0," NP_C2 ".CI)(),title:",
       "Compatibility:{visible:" NP_C1 "&&true,title:", 1, 0 },
+    { "(0," NP_C1 ".jsx)(" NP_C2 ".B,{feature:" NP_C3 ".OK,label:" NP_C4 ",rgOptions:" NP_C5
+      ",selectedOption:" NP_C6 ".data.selected_tool_identifier,",
+      "(0," NP_C1 ".jsx)(" NP_C2 ".B,{feature:" NP_C3 ".OK,label:" NP_C4 ",rgOptions:"
+      NP_TABULAR_OPTIONS(NP_C1, NP_C5) ",selectedOption:" NP_C6 ".data.selected_tool_identifier,", 1, 1 },
     { "function " NP_C1 "(" NP_C2 "){return(0," NP_C3 ".jsxs)(" NP_C4 ".XY,{label:(0," NP_C5 ".we)"
       "(\"#Settings_SteamPlay_SteamPlay\"),children:[(0," NP_C3 ".jsx)(" NP_C6 ",{details:" NP_C2 ".details}),"
       "(0," NP_C3 ".jsx)(" NP_C7 ".G,{setting:\"compat_show_all_tools\",label:(0," NP_C5 ".we)"
@@ -2486,6 +2495,10 @@ static const np_gate_t g_gates_selecttool_ui[] = {
       "true&&" NP_C2 ".push({title:" NP_C3 "(`#AppProperties_CompatibilityPage`)", 2, 0 },
     { "Compatibility:{visible:" NP_C1 "&&" NP_C2 "(),title:",
       "Compatibility:{visible:" NP_C1 "&&true,title:", 1, 0 },
+    { "(0," NP_C1 ".jsx)(" NP_C2 ",{feature:7,label:" NP_C3 ",rgOptions:" NP_C4
+      ",selectedOption:" NP_C5 ".data.selected_tool_identifier,",
+      "(0," NP_C1 ".jsx)(" NP_C2 ",{feature:7,label:" NP_C3 ",rgOptions:"
+      NP_TABULAR_OPTIONS(NP_C1, NP_C4) ",selectedOption:" NP_C5 ".data.selected_tool_identifier,", 1, 1 },
     { "function " NP_C1 "(" NP_C2 "){return(0," NP_C3 ".jsxs)(" NP_C4 ",{label:" NP_C5
       "(`#Settings_SteamPlay_SteamPlay`),children:[(0," NP_C3 ".jsx)(" NP_C6 ",{details:" NP_C2 ".details}),"
       "(0," NP_C3 ".jsx)(" NP_C7 ",{setting:`compat_show_all_tools`,label:" NP_C5
@@ -2600,7 +2613,7 @@ static const np_gate_t g_fixes[] = {
       "{detail:globalThis.MSCXDefaultTool})))),"
       NP_C1 "||" NP_C6 ".some(e=>e.data===\"" NP_FALLBACK_TOOL "\"))?(0," NP_C2 ".jsx)("
       NP_C3 ".B,{feature:" NP_C4 ".OK,label:(0," NP_C5 ".we)"
-      "(\"#Settings_SteamPlay_DefaultTool\"),rgOptions:" NP_C6 ",disabled:0==" NP_C6 ".length,"
+      "(\"#Settings_SteamPlay_DefaultTool\"),rgOptions:" NP_TABULAR_OPTIONS(NP_C2, NP_C6) ",disabled:0==" NP_C6 ".length,"
       "selectedOption:" NP_C1 "||\"" NP_FALLBACK_TOOL "\",",
       1, 0 },
     { "this.m_bServicesInitialized=!0,SteamClient.UI.NotifyAppInitialized()",
