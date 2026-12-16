@@ -57,6 +57,26 @@ static void survives(char *const envp[], const char *const want[], const char *w
     free(got);
 }
 
+static void merges(char *const envp[], const char *const want[], const char *what) {
+    char **got = np_with_insert(envp);
+    if (!want) {
+        check(got == NULL, what);
+        free(got);
+        return;
+    }
+    if (!got) {
+        check(0, what);
+        return;
+    }
+    int i = 0;
+    for (; want[i] && got[i]; i++) {
+        if (strcmp(want[i], got[i]) != 0)
+            break;
+    }
+    check(want[i] == NULL && got[i] == NULL, what);
+    free(got);
+}
+
 static cpu_type_t spawned[4];
 
 static int record_spawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *fa,
@@ -191,7 +211,35 @@ int main(void) {
     char *compat_plain[] = { (char *)"STEAM_COMPAT_DATA_PATH=/c", NULL };
     survives(compat_plain, NULL, "a compat launch without an insert is not copied");
 
+#define HOOK "/M/libmillennium_child_hook.dylib"
+    const char *added[] = { "PATH=/bin", "DYLD_INSERT_LIBRARIES=" NP_DYLIB, NULL };
+    char *bare[] = { (char *)"PATH=/bin", NULL };
+    merges(bare, added, "a missing insert is added");
+
+    char *millennium[] = { (char *)"PATH=/bin", (char *)"DYLD_INSERT_LIBRARIES=" HOOK,
+                           (char *)"HOME=/Users/x", NULL };
+    const char *both[] = { "PATH=/bin", "DYLD_INSERT_LIBRARIES=" HOOK ":" NP_DYLIB,
+                           "HOME=/Users/x", NULL };
+    merges(millennium, both, "notproton.dylib goes after Millennium's hook");
+
+    char *has_ours[] = { (char *)"DYLD_INSERT_LIBRARIES=" HOOK ":" NP_DYLIB, NULL };
+    merges(has_ours, NULL, "notproton.dylib isn't added twice");
+
+    char *blank[] = { (char *)"DYLD_INSERT_LIBRARIES=", NULL };
+    const char *filled[] = { "DYLD_INSERT_LIBRARIES=" NP_DYLIB, NULL };
+    merges(blank, filled, "an empty insert doesn't start with a colon");
+
+    char *bak[] = { (char *)"DYLD_INSERT_LIBRARIES=" NP_DYLIB ".bak", NULL };
+    const char *bak_ours[] = { "DYLD_INSERT_LIBRARIES=" NP_DYLIB ".bak:" NP_DYLIB, NULL };
+    merges(bak, bak_ours, "notproton.dylib.bak doesn't count");
+
+    np_insert_entry = (char *)"DYLD_INSERT_LIBRARIES=/a.dylib:" NP_DYLIB;
+    char *half[] = { (char *)"DYLD_INSERT_LIBRARIES=" HOOK ":" NP_DYLIB, NULL };
+    const char *rest[] = { "DYLD_INSERT_LIBRARIES=" HOOK ":" NP_DYLIB ":/a.dylib", NULL };
+    merges(half, rest, "only /a.dylib is added");
+
     np_insert_entry = NULL;
+    merges(millennium, NULL, "no notproton.dylib, nothing added");
     np_block_entry  = NULL;
     survives(with, NULL, "nothing is ours without an insert of our own");
 

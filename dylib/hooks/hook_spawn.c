@@ -47,27 +47,85 @@ static int np_is_insert(const char *entry) {
     return strncmp(entry, NP_INSERT_KEY, strlen(NP_INSERT_KEY)) == 0;
 }
 
+static int np_list_has(const char *list, const char *part, size_t n) {
+    if (!n)
+        return 0;
+    for (;;) {
+        const char *end = strchr(list, ':');
+        size_t len = end ? (size_t)(end - list) : strlen(list);
+        if (len == n && strncmp(list, part, n) == 0)
+            return 1;
+        if (!end)
+            return 0;
+        list = end + 1;
+    }
+}
+
+// Millennium's child hook has to load first to keep itself out of later spawns
 static char **np_with_insert(char *const envp[]) {
     if (!np_insert_entry)
         return NULL;
 
+    const char *ours = np_insert_entry + strlen(NP_INSERT_KEY);
     int count = 0;
+    int theirs = -1;
     if (envp) {
         for (; envp[count]; count++) {
-            if (np_is_insert(envp[count]))
-                return NULL;
+            if (theirs < 0 && np_is_insert(envp[count]))
+                theirs = count;
         }
     }
 
-    char **full = malloc(sizeof(char *) * (size_t)(count + 2));
+    size_t room = 0;
+    const char *list = theirs < 0 ? NULL : envp[theirs] + strlen(NP_INSERT_KEY);
+    if (list) {
+        for (const char *p = ours;;) {
+            const char *end = strchr(p, ':');
+            size_t n = end ? (size_t)(end - p) : strlen(p);
+            if (n && !np_list_has(list, p, n))
+                room += n + 1;
+            if (!end)
+                break;
+            p = end + 1;
+        }
+        if (!room)
+            return NULL;
+        room += strlen(envp[theirs]) + 1;
+    }
+
+    char **full = malloc(sizeof(char *) * (size_t)(count + 2) + room);
     if (!full) {
         NP_WARN("[spawn] cannot allocate an environment with the insert, child starts without it");
         return NULL;
     }
     for (int i = 0; i < count; i++)
         full[i] = envp[i];
-    full[count] = np_insert_entry;
-    full[count + 1] = NULL;
+    if (!list) {
+        full[count] = np_insert_entry;
+        full[count + 1] = NULL;
+        return full;
+    }
+
+    char *merged = (char *)(full + count + 2);
+    char *o = stpcpy(merged, envp[theirs]);
+    for (const char *p = ours;;) {
+        const char *end = strchr(p, ':');
+        size_t n = end ? (size_t)(end - p) : strlen(p);
+        if (n && !np_list_has(list, p, n)) {
+            if (*list)
+                *o++ = ':';
+            memcpy(o, p, n);
+            o += n;
+            *o = '\0';
+            list = merged + strlen(NP_INSERT_KEY);
+        }
+        if (!end)
+            break;
+        p = end + 1;
+    }
+    *o = '\0';
+    full[theirs] = merged;
+    full[count] = NULL;
     return full;
 }
 
@@ -99,20 +157,6 @@ static void np_take_insert(void) {
     }
     unsetenv("DYLD_INSERT_LIBRARIES");
     NP_LOG("[spawn] insert taken out of the environment");
-}
-
-static int np_list_has(const char *list, const char *part, size_t n) {
-    if (!n)
-        return 0;
-    for (;;) {
-        const char *end = strchr(list, ':');
-        size_t len = end ? (size_t)(end - list) : strlen(list);
-        if (len == n && strncmp(list, part, n) == 0)
-            return 1;
-        if (!end)
-            return 0;
-        list = end + 1;
-    }
 }
 
 static int np_drop_ours(const char *value, char *out) {
