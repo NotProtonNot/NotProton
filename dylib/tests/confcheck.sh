@@ -15,6 +15,13 @@ eval "$fn"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
+
+# Check new entries even before the fixture corpus includes them.
+awk -F'"' '/^static const char \*const kSuppressedPlugins\[\]/,/^};/ { if (NF > 1) print $2 }' \
+  "$(dirname "$SRC")/conf.c" | sort > "$work/suppressed-c"
+printf '%s\n' "$fn" | awk -F'"' '/suppressed\["/ { print $2 }' | sort > "$work/suppressed-sh"
+diff -u "$work/suppressed-c" "$work/suppressed-sh"
+
 {
   np_conf_normalise "$FIX/plugins" plugins plugin
   np_conf_normalise "$FIX/variants" variants variant

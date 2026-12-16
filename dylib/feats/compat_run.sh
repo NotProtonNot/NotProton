@@ -559,10 +559,7 @@ NP_CONF_NAMES
     split("", cnt); split("", first)
   }
   function flush(   i, c) {
-    # Retired plugins. Keep in sync with conf_suppressed in conf.c.
-    if (id == "" || (kind == "plugin" && (id == "NOTPROTON_FSR4_MAC" || id == "NOTPROTON_MFXSWITCH_DEFAULT"))) {
-      reset(); return
-    }
+    if (id == "" || id in suppressed) { reset(); return }
     c = code
     if (c == "") { detail = ""; c = schema() }
     if (c == "") {
@@ -585,6 +582,9 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
+      # Keep in sync with kSuppressedPlugins in conf.c.
+      suppressed["NOTPROTON_FSR4_MAC"] = 1
+      suppressed["NOTPROTON_MFXSWITCH_DEFAULT"] = 1
       split("label description description_on section on off depends requires inject env overrides stage stage32 tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends processes", f, " ")
       split("1 1 16 1 1 1 1 4 1 16 1 1 1 8 1 16 1 1 1 1 1 1 128 16 8 1 128 128 1 16 16 1 1 8 1 1 8", m, " ")
       split("label", req, " "); nreq = 1

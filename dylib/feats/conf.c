@@ -632,8 +632,15 @@ static const char *conf_admit(conf_seen_t *seen, const char *id) {
 }
 
 // Retired plugins. Keep in sync with np_conf_normalise in compat_run.sh.
+static const char *const kSuppressedPlugins[] = {
+    "NOTPROTON_FSR4_MAC",
+    "NOTPROTON_MFXSWITCH_DEFAULT",
+};
+
 static int conf_suppressed(const char *id) {
-    return !strcmp(id, "NOTPROTON_FSR4_MAC") || !strcmp(id, "NOTPROTON_MFXSWITCH_DEFAULT");
+    for (size_t i = 0; i < sizeof(kSuppressedPlugins) / sizeof(kSuppressedPlugins[0]); i++)
+        if (strcmp(id, kSuppressedPlugins[i]) == 0) return 1;
+    return 0;
 }
 
 static void conf_emit(np_conf_rec_t *rec, np_conf_kind kind, const char *code,
