@@ -79,7 +79,7 @@ struct SupportedRunnerTests {
         #expect(rosetta.bundleVersion == fex.bundleVersion)
         #expect(rosetta.releaseVersion == fex.releaseVersion)
         #expect(rosetta.displayVersion == "20260821 Rosetta")
-        #expect(fex.displayVersion == "20260821 FEX")
+        #expect(fex.displayVersion == "20260821 ARM64")
         #expect(rosetta.displayVersion != fex.displayVersion)
     }
 

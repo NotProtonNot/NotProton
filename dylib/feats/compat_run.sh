@@ -1931,7 +1931,7 @@ prefix_machine() {
 
 tool_name() {
   case "$1" in
-    aa64) printf 'FEX' ;;
+    aa64) printf 'ARM64' ;;
     8664) printf 'Rosetta' ;;
     *) printf '32-bit' ;;
   esac
@@ -1940,8 +1940,7 @@ tool_name() {
 # CrossOver's previews are versioned by date, which reads as a release without the word.
 preview_name() {
   case "$1" in
-    # The date keeps its spaces and the arch its hyphen, but the dialog may only wrap
-    # before the version, never inside it.
+    # Prevents dialog wrapping in the middle of a version of a compatibility tool
     "CrossOver 20"[0-9][0-9]" "*)
       printf 'CrossOver Preview %s' "$(printf '%s' "${1#CrossOver }" \
         | sed "s/ /$(printf '\302\240')/g; s/-/$(printf '\342\200\221')/g")" ;;
@@ -1949,11 +1948,14 @@ preview_name() {
   esac
 }
 
-# Tool names already end in the arch, which the sentence names on its own.
 running_name() {
   run_name=$1
   case "$run_name" in *" - Rosetta" | *" - FEX") run_name=${run_name% - *} ;; esac
-  printf '%s, running through %s' "$(preview_name "$run_name")" "$2"
+  if [ "$2" = ARM64 ]; then
+    preview_name "$run_name"
+  else
+    printf '%s, running through %s' "$(preview_name "$run_name")" "$2"
+  fi
 }
 
 # Steam passes "run" for helpers such as install scripts, which get no dialog.
@@ -2101,7 +2103,7 @@ refuse_foreign_prefix() {
   echo "=== prefix ntdll is $have and this compatibility tool wants $want, rebuild the prefix in NotProton ===" >> "$log" 2>&1 || true
   had_tool=$(tool_name "$have")
   want_tool=$(tool_name "$want")
-  explanation="$had_tool prefixes cannot be used with versions of CrossOver that run through $want_tool unless they are rebuilt."
+  explanation="$had_tool prefixes cannot be used with $want_tool versions of CrossOver unless they are rebuilt."
   # note_other_build read the build that set up the prefix.
   case "$have:$had_display" in
     aa64:?* | 8664:?*)

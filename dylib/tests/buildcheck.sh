@@ -127,25 +127,35 @@ mkdir -p "$arch_data"
 dd if=/dev/zero bs=1 count=60 of="$arch_data/ntdll.dll" 2>/dev/null
 # DOS header points at a PE header with the x86_64 machine word.
 printf '\100\000\000\000PE\000\000\144\206' >> "$arch_data/ntdll.dll"
+arm_data="$work/arch-arm64/pfx/drive_c/windows/system32"
+mkdir -p "$arm_data"
+dd if=/dev/zero bs=1 count=60 of="$arm_data/ntdll.dll" 2>/dev/null
+printf '\100\000\000\000PE\000\000\144\252' >> "$arm_data/ntdll.dll"
 arch_case() {
 	(
-		WINEPREFIX="$work/arch/pfx" wine_unix="$1" log=/dev/null np_display="CrossOver 2026 10 15-ARM64 - FEX" had_display="${2:-}"
+		WINEPREFIX="${3:-$work/arch/pfx}" wine_unix="$1" log=/dev/null np_display="${4:-CrossOver 2026 10 15 - ARM64}" had_display="${2:-}"
 		# shellcheck disable=SC2329
 		rebuild_prefix() { printf 'rebuild: %s: %s\n' "$1" "$2"; }
 		eval "$arch_functions"
 		refuse_foreign_prefix
 	)
 }
-is "an architecture mismatch offers rebuilding" 'rebuild: This game needs its prefix rebuilt: Rosetta prefixes cannot be used with versions of CrossOver that run through FEX unless they are rebuilt.
+is "an architecture mismatch offers rebuilding" 'rebuild: This game needs its prefix rebuilt: Rosetta prefixes cannot be used with ARM64 versions of CrossOver unless they are rebuilt.
 
-Do you want to rebuild the prefix for CrossOver Preview 2026 10 15‑ARM64, running through FEX? Your save games will be preserved and not lost.' "$(arch_case aarch64-unix)"
-is "the build that set up the prefix is named" 'rebuild: This game needs its prefix rebuilt: This game'"'"'s prefix was last used by CrossOver 26.3, running through Rosetta. Rosetta prefixes cannot be used with versions of CrossOver that run through FEX unless they are rebuilt.
+Do you want to rebuild the prefix for CrossOver Preview 2026 10 15 ‑ ARM64? Your save games will be preserved and not lost.' "$(arch_case aarch64-unix)"
+is "the build that set up the prefix is named" 'rebuild: This game needs its prefix rebuilt: This game'"'"'s prefix was last used by CrossOver 26.3, running through Rosetta. Rosetta prefixes cannot be used with ARM64 versions of CrossOver unless they are rebuilt.
 
-Do you want to rebuild the prefix for CrossOver Preview 2026 10 15‑ARM64, running through FEX? Your save games will be preserved and not lost.' "$(arch_case aarch64-unix 'CrossOver 26.3')"
-is "a tool name's own arch suffix is not repeated" 'rebuild: This game needs its prefix rebuilt: This game'"'"'s prefix was last used by CrossOver Preview 2026 10 15‑ARM64, running through Rosetta. Rosetta prefixes cannot be used with versions of CrossOver that run through FEX unless they are rebuilt.
+Do you want to rebuild the prefix for CrossOver Preview 2026 10 15 ‑ ARM64? Your save games will be preserved and not lost.' "$(arch_case aarch64-unix 'CrossOver 26.3')"
+is "old-style Rosetta tool name" 'rebuild: This game needs its prefix rebuilt: This game'"'"'s prefix was last used by CrossOver Preview 2026 10 15‑ARM64, running through Rosetta. Rosetta prefixes cannot be used with ARM64 versions of CrossOver unless they are rebuilt.
 
-Do you want to rebuild the prefix for CrossOver Preview 2026 10 15‑ARM64, running through FEX? Your save games will be preserved and not lost.' "$(arch_case aarch64-unix 'CrossOver 2026 10 15-ARM64 - Rosetta')"
+Do you want to rebuild the prefix for CrossOver Preview 2026 10 15 ‑ ARM64? Your save games will be preserved and not lost.' "$(arch_case aarch64-unix 'CrossOver 2026 10 15-ARM64 - Rosetta')"
+is "new-style Rosetta tool name" 'rebuild: This game needs its prefix rebuilt: This game'"'"'s prefix was last used by CrossOver Preview 2026 10 15 ‑ ARM64, running through Rosetta. Rosetta prefixes cannot be used with ARM64 versions of CrossOver unless they are rebuilt.
+
+Do you want to rebuild the prefix for CrossOver Preview 2026 10 15 ‑ ARM64? Your save games will be preserved and not lost.' "$(arch_case aarch64-unix 'CrossOver 2026 10 15 - ARM64 - Rosetta')"
 is "a matching architecture needs no rebuild" "" "$(arch_case x86_64-unix)"
+is "old FEX tool name" 'rebuild: This game needs its prefix rebuilt: This game'"'"'s prefix was last used by CrossOver Preview 2026 10 15‑ARM64. ARM64 prefixes cannot be used with Rosetta versions of CrossOver unless they are rebuilt.
+
+Do you want to rebuild the prefix for CrossOver Preview 2026 10 15 ‑ ARM64, running through Rosetta? Your save games will be preserved and not lost.' "$(arch_case x86_64-unix 'CrossOver 2026 10 15-ARM64 - FEX' "$work/arch-arm64/pfx" 'CrossOver 2026 10 15 - ARM64 - Rosetta')"
 rebuild="$(extract run_rebuild)
 $(extract rebuild_prefix)"
 mkdir -p "$work/app with spaces"

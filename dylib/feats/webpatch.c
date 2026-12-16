@@ -2204,7 +2204,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     ":send(\"NotProton.SetDefaults#1\",rv,ser(d))).then(x=>done(x,()=>{c?c.override=d:all[nn]=d}))," \
     "s=ps=>{const rv=r,nn=n,c=b;clr();q(()=>{const d=Object.assign({},set(nn,c));" \
     "ps.forEach(p=>{p[1]&&\"auto\"!==p[1]?d[p[0]]=p[1]:delete d[p[0]]});return put(rv,nn,c,d)})}," \
-    "kind=only===n?\"CrossOver\":fex?\"FEX\":\"Rosetta\"," \
+    "kind=only===n?\"CrossOver\":fex?\"ARM64\":\"Rosetta\"," \
     "apply=()=>{const nn=n,c=b,kk=kind;clr();const my=gen;" \
     "q(()=>{const d=Object.assign({},c.override||all[nn]||{});" \
     "return send(\"NotProton.ApplyToolDefaults#1\",0,c.id).then(x=>{" \

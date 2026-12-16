@@ -12733,30 +12733,30 @@
         }
       }
     },
-    "This tool is intended to repair a prefix after switching between Rosetta/FEX CrossOver." : {
+    "This tool is intended to repair a prefix after switching between Rosetta and ARM64 CrossOver." : {
       "localizations" : {
         "de" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Dieses Tool soll ein Präfix nach dem Wechsel zwischen Rosetta- und FEX-CrossOver reparieren."
+            "state" : "new",
+            "value" : "This tool is intended to repair a prefix after switching between Rosetta and ARM64 CrossOver."
           }
         },
         "fr" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Cet outil sert à réparer un préfixe après un passage entre CrossOver Rosetta et FEX."
+            "state" : "new",
+            "value" : "This tool is intended to repair a prefix after switching between Rosetta and ARM64 CrossOver."
           }
         },
         "it" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "Questo strumento serve a riparare un prefisso dopo il passaggio tra CrossOver Rosetta e FEX."
+            "state" : "new",
+            "value" : "This tool is intended to repair a prefix after switching between Rosetta and ARM64 CrossOver."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
-            "state" : "translated",
-            "value" : "此工具用于修复在 Rosetta 与 FEX 版 CrossOver 之间切换后的游戏容器。"
+            "state" : "new",
+            "value" : "This tool is intended to repair a prefix after switching between Rosetta and ARM64 CrossOver."
           }
         }
       }

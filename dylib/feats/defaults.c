@@ -259,7 +259,7 @@ static int save_file(const char *path, uint32_t runner, const char *text) {
 
 int np_defaults_save(uint32_t runner, const char *text) {
     if (runner > NP_DEFAULTS_FEX) {
-        NP_ERR("defaults: runner %u is neither Rosetta nor FEX", runner);
+        NP_ERR("defaults: runner %u is neither Rosetta nor ARM64", runner);
         return 0;
     }
     char path[PATH_MAX];
@@ -269,7 +269,7 @@ int np_defaults_save(uint32_t runner, const char *text) {
 
 int np_defaults_save_build(const char *build, uint32_t runner, const char *text) {
     if (runner > NP_DEFAULTS_FEX) {
-        NP_ERR("defaults: runner %u is neither Rosetta nor FEX", runner);
+        NP_ERR("defaults: runner %u is neither Rosetta nor ARM64", runner);
         return 0;
     }
     if (!np_is_build_id(build)) {

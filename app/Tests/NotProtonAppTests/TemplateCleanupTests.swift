@@ -373,8 +373,8 @@ struct TemplateCleanupTests {
                 .map { $0.components(separatedBy: " ").dropLast(2).joined(separator: " ") }
         }
         #expect(labels([.fex: 871_000_000, .rosetta: 417_000_000], [.fex, .rosetta])
-                == ["Runner", "FEX templates", "Rosetta templates"])
-        #expect(labels([.fex: 871_000_000, .rosetta: 0], [.fex, .rosetta]) == ["Runner", "FEX templates"])
+                == ["Runner", "ARM64 templates", "Rosetta templates"])
+        #expect(labels([.fex: 871_000_000, .rosetta: 0], [.fex, .rosetta]) == ["Runner", "ARM64 templates"])
         #expect(labels([.rosetta: 371_000_000], [.rosetta]) == ["Runner", "Templates"])
         #expect(labels([:], [.rosetta]) == ["Runner"])
     }

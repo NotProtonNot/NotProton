@@ -352,7 +352,7 @@ async function buildCases(form) {
   version().props.onChange({ data: 'notproton-26.1-fex' });
   release();
   await settle(); await settle();
-  const fexRow = settingsRow(h.render(page), /^Apply as defaults for all FEX Compatibility Tools$/);
+  const fexRow = settingsRow(h.render(page), /^Apply as defaults for all ARM64 Compatibility Tools$/);
   t.ok(fexRow && fexRow.props.description === undefined,
        `switching runner while it is on its way keeps the note off the other runner (${fexRow && fexRow.props.description})`);
   version().props.onChange({ data: 'notproton-26.1' });
