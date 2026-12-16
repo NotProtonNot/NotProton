@@ -26,8 +26,10 @@ TARGET=aarch64-unknown-none-elf
 LD=/opt/homebrew/bin/ld.lld
 OBJCOPY=/opt/homebrew/opt/llvm/bin/llvm-objcopy
 
+# ARM64EC reserves these, x64 code called from the detour clobbers them
 "$CC" -target "$TARGET" -c -Os -ffreestanding -fno-stack-protector \
   -fno-asynchronous-unwind-tables -mgeneral-regs-only -ffixed-x18 \
+  -ffixed-x13 -ffixed-x14 -ffixed-x23 -ffixed-x24 -ffixed-x28 \
   -DNP_PLUGINS "-DGUEST_SITE=$NP_GUEST_SITE" detour.c -o detour64_c.o
 "$CC" -target "$TARGET" -c -x assembler-with-cpp shim64.S -o shim64.o \
   "-DLOAD_PATH_1=$NP_LOAD_PATH_1" "-DLOAD_PATH_2=$NP_LOAD_PATH_2"
