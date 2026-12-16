@@ -752,6 +752,7 @@ stage_on pair "$far"
 ok "a launch with nothing to copy still marks the drive's copy as used" \
   "$(find "$cached64" -mtime -1 | grep -c .)" "1"
 dll "$work/trees/pair/x86_64-windows/newmod.dll" src64v3
+touch -t 202001010000 "$work/trees/pair/x86_64-windows/newmod.dll"
 stage_on pair "$far"
 cached64=$(find "$vcache" -path '*/lib/dxmt/x86_64-windows/newmod.dll' | head -1)
 ok "a rebuilt variant refreshes the drive's copy" \
@@ -962,6 +963,15 @@ CONF
 ok "a plugin's variant that only removes is picked" "$(presolve '' NOTPROTON_TRIM=1)" "$(newest onlyremove)"
 ok "after another variant was read" "$(presolve vr-dxmt NOTPROTON_TRIM=1)" "$(newest onlyremove+vr-dxmt)"
 rm -f "$work/plugins/61-trim.conf"
+
+echo "== variants in the config folder"
+mkdir -p "$work/cfg/variants" "$work/trees/cfgmine/x86_64-windows"
+dll "$work/trees/cfgmine/x86_64-windows/d3d11.dll" cfgmine
+printf '[cfgmine]\nsrc = trees/cfgmine\ndst = lib/dxmt\n' > "$work/cfg/variants/cfgmine.conf"
+got=$(np_config="$work/cfg" resolve cfgmine)
+ok "a variant there is built and used" "$(tr -d '\000' < "$got/lib/dxmt/x86_64-windows/d3d11.dll")" "Wine builtin DLLcfgmine"
+ok "and without the folder it isn't installed" "$(resolve cfgmine)" "$base"
+rm -rf "$work/cfg" "$work/trees/cfgmine"
 
 [ "$fail" -eq 0 ] || exit 1
 echo "==> runnervariantcheck: variants build on demand, refuse bad trees and fall back"

@@ -155,7 +155,7 @@ enum NtdllPatcher {
             NtdllPatch(
                 arch: .aarch64Windows,
                 payloadResource: "detour64-fex",
-                payloadSHA256: "ff63cfe86205232669eccb4b2bc80d0722c374fea3f8c0783ab8ee0155d68e4f",
+                payloadSHA256: "484e5a0134ed330d1b543083ddd340ab3385b81dbd2db55a0d6bf401f283d14e",
                 caveRVA: 0xf1185,
                 payloadRVA: 0xf1190,
                 hooks: [
@@ -238,7 +238,7 @@ enum NtdllPatcher {
             NtdllPatch(
                 arch: .aarch64Windows,
                 payloadResource: "detour64-fex-41069",
-                payloadSHA256: "9e70e0993f9d7f72dd3df94788f34c30fd0b445a989b7fe1731f42c9209385ee",
+                payloadSHA256: "21d6981148f11fe4ece992f6a4404c2b642ce8b6f5c787ee90e01501c54d316b",
                 caveRVA: 0xf3185,
                 payloadRVA: 0xf3190,
                 hooks: [
@@ -320,7 +320,7 @@ enum NtdllPatcher {
             NtdllPatch(
                 arch: .aarch64Windows,
                 payloadResource: "detour64-fex-41073",
-                payloadSHA256: "5a2ffe4c56637c023f2dbd231120aa54b6b0bf55f2f2c1739e4d1522db5b7290",
+                payloadSHA256: "3fab31fcf7051f73d9e978ee7b2815cd427880105d8a918b90d428c8ff29e432",
                 caveRVA: 0xf3185,
                 payloadRVA: 0xf3190,
                 hooks: [
@@ -402,7 +402,7 @@ enum NtdllPatcher {
             NtdllPatch(
                 arch: .aarch64Windows,
                 payloadResource: "detour64-fex-41303",
-                payloadSHA256: "84bd1e152f22458c992fc520246b804eb6ad07a8ba005ffe327719835ebe442d",
+                payloadSHA256: "1c9e784f172ab6893b2d5e8272b4320eec06620b375da3ea65c5615a0ff99f06",
                 caveRVA: 0x101db5,
                 payloadRVA: 0x101dc0,
                 hooks: [
@@ -485,7 +485,7 @@ enum NtdllPatcher {
             NtdllPatch(
                 arch: .aarch64Windows,
                 payloadResource: "detour64-fex-41428",
-                payloadSHA256: "2d094b34d6fe170def53831d6f815c94e34ac114fadd0b3a516b43ac3f7b237c",
+                payloadSHA256: "3caa0df6ae73bf960da44b1ee956480917faa3c9f93e4d516d40f5d4e97d7e60",
                 caveRVA: 0x101db5,
                 payloadRVA: 0x101dc0,
                 hooks: [

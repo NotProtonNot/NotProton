@@ -19,9 +19,6 @@ esac
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-# Never consult a developer's machine registration.
-# shellcheck disable=SC2016 # HOME is set by run.
-conf=$(printf '%s\n' "$conf" | sed 's|np_mfx_default="/Library|np_mfx_default="$HOME/machine/Library|')
 feats="$work/Library/Application Support/notproton/plugins"
 sys32="$work/pfx/drive_c/windows/system32"
 mkdir -p "$work/stage" "$sys32" "$feats" "$work/lib"
@@ -1081,21 +1078,32 @@ ok "but the processes the plugin names still get it" \
    "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=' | cut -f2)" "Real Game.exe,other.exe"
 rm -f "$host"
 
+echo "== MFXSwitch"
 reset
 registry="$work/Library/Application Support/MFXSwitch"
-machine="$work/machine/Library/Application Support/MFXSwitch"
-mkdir -p "$registry/providers" "$machine" "$work/My App/lib" "$work/Other/lib" "$work/steam"
-fat_dylib "$work/My App/provider.dylib"
-fat_dylib "$work/Other/lib/libMFXSwitch.dylib"
-ln -s ../provider.dylib "$work/My App/lib/libMFXSwitch.dylib"
-ln -s "$work/Other" "$machine/default"
+mkdir -p "$registry/providers" "$work/My App/lib" "$work/steam"
 ln -s "$work/My App" "$registry/providers/example"
+ln -s providers/example "$registry/default"
+fat_dylib "$work/My App/lib/libMFXSwitchRuntime.dylib"
+fat_dylib "$work/My App/lib/libMFXSwitch.dylib"
+out=$(run verb=waitforexitandrun)
+ok "a runtime and legacy library alone are skipped" "$(line "$out" 2)" ""
+rm "$work/My App/lib/libMFXSwitchRuntime.dylib"
+fat_dylib "$work/My App/provider.dylib"
+ln -s ../provider.dylib "$work/My App/lib/libMFXSwitchProvider.dylib"
 provider=$(realpath "$work/My App/provider.dylib")
 out=$(run verb=waitforexitandrun)
-ok "the machine default works without plugins" "$(line "$out" 2)" "$(realpath "$work/Other/lib/libMFXSwitch.dylib")"
-ln -s providers/example "$registry/default"
-out=$(run verb=waitforexitandrun)
-ok "the user default wins and the library symlink resolves" "$(line "$out" 2)" "$provider"
+ok "the default provider resolves without a runtime or plugins" "$(line "$out" 2)" "$provider"
+fat_dylib "$work/lib/libMFXSwitchRuntime.dylib"
+conf 60-mfxswitch.conf <<EOF
+[NOTPROTON_MFXSWITCH_DEFAULT]
+label = Use default provider
+requires = $work/lib/libMFXSwitchRuntime.dylib
+inject = 1
+EOF
+out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH_DEFAULT=1)
+ok "an enabled MFXSwitch plugin takes priority" "$(line "$out" 2)" "$work/lib/libMFXSwitchRuntime.dylib"
+reset
 out=$(run verb=run)
 ok "setup commands do not load MFXSwitch" "$(line "$out" 2)" ""
 out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH=0)
@@ -1110,7 +1118,38 @@ out=$(run verb=waitforexitandrun)
 ok "Rosetta skips an arm64-only library" "$(line "$out" 2)" ""
 rm "$registry/providers/example"
 out=$(run verb=waitforexitandrun)
-ok "a broken user default does not select a different provider" "$(line "$out" 2)" ""
+ok "a dangling registration is skipped" "$(line "$out" 2)" ""
+
+echo "== plugins in the config folder"
+cfg="$work/cfg/plugins"
+mkdir -p "$cfg" "$work/stage-mine"
+printf 'mine\n' > "$work/stage-mine/d3d11.dll"
+reset
+rm -rf "$keep"
+cat > "$cfg/50-mine.conf" <<EOF
+[NOTPROTON_MINE]
+label = Mine
+on = 1
+stage = $work/stage-mine
+overrides = d3d11=n
+EOF
+out=$(run np_config="$work/cfg" NOTPROTON_MINE=1 verb=waitforexitandrun)
+ok "a plugin there stages like one in Application Support" "$(cat "$sys32/d3d11.dll")|$(line "$out" 1)" \
+  "mine|steamclient=n;lsteamclient=b;d3d11=n"
+restore
+rm -rf "$keep"
+conf 50-mine.conf <<EOF
+[NOTPROTON_MINE]
+label = Mine
+on = 1
+stage = $work/stage
+EOF
+: > "$work/log"
+run np_config="$work/cfg" NOTPROTON_MINE=1 verb=waitforexitandrun > /dev/null
+ok "and replaces the file of its name in Application Support" "$(cat "$sys32/d3d11.dll")" "mine"
+ok "which the log says" "$(grep -c "plugin 50-mine.conf is read from $cfg, not $feats" "$work/log")" "1"
+reset
+rm -rf "$keep" "$work/cfg" "$work/stage-mine"
 
 [ "$fail" -eq 0 ] || exit 1
 echo "==> featstagecheck: plugins stage into the prefix and extend the overrides"

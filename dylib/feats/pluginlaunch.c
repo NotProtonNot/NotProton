@@ -93,21 +93,23 @@ static const char *rec_take(const np_conf_rec_t *rec, void *ctx, const char **de
 
 // Caller frees.
 static np_conf_rec_t *read_recs(const char *home, int *count) {
-    char plugins[PATH_MAX];
+    char plugins[PATH_MAX], over[PATH_MAX];
     recs_t recs = { calloc(NP_CONF_RECORDS_MAX, sizeof(np_conf_rec_t)), 0 };
     const np_conf_sink_t sink = { rec_take, NULL, NULL };
     if (!recs.list) return NULL;
     np_support_path(plugins, sizeof plugins, home, "plugins");
-    np_conf_read_dir(plugins, NULL, NP_CONF_PLUGIN, &sink, &recs);
+    np_config_path(over, sizeof over, home, "plugins");
+    np_conf_read_dirs(plugins, over, NP_CONF_PLUGIN, &sink, &recs);
     *count = recs.count;
     return recs.list;
 }
 
 // Caller frees. The panel logs what was skipped.
 static np_conf_tr_t *read_tr(const char *home, int *count) {
-    char plugins[PATH_MAX];
+    char plugins[PATH_MAX], over[PATH_MAX];
     np_support_path(plugins, sizeof plugins, home, "plugins");
-    return np_conf_read_tr(plugins, count, NULL, NULL);
+    np_config_path(over, sizeof over, home, "plugins");
+    return np_conf_read_tr(plugins, over, count, NULL, NULL);
 }
 
 static void json_str(FILE *f, const char *s, size_t n) {

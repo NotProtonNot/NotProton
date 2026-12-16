@@ -175,7 +175,7 @@ int main(void) {
             0x01, 0, 0, 0x07, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
             0x01, 0, 0, 0x0c, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
         static const unsigned char txt[] = "dylib\n";
-        make_bytes("Library/Application Support/MFXSwitch/provider/lib/libMFXSwitch.dylib", arm, sizeof arm);
+        make_bytes("Library/Application Support/MFXSwitch/provider/lib/libMFXSwitchProvider.dylib", arm, sizeof arm);
         snprintf(cmd, sizeof cmd, "%s/Library/Application Support/MFXSwitch/default", g_home);
         ok(symlink("provider", cmd) == 0 && mfxswitch_archs(g_home) == 2, "the default provider has arm64 code");
         char *live = live_json();

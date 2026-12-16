@@ -178,7 +178,7 @@ enum RunnerInstaller {
                     if errno == ENOENT { continue }
                     throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
                 }
-                let lock = openat(parent, ".notproton-template.lock", O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
+                let lock = openat(parent, SupportPaths.prefixTemplateLock, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
                 guard lock >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
                 defer { FileLock.release(lock) }
                 var lockInfo = stat()
@@ -200,11 +200,9 @@ enum RunnerInstaller {
                 guard info.st_mode & S_IFMT == S_IFDIR else { throw POSIXError(.ENOTDIR) }
 
                 for name in try templateDirectoryNames(root) {
-                    // compat_run.sh names a variant's template for its build's slot plus +<names>.
                     let slot = String(name.prefix { $0 != "+" })
                     if kept.contains(slot) { continue }
-                    let template = slot.wholeMatch(of: #/crossover-[A-Za-z0-9.-]+-(x86_64|aarch64)-unix/#) != nil
-                        && (slot == name || name.dropFirst(slot.count).wholeMatch(of: #/(\+[A-Za-z0-9._-]+)+/#) != nil)
+                    let template = SupportPaths.isPrefixTemplateName(name)
                     guard template || (builds.isEmpty && name == SupportPaths.bridgeCacheFolder) else { continue }
                     do {
                         try removeTemplateEntry(name, in: root, device: info.st_dev)

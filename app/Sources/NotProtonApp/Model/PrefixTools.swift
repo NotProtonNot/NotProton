@@ -364,6 +364,33 @@ enum PrefixTools {
         return log
     }
 
+    static func quit(
+        _ prefix: WinePrefix, tools: [InstalledTool] = CompatToolList.installed(),
+        runners: URL = SupportPaths.runners, root: URL = PrefixStore.serverRoot,
+        lsof: String = "/usr/sbin/lsof", wait: TimeInterval = 5
+    ) -> Bool {
+        guard let dir = PrefixStore.serverDirectory(of: prefix, root: root),
+            !PrefixStore.serverProcesses(in: dir, lsof: lsof).isEmpty
+        else { return false }
+        if let tool = tool(for: prefix, among: tools, runners: runners) {
+            let runner = SupportPaths.clonedRoot(forBuild: tool.build, runners: runners)
+            let server = layout(runner: runner, flavor: tool.tool.flavor).server
+            if FileManager.default.isExecutableFile(atPath: server.path(percentEncoded: false)) {
+                _ = try? Shell.run(server.path(percentEncoded: false), ["-k"],
+                                   environment: environment(prefix: prefix, runner: runner, flavor: tool.tool.flavor))
+            }
+        }
+        let deadline = Date.now.addingTimeInterval(wait)
+        var left = PrefixStore.serverProcesses(in: dir, lsof: lsof)
+        while !left.isEmpty, Date.now < deadline {
+            Thread.sleep(forTimeInterval: 0.25)
+            left = PrefixStore.serverProcesses(in: dir, lsof: lsof)
+        }
+        for pid in left { kill(pid, SIGKILL) }
+        if !left.isEmpty { AppLog.note("quit \(prefix.appID) killed \(left.map(String.init).joined(separator: " "))") }
+        return true
+    }
+
     static func arguments(for executable: URL) -> [String]? {
         let path = executable.path(percentEncoded: false)
         switch executable.pathExtension.lowercased() {

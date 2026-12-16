@@ -6,7 +6,7 @@ struct NotProtonApp: App {
 
     @State private var status = SystemStatus()
     @State private var prefixes = PrefixesModel()
-    @State private var plugins = PluginsModel()
+    @State private var plugins = PluginsModel(config: SupportPaths.configPlugins)
     @State private var pane: Pane = .status
     private let updater = AppUpdater()
 

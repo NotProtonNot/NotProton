@@ -8,7 +8,6 @@
 #include "../util/log.h"
 
 #include <dirent.h>
-#include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
 #include <pthread.h>
@@ -395,10 +394,11 @@ static void feat_file(const char *shown, void *ctx) {
 static int feat_load(const char *home, np_conf_rec_t *list, np_refused_t *why) {
     const np_conf_sink_t sink = { feat_take, feat_refused, feat_file };
     feat_ctx_t fc = { list, 0, why };
-    char dir[2048];
+    char dir[2048], over[2048];
 
     if (snprintf(dir, sizeof(dir), "%s/" NP_FEAT_DIR, home) >= (int)sizeof(dir)) return 0;
-    np_conf_read_dir(dir, NULL, NP_CONF_PLUGIN, &sink, &fc);
+    np_config_path(over, sizeof(over), home, "plugins");
+    np_conf_read_dirs(dir, over, NP_CONF_PLUGIN, &sink, &fc);
     return fc.count;
 }
 
@@ -409,10 +409,11 @@ static void feat_tr_refused(const char *scope, const char *code, const char *det
 }
 
 static np_conf_tr_t *feat_load_tr(const char *home, int *count) {
-    char dir[2048];
+    char dir[2048], over[2048];
     *count = 0;
     if (snprintf(dir, sizeof(dir), "%s/" NP_FEAT_DIR, home) >= (int)sizeof(dir)) return NULL;
-    return np_conf_read_tr(dir, count, feat_tr_refused, NULL);
+    np_config_path(over, sizeof(over), home, "plugins");
+    return np_conf_read_tr(dir, over, count, feat_tr_refused, NULL);
 }
 
 static _Thread_local int g_feat_ready_done;
@@ -745,19 +746,11 @@ static int flag_on(const char *home, const char *file) {
 }
 
 static int mfxswitch_archs(const char *home) {
-    const char *def = "/Library/Application Support/MFXSwitch/default";
-    char path[PATH_MAX], resolved[PATH_MAX];
+    char path[PATH_MAX], lib[PATH_MAX], resolved[PATH_MAX];
     struct stat st;
-    int n = snprintf(path, sizeof path, "%s%s", home, def);
-    if (n < 0 || (size_t)n >= sizeof path) return 0;
-    if (lstat(path, &st) != 0) {
-        if (errno != ENOENT || lstat(def, &st) != 0) return 0;
-    } else {
-        def = path;
-    }
-    if (!S_ISLNK(st.st_mode)) return 0;
-    char lib[PATH_MAX];
-    n = snprintf(lib, sizeof lib, "%s/lib/libMFXSwitch.dylib", def);
+    int n = snprintf(path, sizeof path, "%s/Library/Application Support/MFXSwitch/default", home);
+    if (n < 0 || (size_t)n >= sizeof path || lstat(path, &st) != 0 || !S_ISLNK(st.st_mode)) return 0;
+    n = snprintf(lib, sizeof lib, "%s/lib/libMFXSwitchProvider.dylib", path);
     if (n < 0 || (size_t)n >= sizeof lib || !realpath(lib, resolved) || strpbrk(resolved, ":\n")
         || stat(resolved, &st) != 0 || !S_ISREG(st.st_mode)) return 0;
     return feat_archs(resolved);
@@ -1331,10 +1324,11 @@ static void var_file(const char *shown, void *ctx) {
 static int var_load(const char *home, np_var_t *list, np_refused_t *why) {
     const np_conf_sink_t sink = { var_take, var_refused, var_file };
     var_ctx_t vc = { list, 0, home, why };
-    char dir[2048];
+    char dir[2048], over[2048];
 
     np_support_path(dir, sizeof(dir), home, "variants");
-    np_conf_read_dir(dir, NULL, NP_CONF_VARIANT, &sink, &vc);
+    np_config_path(over, sizeof(over), home, "variants");
+    np_conf_read_dirs(dir, over, NP_CONF_VARIANT, &sink, &vc);
     return vc.count;
 }
 

@@ -1,0 +1,6 @@
+# A plugin's translations come from the folder its .conf was read from, so 10-shared's
+# de.lang in Application Support is left out, and so is 20-base's fr.lang in the config
+# folder, which has no 20-base.conf beside it.
+
+it	NOTPROTON_SHARED	label	Dalla cartella di configurazione
+it	NOTPROTON_BASE	label	Base

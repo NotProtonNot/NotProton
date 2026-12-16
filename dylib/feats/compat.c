@@ -946,6 +946,124 @@ uint32_t np_compat_valid_platforms(void *compat_mgr, uint32_t appid) {
     return g_get_valid_platforms(compat_mgr, appid);
 }
 
+typedef uint32_t (*fn_HasOSDepot)(void *depots, void *app, const char *os);
+typedef void     (*fn_AddOS)(void *app, const char *os);
+
+static struct {
+    fn_HasOSDepot has_depot;
+    fn_AddOS      add_os;
+    uint32_t      mgr_reg, app_reg, appid_reg, bits_reg, depots_ptr_off, depots_off;
+} g_join;
+
+// Borrowed from Steam's Linux rule: GetValidPlatforms adds macOS when an app lists only other systems but ships a macOS depot
+uintptr_t np_compat_probe_platform_join(uintptr_t get_valid_platforms) {
+    memset(&g_join, 0, sizeof g_join);
+    if (!get_valid_platforms) return 0;
+    const uintptr_t fn = get_valid_platforms;
+    const uint32_t *w = (const uint32_t *)fn;
+
+    int end = 0;
+    while (end < 0x100 && w[end] != 0xD65F03C0u) end++;
+    if (end == 0x100) {
+        NP_WARN("np_compat_probe_platform_join: no RET in 0x%lx", (unsigned long)fn);
+        return 0;
+    }
+
+    uint32_t appid_reg = 32;
+    for (int i = 0; i < 12 && i < end && appid_reg == 32; i++) {
+        uint32_t rd, rm;
+        if (a64_mov(w[i], &rd, &rm) && rm == 1) appid_reg = rd;
+    }
+
+    int found = 0;
+    uintptr_t join = 0;
+    __typeof__(g_join) pick = {0};
+    for (int i = 8; i < end; i++) {
+        uint32_t rd = w[i] & 0x1Fu, rn = (w[i] >> 5) & 0x1Fu;
+        if ((w[i] & 0xFFFFFC00u) != 0x321D0000u || rn != rd) continue;
+        const uintptr_t at = fn + 4u * (uint32_t)(i + 1);
+
+        uintptr_t add_os;
+        uint32_t add_arg, app_reg;
+        if (!a64_bl(fn + 4u * (uint32_t)(i - 1), w[i - 1], &add_os) ||
+            !a64_mov(w[i - 2], &add_arg, &app_reg) || add_arg != 0)
+            continue;
+
+        uintptr_t has_depot = 0;
+        int depot_bl = 0;
+        uint32_t mgr_reg = 32, ptr_off = 0, off = 0;
+        for (int j = i - 3; j > 6 && j > i - 24 && !has_depot; j--) {
+            uintptr_t target;
+            if (!a64_bl(fn + 4u * (uint32_t)j, w[j], &target)) continue;
+            uint32_t base = 32, index = 32, app_arg = 32;
+            mgr_reg = 32; ptr_off = 0; off = 0;
+            for (int k = j - 1; k >= j - 6 && k >= 0; k--) {
+                uint32_t a, b, c;
+                uintptr_t t;
+                if (a64_bl(fn + 4u * (uint32_t)k, w[k], &t)) break;
+                if (a64_mov(w[k], &a, &b) && a == 1) app_arg = b;
+                else if (a64_add_reg(w[k], &a, &b, &c) && a == 0) { base = b; index = c; }
+                else if (a64_movz32(w[k], &a, &b) && a == index) off = b;
+                else if (a64_ldr_uimm(w[k], 1, &b, &a, &c) && a == base) { mgr_reg = b; ptr_off = c; }
+            }
+            if (app_arg == app_reg && mgr_reg != 32 && ptr_off && off) {
+                has_depot = target;
+                depot_bl = j;
+            }
+        }
+        if (!has_depot) continue;
+
+        uint32_t rt;
+        uintptr_t to;
+        if (!a64_cbz(fn + 4u * (uint32_t)(depot_bl + 1), w[depot_bl + 1], &rt, &to) ||
+            (w[depot_bl + 1] & 0x01000000u) || rt != 0 || to != at)
+            continue;
+        int skips = 0;
+        for (int k = 0; k < depot_bl && !skips; k++) {
+            uint32_t r, bit;
+            skips = a64_tbz(w[k], &r, &bit) && bit == 3 && a64_tbz_target(fn + 4u * (uint32_t)k, w[k]) == at;
+        }
+        if (!skips || !a64_callee_saved(mgr_reg) || !a64_callee_saved(app_reg) ||
+            !a64_callee_saved(rd))
+            continue;
+
+        found++;
+        join = at;
+        pick.has_depot      = (fn_HasOSDepot)has_depot;
+        pick.add_os         = (fn_AddOS)add_os;
+        pick.mgr_reg        = mgr_reg;
+        pick.app_reg        = app_reg;
+        pick.appid_reg      = a64_callee_saved(appid_reg) ? appid_reg : 32;
+        pick.bits_reg       = rd;
+        pick.depots_ptr_off = ptr_off;
+        pick.depots_off     = off;
+    }
+    if (found != 1) {
+        NP_WARN("np_compat_probe_platform_join: %d linux depot block(s) in 0x%lx, leaving macos alone",
+                found, (unsigned long)fn);
+        return 0;
+    }
+    g_join = pick;
+    NP_LOG("np_compat_probe_platform_join: macos depot check at 0x%lx", (unsigned long)join);
+    return join;
+}
+
+void np_compat_platform_join(uint64_t *x) {
+    if (!g_join.has_depot || !x) return;
+    uint32_t bits = (uint32_t)x[g_join.bits_reg];
+    if (bits & COMPAT_PLATFORM_MACOS) return;
+    uint64_t mgr = x[g_join.mgr_reg];
+    void *app = (void *)(uintptr_t)x[g_join.app_reg];
+    if (!np_plausible_ptr(mgr) || !app) return;
+    uint64_t depots = *(const uint64_t *)(uintptr_t)(mgr + g_join.depots_ptr_off);
+    if (!np_plausible_ptr(depots)) return;
+    if (!g_join.has_depot((void *)(uintptr_t)(depots + g_join.depots_off), app, "macos")) return;
+    g_join.add_os(app, "macos");
+    x[g_join.bits_reg] = bits | COMPAT_PLATFORM_MACOS;
+    NP_LOG("np_compat_platform_join: app %u ships a macos depot without listing macos, "
+           "adding it", g_join.appid_reg < 29 ? (uint32_t)x[g_join.appid_reg] : 0u);
+}
+
 typedef void *(*fn_FindToolForTargetApp)(void *compat_mgr, uint32_t appid);
 static fn_FindToolForTargetApp g_find_tool_for_app;
 
@@ -957,6 +1075,10 @@ void *np_compat_tool_for_app(void *compat_mgr, uint32_t appid) {
     if (!g_find_tool_for_app || !compat_mgr)
         return NULL;
     return g_find_tool_for_app(compat_mgr, appid);
+}
+
+bool np_compat_resolves_no_tool(void *compat_mgr, uint32_t appid) {
+    return g_find_tool_for_app && compat_mgr && appid && !g_find_tool_for_app(compat_mgr, appid);
 }
 
 // The config argument is a tool-specific string the dropdown has no way to set, and

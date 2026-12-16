@@ -139,7 +139,8 @@ struct PluginsView: View {
                     Text(files.count == 1 ? String(localized: "1 plugin") : String(localized: "\(files.count) plugins"))
                         .foregroundStyle(.secondary)
                 case .file(let file):
-                    Text(file.id).foregroundStyle(.secondary).help(file.url.path(percentEncoded: false))
+                    Text(model.shown(file)).truncationMode(.middle).foregroundStyle(.secondary)
+                        .help(file.url.path(percentEncoded: false))
                 case .tool(let tool):
                     Text(tool.url.lastPathComponent).foregroundStyle(.secondary).help(tool.url.path(percentEncoded: false))
                 }
@@ -199,6 +200,9 @@ struct PluginsView: View {
             } else {
                 Text("Missing \(first)").foregroundStyle(.red).help(first)
             }
+        } else if case .file(let file) = row, let replaced = file.replaces {
+            Text("Overrides Application Support copy").foregroundStyle(.secondary)
+                .help(replaced.path(percentEncoded: false))
         } else {
             Text("Ready").foregroundStyle(.secondary)
         }

@@ -45,8 +45,8 @@ typedef struct {
     np_conf_rec_t rec;
 } np_conf_tr_t;
 typedef void (*np_conf_refused_fn)(const char *scope, const char *code, const char *detail, void *ctx);
-// Translations of the plugins in dir, one per row and language. refused may be NULL.
-np_conf_tr_t *np_conf_read_tr(const char *dir, int *count, np_conf_refused_fn refused, void *ctx);
+// refused can be NULL.
+np_conf_tr_t *np_conf_read_tr(const char *dir, const char *over, int *count, np_conf_refused_fn refused, void *ctx);
 void np_conf_trs_free(np_conf_tr_t *list, int count);
 
 // Keep in sync with np_home_path in compat_run.sh.
@@ -79,9 +79,11 @@ typedef struct {
 // NP_CONF_LANG reads *.lang instead.
 void np_conf_read_dir(const char *dir, const char *shown_dir, np_conf_kind kind,
                       const np_conf_sink_t *sink, void *ctx);
+void np_conf_read_dirs(const char *dir, const char *over, np_conf_kind kind,
+                       const np_conf_sink_t *sink, void *ctx);
 // Each plugin's .lang folder under root. With plugins set, only for plugins that exist.
 void np_conf_read_langs(const char *root, const char *shown_root, const char *plugins,
-                        const np_conf_sink_t *sink, void *ctx);
+                        const char *replaced, const np_conf_sink_t *sink, void *ctx);
 
 #define NP_CONF_UNREADABLE    "unreadable"
 #define NP_CONF_LINE_LONG     "line-too-long"

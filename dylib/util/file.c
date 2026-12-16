@@ -97,6 +97,16 @@ const char *np_home_dir(void) {
     return NULL;
 }
 
+// Kept in sync with np_config in compat_run.sh.
+void np_config_path(char *buf, size_t bufsz, const char *home, const char *rel) {
+    const char *xdg = getenv("XDG_CONFIG_HOME");
+    const char *sep = rel && rel[0] ? "/" : "";
+    if (xdg && xdg[0] == '/')
+        snprintf(buf, bufsz, "%s/notproton%s%s", xdg, sep, rel ? rel : "");
+    else
+        snprintf(buf, bufsz, "%s/.config/notproton%s%s", home, sep, rel ? rel : "");
+}
+
 void np_support_path(char *buf, size_t bufsz, const char *home, const char *rel) {
     static const char base[] = "/Library/Application Support/notproton";
     if (rel && rel[0])

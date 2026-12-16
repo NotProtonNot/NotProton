@@ -44,10 +44,10 @@ run() {
 }
 
 mkdir -p "$registry/example/lib"
-ln -s "$L/p.dylib" "$registry/example/lib/libMFXSwitch.dylib"
+ln -s "$L/p.dylib" "$registry/example/lib/libMFXSwitchProvider.dylib"
 ok "native games keep the overlay and plugins alongside the default provider" \
    "$(run "$L/o.dylib" "$L/p1.dylib")" "$L/o.dylib:$L/p.dylib:$L/p1.dylib"
-rm "$registry/example/lib/libMFXSwitch.dylib"
+rm "$registry/example/lib/libMFXSwitchProvider.dylib"
 
 ok "a script game sees the overlay and the plugins" \
    "$(run "$L/o.dylib" "$L/p1.dylib:$L/p2.dylib")" "$L/o.dylib:$L/p1.dylib:$L/p2.dylib"

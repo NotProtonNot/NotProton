@@ -18,6 +18,10 @@ case "$verb" in
 esac
 
 np_support="$HOME/Library/Application Support/notproton"
+# Kept in sync with np_config_path in file.c.
+np_config="${XDG_CONFIG_HOME-}"
+case "$np_config" in (/*) ;; (*) np_config="$HOME/.config" ;; esac
+np_config="$np_config/notproton"
 iconmaker="$np_support/iconmaker"
 ownlaunch="$np_support/ownlaunch"
 
@@ -370,25 +374,38 @@ np_conf_normalise() (
   np_conf_dir=$1
   np_conf_shown=$2
   np_conf_kind=$3
+  np_conf_over=${4-}
+  [ -z "$np_conf_over" ] || [ "$(stat -f %d:%i "$np_conf_dir" 2>/dev/null)" != "$(stat -f %d:%i "$np_conf_over" 2>/dev/null)" ] ||
+    np_conf_over=""
   # Byte order, which is the order webpatch.c reads them in. A name carrying a tab or a
   # newline is skipped rather than normalised: either would break the lines below.
   np_conf_names=$(
-    for np_conf_file in "$np_conf_dir"/*.conf; do
-      case ${np_conf_file##*/} in
+    for np_conf_file in "$np_conf_dir"/*.conf ${np_conf_over:+"$np_conf_over"/*.conf}; do
+      np_conf_name=${np_conf_file##*/}
+      case $np_conf_name in
         (*'	'*) continue ;;
       esac
+      np_conf_from=b
+      if [ -n "$np_conf_over" ] && [ "$np_conf_file" = "$np_conf_over/$np_conf_name" ]; then
+        np_conf_from=o
+      elif [ -n "$np_conf_over" ] && [ -f "$np_conf_over/$np_conf_name" ]; then
+        echo "=== $np_conf_kind $np_conf_name is read from $np_conf_over, not $np_conf_dir ===" >> "${log:-/dev/null}" 2>&1 || true
+        continue
+      fi
       if [ -f "$np_conf_file" ] && [ ! -r "$np_conf_file" ]; then
-        printf '!\t%s\tunreadable\n' "${np_conf_file##*/}" >&2
+        printf '!\t%s\tunreadable\n' "$np_conf_name" >&2
       fi
       [ -f "$np_conf_file" ] && [ -r "$np_conf_file" ] || continue
-      printf '%s\n' "${np_conf_file##*/}"
-    done | LC_ALL=C sort
+      printf '%s\t%s\n' "$np_conf_name" "$np_conf_from"
+    done | LC_ALL=C sort -t '	' -k1,1
   )
   [ -n "$np_conf_names" ] || return 0
   set --
-  while IFS= read -r np_conf_name; do
-    [ -f "$np_conf_dir/$np_conf_name" ] || continue
-    set -- "$@" "$np_conf_dir/$np_conf_name"
+  while IFS='	' read -r np_conf_name np_conf_from; do
+    np_conf_file="$np_conf_dir/$np_conf_name"
+    [ "$np_conf_from" = b ] || np_conf_file="$np_conf_over/$np_conf_name"
+    [ -f "$np_conf_file" ] || continue
+    set -- "$@" "$np_conf_file"
   done <<NP_CONF_NAMES
 $np_conf_names
 NP_CONF_NAMES
@@ -644,22 +661,20 @@ shortcut_game_id() {
   [ $(( (${high:-0} % 4294967296 * 1410065408 + ${low:-0}) % 4294967296 )) = 33554432 ]
 }
 
-# Shared with native_run.sh. A broken user default still shadows the machine default.
+# Shared with native_run.sh.
 np_mfxswitch() {
   [ "${NOTPROTON_MFXSWITCH-}" != 0 ] || return 1
   np_mfx_default="$HOME/Library/Application Support/MFXSwitch/default"
-  if [ ! -L "$np_mfx_default" ] && [ ! -e "$np_mfx_default" ]; then
-    np_mfx_default="/Library/Application Support/MFXSwitch/default"
-  fi
   [ -L "$np_mfx_default" ] || return 1
-  np_mfx_path="$np_mfx_default/lib/libMFXSwitch.dylib"
+  np_mfx_path="$np_mfx_default/lib/libMFXSwitchProvider.dylib"
   np_mfx_lib=$(/bin/realpath "$np_mfx_path" 2>/dev/null) || return 1
   case "$np_mfx_lib" in (*:*|*'
 '*) return 1 ;; esac
   [ -f "$np_mfx_lib" ] && [ -r "$np_mfx_lib" ] && [ "$np_mfx_lib" -ef "$np_mfx_path" ] || return 1
   # An explicit provider (including the older FSR4Mac plugin) takes priority.
   case ":$2:${STEAM_DYLD_INSERT_LIBRARIES-}:" in
-    (*":$np_mfx_lib:"*|*/libfsr4hook.dylib:*|*/libMFXSwitch.dylib:*) return 1 ;;
+    (*":$np_mfx_lib:"*|*/libfsr4hook.dylib:*|*/libMFXSwitch.dylib:*|*/libMFXSwitchHost.dylib:*|\
+     */libMFXSwitchProvider.dylib:*|*/libMFXSwitchRuntime.dylib:*) return 1 ;;
   esac
   if [ -n "$1" ]; then
     np_macho_has_arch "$np_mfx_lib" "$1"
@@ -693,7 +708,7 @@ np_conf_log() {
 np_variant_conf_dir="$np_support/variants"
 np_variant_used=""
 np_v_quiet=""
-np_conf_var_table=$(np_conf_normalise "$np_variant_conf_dir" "" variant) || np_conf_var_table=""
+np_conf_var_table=$(np_conf_normalise "$np_variant_conf_dir" "" variant "${np_config:+$np_config/variants}") || np_conf_var_table=""
 np_conf_log "$np_conf_var_table" variants
 np_variant_say() {
   [ -n "$np_v_quiet" ] || echo "=== variants: $* ===" >> "${log:-/dev/null}" 2>&1 || true
@@ -1377,7 +1392,7 @@ np_saved_libs=${NOTPROTON_PLUGIN_LIBS-}
 np_feat_log() {
   echo "=== $* ===" >> "$log" 2>&1 || true
 }
-np_conf_feat_table=$(np_conf_normalise "$np_feat_dir" "" plugin) || np_conf_feat_table=""
+np_conf_feat_table=$(np_conf_normalise "$np_feat_dir" "" plugin "${np_config:+$np_config/plugins}") || np_conf_feat_table=""
 np_conf_log "$np_conf_feat_table" plugins
 
 np_feat_first() {
@@ -1677,6 +1692,7 @@ NP_FEAT_TAKEN
 }
 
 np_variant=${NOTPROTON_RUNNER_VARIANT:-}
+[ "$verb" != prepare-template ] || np_variant=""
 np_variant_asked=$np_variant
 case "$np_variant" in *[!A-Za-z0-9._+-]*) np_variant="" ;; esac
 # Wine's arch
@@ -1797,7 +1813,8 @@ else
 fi
 
 
-np_feat_pick_variants
+np_feat_variants=""
+[ "$verb" = prepare-template ] || np_feat_pick_variants
 if [ -n "$np_feat_variants" ]; then
   np_variant="${np_variant:+$np_variant+}$np_feat_variants"
   np_variant_asked="${np_variant_asked:+$np_variant_asked+}$np_feat_variants"
@@ -1963,7 +1980,7 @@ running_name() {
 
 # Steam passes "run" for helpers such as install scripts, which get no dialog.
 show_alert() {
-  [ "$verb" != run ] || return 0
+  [ "$verb" != run ] && [ "$verb" != prepare-template ] || return 0
   exec 8>&- 9>&-
   osascript >/dev/null 2>&1 <<APPLESCRIPT || true
 display alert "$1" message "$2" as critical
@@ -3044,44 +3061,49 @@ seed_prefix_from_template() {
         >> "$log" 2>&1 || true
     return 0
   fi
+  if ready_prefix_template; then
+    copy_template_into_prefix
+  fi
+  release_prefix_template
+}
+
+# Callers must call release_prefix_template.
+ready_prefix_template() {
+  [ -n "$runner_id" ] || return 1
   # Since a user can have more than one Steam library and libraries can be on different drives,
   # the template is stored alongside the Steam library to support APFS cloning.
   template_cache="$(dirname "$STEAM_COMPAT_DATA_PATH")/notproton-template"
   template_lock="$(dirname "$STEAM_COMPAT_DATA_PATH")/.notproton-template.lock"
-  [ ! -L "$template_cache" ] && [ ! -L "$template_lock" ] || return 0
-  [ ! -e "$template_lock" ] || [ -f "$template_lock" ] || return 0
+  [ ! -L "$template_cache" ] && [ ! -L "$template_lock" ] || return 1
+  [ ! -e "$template_lock" ] || [ -f "$template_lock" ] || return 1
   if ! { : >> "$template_lock"; } 2>/dev/null; then
     echo "=== prefix template cache is not writable, skipping the template ===" >> "$log" 2>&1 || true
-    return 0
+    return 1
   fi
   exec 9>> "$template_lock"
   if ! /usr/bin/lockf -s -t 0 9; then
     exec 9>&-
     echo "=== prefix templates are busy, wine builds this prefix itself ===" >> "$log" 2>&1 || true
-    return 0
+    return 1
   fi
   # Variants get their own template slot or they'd keep evicting the stock runner's.
   template_dir="$template_cache/$runner_id$np_variant_key"
   if [ -L "$template_cache" ] || [ -L "$template_dir" ] \
-    || ! mkdir -p "$template_dir"; then exec 9>&-; return 0; fi
-  if ! identity=$(template_identity); then exec 9>&-; return 0; fi
+    || ! mkdir -p "$template_dir"; then return 1; fi
+  identity=$(template_identity) || return 1
   trap 'abandon_seed 143' TERM
   trap 'abandon_seed 130' INT
   trap 'abandon_seed 129' HUP
   if [ -L "$template_dir/pfx" ] || [ -L "$template_dir/ready" ] \
     || { [ -e "$template_dir/pfx" ] && [ ! -d "$template_dir/pfx" ]; } \
     || { [ -e "$template_dir/ready" ] && [ ! -f "$template_dir/ready" ]; }; then
-    exec 9>&-
-    trap - TERM INT HUP
-    return 0
+    return 1
   fi
   if [ ! -s "$template_dir/pfx/system.reg" ] \
     || [ "$(cat "$template_dir/ready" 2>/dev/null)" != "$identity" ]; then
     if ! rm -f "$template_dir/ready" || ! rm -rf "$template_dir/pfx"; then
       echo "=== could not invalidate the old prefix template, skipping it ===" >> "$log" 2>&1 || true
-      exec 9>&-
-      trap - TERM INT HUP
-      return 0
+      return 1
     fi
     if build_prefix_template; then
       if ! printf '%s\n' "$identity" > "$template_dir/ready"; then
@@ -3089,10 +3111,11 @@ seed_prefix_from_template() {
       fi
     fi
   fi
-  if [ "$(cat "$template_dir/ready" 2>/dev/null)" = "$identity" ] \
-    && [ -s "$template_dir/pfx/system.reg" ]; then
-    copy_template_into_prefix
-  fi
+  [ "$(cat "$template_dir/ready" 2>/dev/null)" = "$identity" ] \
+    && [ -s "$template_dir/pfx/system.reg" ]
+}
+
+release_prefix_template() {
   exec 9>&-
   trap - TERM INT HUP
 }
@@ -3359,6 +3382,19 @@ native_vc_runtime() {
     fi
   done
 }
+
+if [ "$verb" = prepare-template ]; then
+  trap - EXIT
+  if [ -n "$STEAM_COMPAT_DATA_PATH" ] && ready_prefix_template \
+    && template_sum=$(/usr/bin/shasum -a 256 < "$template_dir/ready"); then
+    release_prefix_template
+    printf 'template %s %s\n' "${template_dir##*/}" "${template_sum%% *}"
+    exit 0
+  fi
+  release_prefix_template
+  echo "=== no prefix template for the rebuild ===" >> "$log" 2>&1 || true
+  exit 1
+fi
 
 if [ -n "$STEAM_COMPAT_DATA_PATH" ]; then
   export WINEPREFIX="$STEAM_COMPAT_DATA_PATH/pfx"
