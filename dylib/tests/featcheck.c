@@ -179,10 +179,20 @@ int main(void) {
         snprintf(cmd, sizeof cmd, "%s/Library/Application Support/MFXSwitch/default", g_home);
         ok(symlink("provider", cmd) == 0 && mfxswitch_archs(g_home) == 2, "the default provider has arm64 code");
         char *live = live_json();
-        ok(live && strstr(live, "\"mfx\":2"), "the panel sees the registered architectures");
+        ok(live && strstr(live, "\"mfx\":1"), "MFXSwitch is on by default");
         free(live);
+        make_asset("Library/Application Support/notproton/" NP_DISABLE_MFXSWITCH_FILE);
+        live = live_json();
+        ok(live && strstr(live, "\"mfx\":0"), "the global opt-out survives a settings refresh");
+        free(live);
+        char flag[2048];
+        np_support_path(flag, sizeof flag, g_home, NP_DISABLE_MFXSWITCH_FILE);
+        unlink(flag);
         ok(unlink(cmd) == 0 && symlink("missing", cmd) == 0 && !mfxswitch_archs(g_home),
            "a dangling default hides MFXSwitch");
+        live = live_json();
+        ok(live && !strstr(live, "\"mfx\":"), "no setting without a provider");
+        free(live);
         ok(strcmp(arch_of(x86, sizeof x86), "1") == 0, "x86_64");
         ok(strcmp(arch_of(arm, sizeof arm), "2") == 0, "arm64");
         ok(strcmp(arch_of(fat, sizeof fat), "3") == 0, "both, from a universal header");

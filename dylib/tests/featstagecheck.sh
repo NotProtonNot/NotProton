@@ -1112,15 +1112,18 @@ EOF
 out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH_DEFAULT=1 NOTPROTON_FSR4_MAC=1 NOTPROTON_FSR4_MAC_EXTRA=1)
 ok "suppress exact plugin IDs, regardless of filename" "$(line "$out" 2)" "$provider:$work/lib/libMFXSwitchRuntime.dylib"
 ok "suppressed plugins contribute no environment" "$(line "$out" 3)" ""
-out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH_DEFAULT=1 NOTPROTON_MFXSWITCH=0)
+np_disabled="$work/Library/Application Support/notproton/disable-mfxswitch"
+touch "$np_disabled"
+out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH_DEFAULT=1)
 ok "opting out does not revive the retired plugin" "$(line "$out" 2)" ""
 ok "opting out keeps the retired plugin environment out" "$(line "$out" 3)" ""
 reset
+touch "$work/steam/npload.so"
+out=$(run verb=waitforexitandrun wine_unix=aarch64-unix prefix_steam="$work/steam")
+ok "the same global opt-out covers FEX" "$(line "$out" 3)" ""
+rm "$np_disabled"
 out=$(run verb=run)
 ok "setup commands do not load MFXSwitch" "$(line "$out" 2)" ""
-out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH=0)
-ok "per-game opt-out" "$(line "$out" 2)" ""
-touch "$work/steam/npload.so"
 out=$(run verb=waitforexitandrun wine_unix=aarch64-unix prefix_steam="$work/steam")
 ok "FEX gets the resolved library" "$(line "$out" 3)" "NOTPROTON_PLUGIN_LIBS=$provider"
 printf '\317\372\355\376\014\000\000\001' > "$provider"

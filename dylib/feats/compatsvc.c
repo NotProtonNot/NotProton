@@ -37,6 +37,7 @@
 #define ROUTE_SET_DEFAULTS         "NotProton.SetDefaults#1"
 #define ROUTE_SET_TOOL_DEFAULTS    "NotProton.SetToolDefaults#1"
 #define ROUTE_APPLY_TOOL_DEFAULTS  "NotProton.ApplyToolDefaults#1"
+#define ROUTE_SET_MFXSWITCH        "NotProton.SetMFXSwitch#1"
 #define ROUTE_SET_SHOW_ALL         "NotProton.SetShowAllPlugins#1"
 #define ROUTE_DISMISS_FIXES        "NotProton.DismissFixes#1"
 #define ROUTE_DISMISS_MARK         "NotProton.DismissMark#1"
@@ -595,6 +596,16 @@ static int set_flag(const char *home, const char *file, int on) {
     return unlink(path) == 0 || errno == ENOENT;
 }
 
+static int set_mfxswitch(uintptr_t request, uintptr_t response) {
+    uint32_t has_bits = *(const uint32_t *)(request + REQ_HAS_BITS_OFF);
+    uint32_t on       = (has_bits & SPECIFY_HAS_APPID)
+                      ? *(const uint32_t *)(request + SPECIFY_APPID_OFF) : 0;
+    const char *home  = np_home_dir();
+    (void)response;
+    if (!home || on > 1 || !set_flag(home, NP_DISABLE_MFXSWITCH_FILE, !on)) return RESULT_FAIL;
+    return RESULT_OK;
+}
+
 static int set_show_all(uintptr_t request, uintptr_t response) {
     uint32_t has_bits = *(const uint32_t *)(request + REQ_HAS_BITS_OFF);
     uint32_t on       = (has_bits & SPECIFY_HAS_APPID)
@@ -749,7 +760,9 @@ void np_compatsvc_register(const struct mach_header_64 *mh, intptr_t slide,
         || !np_webui_register_route(ROUTE_APPLY_TOOL_DEFAULTS, specify_request, specify_response,
                                     apply_tool_defaults)
         || !np_webui_register_route(ROUTE_SET_SHOW_ALL, specify_request, specify_response,
-                                    set_show_all))
+                                    set_show_all)
+        || !np_webui_register_route(ROUTE_SET_MFXSWITCH, specify_request, specify_response,
+                                    set_mfxswitch))
         NP_WARN("compatsvc: the Settings page cannot save default compatibility settings");
     if (!np_webui_register_route(ROUTE_DISMISS_FIXES, specify_request, specify_response,
                                  dismiss_fixes))

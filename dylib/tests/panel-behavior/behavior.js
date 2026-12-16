@@ -9,25 +9,6 @@ let failed = 0;
 for (const form of Object.keys(FORMS)) {
   const { render: P, written } = panel(emit, form);
   const t = runner(form);
-  {
-    const g = liveList('[]', ['np-native']);
-    const p = panel(emit, form, g, { fexTools: ['notproton-fex'] });
-    const row = (opts = '', strCompatToolName = 'notproton') =>
-      walk(p.render({ details: details(opts, { strCompatToolName }) }))
-        .find(x => x.props?.label === 'Use the default MFXSwitch provider')?.props;
-    t.ok(!row(), 'no default provider, no MFXSwitch row');
-    g.MSCXLive.mfx = 2;
-    t.ok(!row() && row('', 'notproton-fex')?.checked, 'an arm64 provider is offered on FEX only on the Windows side');
-    g.MSCXLive.mfx = 3;
-    t.ok(row()?.checked && row('', 'np-native')?.checked && !row('', 'other'), 'on by default for NotProton tools');
-    row().onChange(false);
-    const off = p.written.at(-1).opts;
-    t.ok(off === 'NOTPROTON_MFXSWITCH=0 %command%' && !row(off).checked, 'opt out for this game');
-    row(off).onChange(true);
-    t.ok(!p.written.at(-1).opts.includes('NOTPROTON_MFXSWITCH'), 'opting back in removes the override');
-    g.MSCXLive.mfx = 0;
-    t.ok(!row(off), 'removing the default hides even a saved opt-out');
-  }
   const nodes = opts => walk(P({ details: details(opts + ' %command%') }));
   const toggles = ns => ns.filter(x => x.type === 'Toggle').map(x => x.props.label);
   const sections = ns => ns.filter(x => x.type === 'Section').map(x => x.props.label.split(' ')[0]);

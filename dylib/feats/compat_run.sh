@@ -667,7 +667,7 @@ shortcut_game_id() {
 # FSR4Mac 5.0 beta 1 looks for np_mfxswitch() and the name of the plugin
 # library it replaces (libMFXSwitchRuntime.dylib) in the installed script.
 np_mfxswitch() {
-  [ "${NOTPROTON_MFXSWITCH-}" != 0 ] || return 1
+  [ ! -e "$HOME/Library/Application Support/notproton/disable-mfxswitch" ] || return 1
   np_mfx_default="$HOME/Library/Application Support/MFXSwitch/default"
   [ -L "$np_mfx_default" ] || return 1
   np_mfx_path="$np_mfx_default/lib/libMFXSwitchProvider.dylib"

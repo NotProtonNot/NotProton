@@ -124,6 +124,38 @@ function defaultToolCases(form) {
   return t.failed;
 }
 
+async function mfxSwitchCases(form) {
+  const t = runner(form + ' MFXSwitch');
+  const label = 'Use the default MFXSwitch provider';
+  const live = liveList('[]', ['np-native']);
+  live.MSCXLive.mfx = 1;
+  const game = panel(emit, form, live, { fexTools: FEX_TOOLS });
+  for (const tool of ['notproton', 'notproton-fex', 'np-native']) {
+    const nodes = walk(game.render({ details: details('', { strCompatToolName: tool }) }));
+    t.ok(!row(nodes, label), tool + ' has no per-game MFXSwitch toggle');
+  }
+  if (form === 'component') return t.failed;
+  const { g, sent, r } = openPage(form, BUILDS);
+  t.ok(!row(r(), label), 'hidden without a default provider');
+  g.MSCXLive = live.MSCXLive;
+  t.ok(row(r(), label).props.checked, 'enabled by default');
+  row(r(), label).props.onChange(false);
+  await settle();
+  t.ok(sent.length === 1 && sent[0].route === 'NotProton.SetMFXSwitch#1' && sent[0].appid === 0,
+       'saves the global opt-out independently of runner defaults');
+  g.dispatchEvent(new CustomEvent('mscxdefaulttool', { detail: 'notproton-26.1-fex' }));
+  t.ok(!row(r(), label).props.checked, 'switching to FEX keeps the opt-out');
+  row(r(), label).props.onChange(true);
+  await settle();
+  t.ok(sent[1].appid === 1 && row(r(), label).props.checked, 'turning MFXSwitch back on');
+  const refused = openPage(form, BUILDS, { reply: () => REFUSED });
+  refused.g.MSCXLive = live.MSCXLive;
+  row(refused.r(), label).props.onChange(false);
+  await settle();
+  t.ok(row(refused.r(), label).props.checked, 'a failed save leaves the preference unchanged');
+  return t.failed;
+}
+
 async function showAllCases(form) {
   const t = runner(form + ' show all');
   if (form === 'component') return t.failed;
@@ -592,6 +624,7 @@ for (const form of Object.keys(FORMS)) {
   failed += defaultToolCases(form);
   failed += splicedCases(form);
   failed += await italianCases(form);
+  failed += await mfxSwitchCases(form);
   failed += await showAllCases(form);
   failed += await fixNoticeCases(form);
   failed += await refusedCases(form);

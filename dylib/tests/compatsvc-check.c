@@ -858,7 +858,7 @@ static void routes_state_cases(void) {
     check(np_compatsvc_routes() == NP_COMPATSVC_READY,
           "a client carrying every message type registers and reads as ready");
     static const char *const defaults_routes[] = { ROUTE_SET_DEFAULTS, ROUTE_SET_TOOL_DEFAULTS,
-                                                   ROUTE_APPLY_TOOL_DEFAULTS, ROUTE_SET_SHOW_ALL };
+                                                   ROUTE_APPLY_TOOL_DEFAULTS, ROUTE_SET_SHOW_ALL, ROUTE_SET_MFXSWITCH };
     int specify = -1, after = 1, same = 1;
     for (int i = 0; i < route_count; i++)
         if (strcmp(routes_seen[i], ROUTE_SPECIFY_COMPAT_TOOL) == 0) specify = i;
@@ -1103,6 +1103,11 @@ static void show_all_cases(void) {
     *(uint32_t *)(req + SPECIFY_APPID_OFF) = 0;
     check(h((uintptr_t)req, 0) == RESULT_OK && access(flag, F_OK) != 0, "show all: off removes it");
     check(h((uintptr_t)req, 0) == RESULT_OK, "show all: off again");
+
+    snprintf(flag, sizeof flag, "%s/%s", dir, NP_DISABLE_MFXSWITCH_FILE);
+    check(set_mfxswitch((uintptr_t)req, 0) == RESULT_OK && access(flag, F_OK) == 0, "MFXSwitch off writes the flag");
+    *(uint32_t *)(req + SPECIFY_APPID_OFF) = 1;
+    check(set_mfxswitch((uintptr_t)req, 0) == RESULT_OK && access(flag, F_OK) != 0, "MFXSwitch on removes the flag");
     rmdir(dir);
     snprintf(g_support, sizeof g_support, "/nonexistent");
 }
