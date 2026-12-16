@@ -15,6 +15,10 @@ same() { [ -n "$2" ] || no "$1: nothing found in defaults.c"
 field() { printf '%s\n' "$settings" | awk -v kind="$1" -v key="$2" \
     '$1 == kind && $2 == key { for (i = 3; i <= NF; i++) print $i }'; }
 
+same "MFXSwitch suppressed plugin IDs" \
+    "$(awk -F'"' '/^np_mfx_suppressed=/ {print $2}' "$compat_run")" \
+    "$(awk -F'"' '/^#define NP_MFX_SUPPRESSED / {print $2}' "$webpatch")"
+
 all=$(printf '%s\n' "$settings" | awk '$1 == "key" { print $2 }')
 rosetta_only=$(printf '%s\n' "$settings" | awk '$1 == "key" && $3 == "rosetta" && NF == 3 { print $2 }')
 fex_only=$(printf '%s\n' "$settings" | awk '$1 == "key" && $3 == "fex" && NF == 3 { print $2 }')

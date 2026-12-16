@@ -1586,22 +1586,26 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 
 #define NP_PATH_SPLIT "/:(?!(?<=(?:^|[:;\\\\])[A-Za-z]:)[\\\\/])/"
 
+#define NP_MFX_SUPPRESSED "NOTPROTON_FSR4_MAC NOTPROTON_MFXSWITCH_DEFAULT"
+#define NP_MFX_IDS "\"" NP_MFX_SUPPRESSED "\".split(\" \")"
+
 #define NP_CX_PICK \
     "(t,n)=>{const o=t.strLaunchOptions||\"\",mac=(globalThis.MSCXLive?.m||[]).indexOf(n)>=0;" \
     "if(!mac&&" NP_FEX_TOOLS ".indexOf(n)<0||/[<>\\n]|\\$'/.test(o))return;" \
     "const L=MSCXLaunch(o,t.unAppID),F=globalThis.MSCXLive?.f||[]," \
+    "skip=n===\"np-native\"&&globalThis.MSCXLive?.mfx&&L.g(\"NOTPROTON_MFXSWITCH\")!==\"0\"?" NP_MFX_IDS ":[]," \
     "fl=(" NP_TOOL_FLAVORS ".find(x=>x[0]===n)||[0,\"\"])[1]," \
     "fr=p=>\"*\"===p.slice(-1)?n.startsWith(p.slice(0,-1))||!!fl&&fl.startsWith(p.slice(0,-1)):p===n||p===fl," \
     "cw=(f,d=0)=>f&&f.cw||f&&f.dep&&d<32&&cw(F.find(x=>x.k===f.dep),d+1)||[\"rosetta\",\"fex\"]," \
     "dm=!!(" NP_CX_BUILDS ".find(x=>x.id===n)||{}).dm," \
     "M=new Map,gt=k=>M.has(k)?M.get(k):L.g(k)," \
     "sp=v=>v.split(" NP_PATH_SPLIT "),put=(k,x)=>{const c=sp(gt(k)).filter(y=>y&&y!==x);c.push(x);M.set(k,c.join(\":\"))};" \
-    "mac&&F.forEach(f=>{if(f.rn||!cw(f).some(fr))return;const v=L.g(f.k);if(!v)return;" \
+    "mac&&F.forEach(f=>{if(skip.includes(f.k)||f.rn||!cw(f).some(fr))return;const v=L.g(f.k);if(!v)return;" \
     "if(f.ty){const k=f.k.replace(/^NOTPROTON_ENV_/,\"\");k!==f.k&&!L.g(k)&&M.set(k,v);return}" \
     "if(v!==f.on||!(f.rq||(f.ev||[]).length)||f.rq&&f.ar===0)return;f.rq&&put(\"NOTPROTON_PLUGIN_LIBS\",f.rq);" \
     "(f.ev||[]).forEach(e=>{const k=e.slice(0,e.indexOf(\"=\")),x=e.slice(e.indexOf(\"=\")+1);" \
     "/_PATH$/.test(k)?put(k,x):M.set(k,x)})});" \
-    "const ks=L.k.filter(k=>mac?/^(NOTPROTON_(?!PLUGIN_LIBS$|MFXSWITCH$)\\w+|CX_GRAPHICS_BACKEND|MTL_HUD_ENABLED|D3DM_ENABLE_METALFX" \
+    "const ks=L.k.filter(k=>mac?!skip.includes(k)&&/^(NOTPROTON_(?!PLUGIN_LIBS$|MFXSWITCH$)\\w+|CX_GRAPHICS_BACKEND|MTL_HUD_ENABLED|D3DM_ENABLE_METALFX" \
     "|DXMT_ENABLE_NVEXT|ROSETTA_ADVERTISE_AVX|WINEMSYNC|DXMT_METALFX_SPATIAL_SWAPCHAIN|DXMT_CONFIG" \
     "|FEX_X87REDUCEDPRECISION|CX_X86_EMULATOR)$/.test(k):k===\"ROSETTA_ADVERTISE_AVX\"||!dm&&(/^D3DM_[A-Z0-9_]*$/.test(k)" \
     "||k===\"CX_GRAPHICS_BACKEND\"&&L.g(k)===\"d3dmetal\"));" \
@@ -1823,13 +1827,15 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npLoc=f=>{const t=npTr(f.tr);if(!t)return f;" \
     "return{...f,l:t.l??f.l,d:t.d??f.d,gt:t.gr,sf:t.sf??f.sf,dn:t.dn??f.dn,im:npRe(f.im,t.im),nf:npRe(f.nf,t.nf)," \
     "ch:f.ch&&t.ch?f.ch.map(c=>t.ch[c.v]===undefined?c:{...c,l:t.ch[c.v]}):f.ch}}," \
-    "npLv=globalThis.MSCXLive,npFeat0=(npLv?npLv.f:" NP_FEATS ").map(npLoc)," \
+    "npLv=globalThis.MSCXLive,npMfxAvailable=(npLv?.mfx&npArch)&&(ours||npTool===\"np-native\")," \
+    "npSkip=npMfxAvailable&&G(\"NOTPROTON_MFXSWITCH\")!==\"0\"?" NP_MFX_IDS ":[]," \
+    "npFeat0=(npLv?npLv.f:" NP_FEATS ").filter(f=>!npSkip.includes(f.k)).map(npLoc)," \
     "npCw=(f,n=0)=>f&&f.cw||f&&f.dep&&n<32&&npCw(npFeat0.find(x=>x.k===f.dep),n+1)||[\"rosetta\",\"fex\"]," \
     "MSCXReady=npLv?npLv.r:" NP_READY ",MSCXFeat=npFeat0.filter(f=>npCw(f).some(npFor)" \
     "&&(!f.ap||!app||" NP_CX_SHOW_ALL "||f.ap.includes(String(app)))" \
     "&&(!f.pr||" NP_CX_SHOW_ALL "||(app&&" NP_CX_PRESENT "(app).includes(f.k))))," \
     "npCx=ours&&!MSCXFeat.some(f=>f.hc),MSCXVar=npLv?npLv.v:" NP_VARS "," \
-    "npMfx=dev&&(npLv?.mfx&npArch)&&(npCx||npTool===\"np-native\")?(0," RT ".jsx)(" BARREL ".Yh," \
+    "npMfx=dev&&npMfxAvailable&&(npCx||npTool===\"np-native\")?(0," RT ".jsx)(" BARREL ".Yh," \
     "{className:\"MSCXRow\",label:npL(\"Use the default MFXSwitch provider\",\"使用默认 MFXSwitch 提供程序\",\"Usa il provider MFXSwitch predefinito\")," \
     "checked:G(\"NOTPROTON_MFXSWITCH\")!==\"0\",onChange:v=>s([[\"NOTPROTON_MFXSWITCH\",v?\"\":\"0\"]])},\"NOTPROTON_MFXSWITCH\"):null," \
     "npRd=k=>{const f=MSCXFeat.find(x=>x.k===k||x.ty&&x.k===\"NOTPROTON_ENV_\"+k);" \

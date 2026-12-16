@@ -97,17 +97,6 @@ fi
 
 np_conf_feat_table=$(np_conf_normalise "$HOME/Library/Application Support/notproton/plugins" "" plugin "$np_config/plugins" 2>/dev/null) ||
   np_conf_feat_table=""
-np_owned=$(
-  np_conf_ids "$np_conf_feat_table" | while IFS= read -r np_id; do
-    [ "$(np_conf_value "$np_conf_feat_table" "$np_id" inject)" = 1 ] || continue
-    np_conf_values "$np_conf_feat_table" "$np_id" requires | while IFS= read -r np_req; do
-      np_home_path "$np_req"
-      echo
-    done
-  done
-)
-
-# dyld kills the game over an inserted library it can't load, so those are left out.
 np_inserts=${STEAM_DYLD_INSERT_LIBRARIES-}
 if np_mfxswitch "$np_arch"; then
   if ! np_mfx_in_overlay; then
@@ -117,6 +106,20 @@ if np_mfxswitch "$np_arch"; then
 else
   np_mfx_lib=""
 fi
+np_owned=$(
+  np_conf_ids "$np_conf_feat_table" | while IFS= read -r np_id; do
+    if [ -n "$np_mfx_lib" ]; then
+      case " $np_mfx_suppressed " in (*" $np_id "*) continue ;; esac
+    fi
+    [ "$(np_conf_value "$np_conf_feat_table" "$np_id" inject)" = 1 ] || continue
+    np_conf_values "$np_conf_feat_table" "$np_id" requires | while IFS= read -r np_req; do
+      np_home_path "$np_req"
+      echo
+    done
+  done
+)
+
+# dyld kills the game over an inserted library it can't load, so those are left out.
 np_plugins=""
 np_rest=${NOTPROTON_PLUGIN_LIBS-}
 while [ -n "$np_rest" ]; do
@@ -127,7 +130,7 @@ while [ -n "$np_rest" ]; do
     np_say "skipped $np_lib, no installed plugin injects it"
   elif [ ! -f "$np_lib" ]; then
     np_say "skipped $np_lib, it is not there"
-  elif [ -n "$np_mfx_lib" ] && np_mfx_plugin "$np_lib"; then
+  elif [ -n "$np_mfx_lib" ] && [ "$np_lib" -ef "$np_mfx_lib" ]; then
     np_say "skipped $np_lib in favor of the default MFXSwitch provider"
   elif [ -n "$np_arch" ] && ! np_macho_has_arch "$np_lib" "$np_arch"; then
     np_say "skipped $np_lib, it has no $np_arch code"

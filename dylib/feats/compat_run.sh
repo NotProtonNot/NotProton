@@ -661,7 +661,9 @@ shortcut_game_id() {
   [ $(( (${high:-0} % 4294967296 * 1410065408 + ${low:-0}) % 4294967296 )) = 33554432 ]
 }
 
-# Shared with native_run.sh.
+# FSR4Mac 5.0 beta 1 looks for np_mfxswitch() and the name of the plugin
+# library it replaces (libMFXSwitchRuntime.dylib) in the installed script.
+np_mfx_suppressed="NOTPROTON_FSR4_MAC NOTPROTON_MFXSWITCH_DEFAULT"
 np_mfxswitch() {
   [ "${NOTPROTON_MFXSWITCH-}" != 0 ] || return 1
   np_mfx_default="$HOME/Library/Application Support/MFXSwitch/default"
@@ -682,18 +684,10 @@ np_mfx_in_overlay() {
   # Leave libraries supplied outside the plugin system alone.
   np_mfx_rest=${STEAM_DYLD_INSERT_LIBRARIES-}
   while [ -n "$np_mfx_rest" ]; do
-    if np_mfx_plugin "${np_mfx_rest%%:*}"; then return 0; fi
+    [ "${np_mfx_rest%%:*}" -ef "$np_mfx_lib" ] && return 0
     case "$np_mfx_rest" in (*:*) np_mfx_rest=${np_mfx_rest#*:} ;; (*) break ;; esac
   done
   return 1
-}
-
-np_mfx_plugin() {
-  case "$1" in
-    (*/libfsr4hook.dylib|*/libMFXSwitch.dylib|*/libMFXSwitchHost.dylib|\
-     */libMFXSwitchProvider.dylib|*/libMFXSwitchRuntime.dylib) return 0 ;;
-  esac
-  [ "$1" -ef "$np_mfx_lib" ]
 }
 
 # Keep in sync with np_conf_home_path in conf.c.
@@ -1825,6 +1819,14 @@ else
   export ROSETTA_ADVERTISE_AVX="${ROSETTA_ADVERTISE_AVX:-1}"
 fi
 
+
+np_feat_arch=arm64
+[ "${wine_unix##*/}" != x86_64-unix ] || np_feat_arch=x86_64
+if [ "${verb-}" = waitforexitandrun ] && np_mfxswitch "$np_feat_arch"; then
+  np_feat_skipped="$np_feat_skipped $np_mfx_suppressed"
+else
+  np_mfx_lib=""
+fi
 
 np_feat_variants=""
 [ "$verb" = prepare-template ] || np_feat_pick_variants
@@ -3999,8 +4001,6 @@ open_pid=""
 trap terminate TERM INT HUP
 
 stage_step="plugins"
-np_feat_arch=arm64
-[ "${wine_unix##*/}" != x86_64-unix ] || np_feat_arch=x86_64
 np_feat_builtin() {
   [ "$(dd if="$1" bs=1 skip=64 count=16 2>/dev/null)" = "Wine builtin DLL" ]
 }
@@ -4110,13 +4110,9 @@ $(np_feat_lower "$np_feat_name")
   done
 }
 np_feat_dylibs=""
-if [ "${verb-}" = waitforexitandrun ] && np_mfxswitch "$np_feat_arch"; then
-  if ! np_mfx_in_overlay; then
-    np_feat_dylibs=$np_mfx_lib
-    np_feat_log "MFXSwitch will be loaded from $np_mfx_lib"
-  fi
-else
-  np_mfx_lib=""
+if [ -n "$np_mfx_lib" ] && ! np_mfx_in_overlay; then
+  np_feat_dylibs=$np_mfx_lib
+  np_feat_log "MFXSwitch will be loaded from $np_mfx_lib"
 fi
 np_feat_envs=""
 np_feat_patches=""
@@ -4204,9 +4200,8 @@ while IFS= read -r np_feat_key; do
     np_feat_lib=$(np_feat_requires "$np_feat_key")
     if [ ! -f "$np_feat_lib" ]; then
       np_feat_log "$np_feat_key is skipped as it asks to load a dylib but doesn't name one"
-    elif [ -n "$np_mfx_lib" ] && np_mfx_plugin "$np_feat_lib"; then
-      np_feat_log "$np_feat_key is skipped in favor of the default MFXSwitch provider"
-      continue
+    elif [ -n "$np_mfx_lib" ] && [ "$np_feat_lib" -ef "$np_mfx_lib" ]; then
+      np_feat_log "$np_feat_lib is already loaded by MFXSwitch"
     elif np_pe_file "$np_feat_lib"; then
       np_feat_windll "$np_feat_key" "${1:-}"
     elif [ "${np_feat_lib#*:}" != "$np_feat_lib" ]; then

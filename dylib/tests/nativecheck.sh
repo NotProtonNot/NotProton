@@ -47,14 +47,17 @@ mkdir -p "$registry/example/lib"
 ln -s "$L/p.dylib" "$registry/example/lib/libMFXSwitchProvider.dylib"
 ok "native games keep the overlay and plugins alongside the default provider" \
    "$(run "$L/o.dylib" "$L/p1.dylib")" "$L/o.dylib:$L/p.dylib:$L/p1.dylib"
+cp "$L/p.dylib" "$L/renamed.dylib"
+printf '[NOTPROTON_FSR4_MAC]\nlabel = FSR4\ninject = 1\nrequires = %s\n' "$L/renamed.dylib" > "$plugins/60-fsr4.conf"
 cp "$L/p.dylib" "$L/libfsr4hook.dylib"
-printf '[NOTPROTON_FSR4_MAC]\nlabel = FSR4\ninject = 1\nrequires = %s\n' "$L/libfsr4hook.dylib" > "$plugins/60-fsr4.conf"
+printf '[NOTPROTON_FSR4_MAC_EXTRA]\nlabel = Other\ninject = 1\nrequires = %s\n' "$L/libfsr4hook.dylib" > "$plugins/70-other.conf"
+ok "an unrelated ID can still use the old filename" "$(run '' "$L/libfsr4hook.dylib")" "$L/p.dylib:$L/libfsr4hook.dylib"
 ok "the provider replaces the old hook and its own alias, keeping other plugins" \
-   "$(run "$L/o.dylib" "$L/libfsr4hook.dylib:$L/p1.dylib:$L/p.dylib")" "$L/o.dylib:$L/p.dylib:$L/p1.dylib"
+   "$(run "$L/o.dylib" "$L/renamed.dylib:$L/p1.dylib:$L/p.dylib")" "$L/o.dylib:$L/p.dylib:$L/p1.dylib"
 ok "a provider already in the overlay also supersedes the plugin" \
-   "$(run "$L/p.dylib" "$L/libfsr4hook.dylib:$L/p1.dylib")" "$L/p.dylib:$L/p1.dylib"
+   "$(run "$L/p.dylib" "$L/renamed.dylib:$L/p1.dylib")" "$L/p.dylib:$L/p1.dylib"
 rm "$registry/example/lib/libMFXSwitchProvider.dylib"
-ok "without a provider the enabled hook still loads" "$(run '' "$L/libfsr4hook.dylib")" "$L/libfsr4hook.dylib"
+ok "without a provider the enabled hook still loads" "$(run '' "$L/renamed.dylib")" "$L/renamed.dylib"
 
 ok "a script game sees the overlay and the plugins" \
    "$(run "$L/o.dylib" "$L/p1.dylib:$L/p2.dylib")" "$L/o.dylib:$L/p1.dylib:$L/p2.dylib"
