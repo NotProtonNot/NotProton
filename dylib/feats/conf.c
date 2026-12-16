@@ -1,6 +1,8 @@
 #include "conf.h"
 
 #include <dirent.h>
+#include <glob.h>
+#include <limits.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -31,6 +33,7 @@ static const np_conf_spec_t kPlugin[] = {
     { "launch", 16, 0 },     { "present", 16, 0 },
     { "prelaunch", 1, 0 },   { "postexit", 1, 0 },    { "name", 1, 0 },
     { "graphics_backends", 1, 0 }, { "processes", 8, 0 },
+    { "native_port", 1, 0 }, { "pass_paths", 1, 0 }, { "hide_launch", 16, 0 },
     { NULL, 0, 0 }
 };
 
@@ -345,6 +348,32 @@ int np_conf_launch(const char *v, np_conf_launch_t *out) {
     return out->label_len && out->file_len && *f != '/' && !memmem(f, out->file_len, "..", 2);
 }
 
+int np_conf_present(const np_conf_rec_t *rec, const char *dir, int if_absent) {
+    char pattern[PATH_MAX * 2];
+    const char *name, *v;
+    int named = 0, found = 0;
+    size_t n = 0;
+    // Escaped, so a folder like "Game [GOG]" isn't read as a pattern.
+    for (; *dir && n + 2 < PATH_MAX; dir++) {
+        if (strchr("*?[\\", *dir)) pattern[n++] = '\\';
+        pattern[n++] = *dir;
+    }
+    if (*dir) return 0;
+    for (int it = 0; !found && np_conf_next(rec, &it, &name, &v);) {
+        glob_t g;
+        struct stat st;
+        if (strcmp(name, "present") != 0) continue;
+        named = 1;
+        if (snprintf(pattern + n, sizeof pattern - n, "/%s", v) >= (int)(sizeof pattern - n))
+            continue;
+        if (glob(pattern, GLOB_NOSORT, NULL, &g) == 0)
+            for (size_t i = 0; i < g.gl_pathc && !found; i++)
+                found = stat(g.gl_pathv[i], &st) == 0 && S_ISREG(st.st_mode);
+        globfree(&g);
+    }
+    return named ? found : if_absent;
+}
+
 static int conf_present_ok(const char *v) {
     size_t n = strlen(v);
     if (!n || n > 255 || *v == '/' || strstr(v, "..")) return 0;
@@ -556,6 +585,15 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
             *detail = "graphics_backends";
             return NP_CONF_BAD_VALUE;
         }
+    }
+    v = np_conf_get(rec, "pass_paths");
+    if ((v || np_conf_get(rec, "hide_launch")) && !np_conf_get(rec, "native_port")) {
+        *detail = "native_port";
+        return NP_CONF_REQUIRED;
+    }
+    if (v && strpbrk(v, "/\\")) {
+        *detail = "pass_paths";
+        return NP_CONF_BAD_VALUE;
     }
     // Checked last ala compat_run.sh
     for (it = 0; np_conf_next(rec, &it, &n, &v);) {

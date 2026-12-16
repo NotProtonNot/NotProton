@@ -8,6 +8,7 @@ static void *checked_calloc(size_t count, size_t size);
 static void checked_free(void *ptr);
 static void *checked_dlsym(void *handle, const char *name);
 
+#define np_home_dir test_home_dir
 #define calloc checked_calloc
 #define free checked_free
 #define dlsym checked_dlsym
@@ -764,6 +765,15 @@ static void put_file(const char *path, const char *text) {
     fclose(f);
 }
 
+static void register_port(void *mgr, void *source) {
+    uint8_t *tool = source;
+    uint32_t *count = (uint32_t *)((uint8_t *)mgr + COMPAT_MANAGER_TOOL_COUNT_OFF);
+    check(!strcmp(*(char **)(tool + COMPAT_TOOL_FROM_OSLIST_OFF), "windows")
+          && !strcmp(*(char **)(tool + COMPAT_TOOL_TO_OSLIST_OFF), "macos"),
+          "a port keeps the Windows depot and runs on macOS");
+    memcpy(entries + (*count)++ * np_compat_tool_stride(), tool, np_compat_tool_stride());
+}
+
 static void native_tool_cases(void) {
     static const char home[] = "out/compatcheck-native-home";
 
@@ -793,6 +803,35 @@ static void native_tool_cases(void) {
     snprintf(p, sizeof(p), "%s/Library/Application Support/Steam/compatibilitytools.d/np-native/build", home);
     check(access(p, F_OK) != 0, "and no build file, so it is never adopted as a runner");
 
+    const char *plugins = "out/compatcheck-native-home/Library/Application Support/notproton/plugins";
+    if (system("mkdir -p 'out/compatcheck-native-home/Library/Application Support/notproton/plugins'") != 0) {
+        check(0, "the plugins folder can be made");
+        return;
+    }
+    snprintf(p, sizeof p, "%s/port.conf", plugins);
+    put_file(p, "[NOTPROTON_DEMO]\nlabel = Demo port\napps = 42\napps = 421\napps = 42\nnative_port = Game.app\n"
+                "[NOTPROTON_SHARED]\nlabel = Shared\nnative_port = ~/Engine/launch.sh\n");
+    check(!np_compat_ensure_tool_manifest() && g_port_count == 3, "one entry per AppID plus the shared tool");
+    const char *name = "np-port-42-DEMO", *shared = "np-port-any-SHARED";
+    check(np_compat_tool_allowed(name, 42) && !np_compat_tool_allowed(name, 421)
+          && !np_compat_tool_allowed(name, 0) && !np_compat_tool_allowed("np-port-42-MISSING", 42),
+          "only the configured app can select the port");
+    check(np_compat_tool_allowed(shared, 43) && !np_compat_tool_allowed(shared, 0)
+          && !np_compat_tool_allowed(shared, 0x80000001), "shared ports stay out of defaults and shortcuts");
+    np_compat_set_register_fn((uintptr_t)register_port);
+    np_compat_register_crossover(build_manager(0, -1));
+    const char *names[4], *flavors[4];
+    check(np_compat_mac_tools(names, 4) == 3 && !strcmp(names[0], name)
+          && !strcmp(*(const char **)(entries + COMPAT_TOOL_DISPLAY_OFF), "Demo port"),
+          "the manager and native plugin list include the ports");
+    check(np_compat_tool_flavors(names, flavors, 4) == 4 && !strcmp(flavors[1], "native"),
+          "ports accept native plugins");
+    np_compat_tool_info_t runner;
+    check(!np_compat_registered_tool(manager) && !np_compat_tools(&runner, 1),
+          "a port cannot supply a runner or become the fallback");
+    unlink(p);
+    check(!np_compat_ensure_tool_manifest() && !np_compat_tool_allowed(name, 42),
+          "removing the plugin retires the port");
     home_override = NULL;
 }
 
@@ -925,6 +964,7 @@ static void app_tool_cases(void) {
         { "/t/compatibilitytools.d/notproton", 1 },
         { "/t/compatibilitytools.d/fexmac", 1 },
         { "/t/compatibilitytools.d/np-native/", 1 },
+        { "/t/compatibilitytools.d/np-native/np-port-42-DEMO", 1 },
         { "/t/compatibilitytools.d/proton-other/.", 1 },
         { "/t/steamapps/common/Proton 9.0", 0 },
         { "/t/compatibilitytools.d/fexmac/sub", 0 },
@@ -1285,7 +1325,12 @@ static void shortcut_exe_cases(void) {
     free_world(&w);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    unsetenv("XDG_CONFIG_HOME");
+    if (argc == 2 && !strcmp(argv[1], "--native-ports")) {
+        home_override = "out/nativecheck/home";
+        return np_compat_ensure_tool_manifest() != 0;
+    }
     concurrent_fallback_cases();
     probe_cases();
     oslist_cases();

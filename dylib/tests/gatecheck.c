@@ -56,7 +56,7 @@ static void check_fallback(void) {
         char *out = np_webpatch_transform((const uint8_t *)source, sizeof(source) - 1,
                                          &length, NULL);
         int ok = out && !memchr(out, '\0', length)
-            && strstr(out, "A.some(e=>e.data===\"notproton-fex\")")
+            && strstr(out, "npGlobalTools.some(e=>e.data===\"notproton-fex\")")
             && strstr(out, "selectedOption:t||\"notproton-fex\"")
             && strstr(out, "globalThis.MSCXDefaultTool=t||\"notproton-fex\"");
         free(out);
@@ -819,6 +819,9 @@ int main(int argc, char **argv) {
     if (argc == 4 && strcmp(argv[1], "--extract-launch") == 0)
         return extract_launch(argv[2], argv[3]);
     if ((argc == 3 || argc == 4) && strcmp(argv[1], "--launch") == 0) {
+        np_webpatch_set_features("{}", "[]");
+        set_input(IN_PORT_CHOICES, strdup("[[\"DEMO\",[\"42\"],[\"DXVK\",\"Direct3D 9 Fallback\"]],"
+                                          "[\"SHARED\",[],[\"Renderer\"]]]"));
         check_launch(argv[2], argc == 4 ? argv[3] : NULL);
         return g_wrong;
     }
@@ -852,6 +855,8 @@ int main(int argc, char **argv) {
         char *out = np_webpatch_transform(buf, len, &out_len, NULL);
         if (out) {
             check_output(out, out_len, applied);
+            const char *dest = getenv("NP_TEST_PICKER_OUT");
+            if (dest && !write_file(dest, out, out_len)) wrong("cannot write %s", dest);
             printf("APPLIED  %s\n", argv[i]);
             free(out);
             for (size_t g = 0; S && g < S->count; g++)

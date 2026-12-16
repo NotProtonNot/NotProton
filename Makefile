@@ -113,9 +113,11 @@ runcheck:
 	$(MAKE) -s $(NATIVE_RUN_SH) && shellcheck $(NATIVE_RUN_SH) && sh -n $(NATIVE_RUN_SH) && \
 	echo "==> runcheck: the run scripts lint and parse clean"
 
+COMPATCHECK := $(OUT_DIR)/compatcheck
+
 .PHONY: nativecheck
-nativecheck: $(NATIVE_RUN_SH)
-	@sh dylib/tests/nativecheck.sh $(NATIVE_RUN_SH)
+nativecheck: $(NATIVE_RUN_SH) $(COMPATCHECK)
+	@sh dylib/tests/nativecheck.sh $(NATIVE_RUN_SH) $(COMPATCHECK)
 
 .PHONY: seedcheck
 seedcheck:
@@ -195,14 +197,12 @@ scriptcheck:
 	done; \
 	echo "==> scriptcheck: $(words $(SCRIPTS)) scripts lint and parse clean"
 
-COMPATCHECK := $(OUT_DIR)/compatcheck
+$(COMPATCHECK): FORCE $(RUN_SCRIPT_H) $(NATIVE_RUN_H)
+	@mkdir -p $(OUT_DIR)
+	@$(TEST_CC) -I$(GENERATED_DIR) -o $@ dylib/tests/compatcheck.c dylib/feats/conf.c dylib/feats/prefixstate.c dylib/util/file.c
 
-compatcheck: $(RUN_SCRIPT_H) $(NATIVE_RUN_H)
-	@if [ ! -f dylib/tests/compatcheck.c ]; then $(call SKIP,compatcheck,dylib/tests/compatcheck.c); exit 0; fi; \
-	mkdir -p $(OUT_DIR) && \
-	$(TEST_CC) -I$(GENERATED_DIR) \
-	  -o $(COMPATCHECK) dylib/tests/compatcheck.c && \
-	$(COMPATCHECK)
+compatcheck: $(COMPATCHECK)
+	@$(COMPATCHECK)
 
 PREFIXSTATE_CHECK := $(OUT_DIR)/prefixstate-check
 
@@ -479,7 +479,7 @@ webpatch-fixtures:
 		for spec in "$$good:APPLIED" "$$tmp/$$base.doubled.js:REJECTED" \
 		            "$$tmp/$$base.truncated.js:REJECTED"; do \
 			f=$${spec%:*}; want=$${spec##*:}; \
-			out=$$($(GATECHECK) "$$f" 2>&1); rc=$$?; \
+			out=$$(NP_TEST_PICKER_OUT="$$tmp/$$base.out.js" $(GATECHECK) "$$f" 2>&1); rc=$$?; \
 			case "$$out" in *WRONG*) echo "$$out"; fail=1 ;; esac; \
 			case "$$out" in *$$want*) ;; *) echo "expected $$want: $$out"; fail=1 ;; esac; \
 			if [ $$rc -ne 0 ]; then fail=1; fi; \
@@ -501,7 +501,7 @@ webpatch-fixtures:
 	if [ $$fail -eq 0 ]; then \
 		if command -v node >/dev/null 2>&1; then \
 			node dylib/tests/library-filter/behavior.js $$tmp/library.*.out.js || fail=1; \
-			node dylib/tests/launch-picker/behavior.js $$tmp/launch-out.*.js || fail=1; \
+			node dylib/tests/launch-picker/behavior.js $$tmp/gates.forcetool*.out.js $$tmp/launch-out.*.js || fail=1; \
 		elif [ -n "$$CI" ]; then echo "FAIL: library filter and launch picker need node in CI"; fail=1; \
 		else echo "==> library filter and launch picker: node not found, skipped"; fi; \
 	fi; \

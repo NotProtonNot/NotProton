@@ -140,6 +140,19 @@ int main(void) {
     ok(strcmp(feats_json(), "[]") == 0, "renders no rows");
     ok(strcmp(ready_json(), "{}") == 0, "reports no readiness");
 
+    write_desc("09-port.conf", "[NOTPROTON_PORT]\nlabel = Game\napps = 42\napps = 43\n"
+               "native_port = Game.app\nhide_launch = DXVK\nhide_launch = Use \"fallback\"\n");
+    ok(!strcmp(feats_json(), "[]") && !strcmp(ready_json(), "{}"), "a port adds no plugin toggle");
+    ok(!strcmp(marker_text(NP_PORT_CHOICES[0]), "[[\"PORT\",[\"42\",\"43\"],[\"DXVK\",\"Use \\\"fallback\\\"\"]]]"),
+       "only the ID, AppIDs and escaped launch choices reach the picker");
+    write_desc("09-port.conf", "[NOTPROTON_ENGINE]\nlabel = Engine\nnative_port = ~/launch.sh\nhide_launch = Renderer\n");
+    rebuild();
+    ok(!strcmp(marker_text(NP_PORT_CHOICES[0]), "[[\"ENGINE\",[],[\"Renderer\"]]]"),
+       "a shared launcher has no fixed AppIDs");
+    write_desc("10-toggle.conf", "[NOTPROTON_TOGGLE]\nlabel = Toggle\n");
+    ok(!strcmp(ready_json(), "{\"NOTPROTON_TOGGLE\":1}"), "a port before a toggle keeps valid readiness JSON");
+    clear_descs();
+
     puts("== a plugin with an unmet requires");
     write_desc("10-a.conf",
                "[NOTPROTON_A]\nlabel = Feature A\nsection = dev\n"

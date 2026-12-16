@@ -211,11 +211,13 @@ static int get_compat_tools(uintptr_t request, uintptr_t response) {
     // Raw mapping, including names that resolve to no installed tool.
     const char *chosen = appid ? np_compat_app_mapping(mgr, appid)
                                : tool_name(np_compat_chosen_tool(mgr, 0));
+    if (!np_compat_tool_allowed(chosen, appid)) chosen = NULL;
     const bool  holds_none = chosen && strcmp(chosen, NP_COMPAT_TOOL_NONE) == 0;
     // The fallback tool for when no choice is made. The wildcard covers apps the
     // client will not run natively (Windows stuff). Left unset where nothing carries the app,
     // so the "Default" entry shows no name.
     const char *fallback = np_compat_wildcard_mapping(mgr, appid);
+    if (!np_compat_tool_allowed(fallback, 0)) fallback = NULL;
     if (!fallback && (appid == 0 || np_compat_would_force(mgr, appid)))
         fallback = tool_name(np_compat_registered_tool(mgr));
 
@@ -242,7 +244,7 @@ static int get_compat_tools(uintptr_t request, uintptr_t response) {
         if (!offered(tool, platforms, bypass)) continue;
 
         const char *name = tool_name(tool);
-        if (!name) continue;
+        if (!name || !np_compat_tool_allowed(name, appid)) continue;
 
         int32_t prio = *(const int32_t *)(tool + np_compat_tool_off(COMPAT_TOOL_PRIORITY_OFF));
         pb_tool(&w, RESP_TOOLS, name,
@@ -317,6 +319,7 @@ static int specify_compat_tool(uintptr_t request, uintptr_t response) {
         return RESULT_FAIL;
     }
 
+    if (!np_compat_tool_allowed(tool, appid)) return RESULT_FAIL;
     np_compat_map_tool(mgr, appid, tool);
     NP_LOG("compatsvc: app %u now maps to %s", appid, *tool ? tool : "its default");
     return RESULT_OK;

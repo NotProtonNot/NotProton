@@ -32,14 +32,74 @@ np_macho_has_arch() {
   return 1
 }
 
-[ "${1-}" != getcompatpath ] || { printf '%s\n' "${2-}"; exit 0; }
+case ${1-} in
+  getcompatpath|getnativepath) printf '%s\n' "${2-}"; exit 0 ;;
+esac
+
+np_port_error() {
+  np_say "$np_port: $*"
+  printf '%s: %s\n' "$np_port" "$*" >&2
+  exit 1
+}
 
 np_say "=== $(date): native launch of ${STEAM_COMPAT_APP_ID:-unknown} ==="
 
-# Steam passes the manifest's verb before the game's command.
-case ${1-} in
-  run|waitforexitandrun) shift ;;
+# The last part of the tool name is the plugin ID without NOTPROTON_.
+np_dir=${0%/*}
+np_dir=${np_dir%/.}
+np_port=""
+case $np_dir in
+  */np-native/np-port-*)
+    np_port=${np_dir##*/}
+    case ${1-} in run|waitforexitandrun|waitforexit) shift ;; *) exit 0 ;; esac
+    np_path=$(printf '%s' "${1-}" | tr '\134' '/')
+    case /$np_path in
+      */_CommonRedist/*|*/legacycompat/*) exit 0 ;;
+      *.[Ee][Xx][Ee]) shift ;;
+      *) exit 0 ;;
+    esac
+    ;;
+  *) case ${1-} in run|waitforexitandrun) shift ;; esac ;;
 esac
+
+# np-conf-reader
+
+np_rest=${NOTPROTON_PLUGIN_LIBS-}
+if [ -n "$np_port$np_rest" ]; then
+  np_conf_feat_table=$(np_conf_normalise "$HOME/Library/Application Support/notproton/plugins" "" plugin "$np_config/plugins" 2>/dev/null) ||
+    np_conf_feat_table=""
+fi
+
+if [ -n "$np_port" ]; then
+  np_key=NOTPROTON_${np_port##*-}
+  np_target=$(np_conf_value "$np_conf_feat_table" "$np_key" native_port)
+  [ -n "$np_target" ] || np_port_error "Check $np_key in the plugins folder and restart Steam."
+  np_real=$(np_conf_value "$np_conf_feat_table" "$np_key" pass_paths)
+  np_game=${STEAM_COMPAT_INSTALL_PATH-}
+  if [ -z "$np_game" ]; then
+    np_game=$(dirname "$np_path")
+    # Steam can start a launcher one folder below the game executable.
+    if [ -n "$np_real" ] && [ ! -f "$np_game/$np_real" ] && [ -f "$np_game/../$np_real" ]; then
+      np_game=$np_game/..
+    fi
+  fi
+  CDPATH="" cd "$np_game" || np_port_error "Cannot open the game folder at $np_game."
+  np_game=$PWD
+  # shellcheck disable=SC2088,SC2016
+  case $np_target in
+    /*|"~/"*|'$HOME/'*) np_target=$(np_home_path "$np_target") ;;
+    *) np_target=$np_game/$np_target ;;
+  esac
+  if [ ! -x "$np_target" ]; then
+    np_port_error "Missing or non-executable target at $np_target. Check native_port in $np_key."
+  fi
+
+  if [ -n "$np_real" ]; then
+    [ -f "$np_game/$np_real" ] || np_port_error "Cannot find $np_game/$np_real. Check the game installation."
+    set -- "$np_game/$np_real" "$np_game" "$@"
+  fi
+  set -- "$np_target" "$@"
+fi
 
 # Steam's Stop can't kill a game started through open.
 np_open=""
@@ -54,6 +114,8 @@ case ${1-} in
       case "$np_app" in (/System/*) np_exe="" ;; esac
       if [ -n "$np_exe" ] && [ -x "$np_app/Contents/MacOS/$np_exe" ]; then
         set -- "$np_app/Contents/MacOS/$np_exe" "$@"
+      elif [ -n "$np_port" ]; then
+        np_port_error "Cannot find the bundle executable in $np_app."
       else
         np_open=$np_app
       fi
@@ -91,25 +153,24 @@ if [ -z "$np_open" ] && [ -f "${1-}" ]; then
     [ "$np_a" = x86_64 ] || [ "$np_a" = "$np_native" ] || continue
     if np_macho_has_arch "$1" "$np_a"; then np_arch=$np_a; break; fi
   done
+elif [ -n "$np_port" ]; then
+  np_port_error "Expected an executable or .app at $1."
 fi
 
-# np-conf-reader
-
-np_conf_feat_table=$(np_conf_normalise "$HOME/Library/Application Support/notproton/plugins" "" plugin "$np_config/plugins" 2>/dev/null) ||
-  np_conf_feat_table=""
-np_owned=$(
-  np_conf_ids "$np_conf_feat_table" | while IFS= read -r np_id; do
-    [ "$(np_conf_value "$np_conf_feat_table" "$np_id" inject)" = 1 ] || continue
-    np_conf_values "$np_conf_feat_table" "$np_id" requires | while IFS= read -r np_req; do
-      np_home_path "$np_req"
-      echo
-    done
+np_owned=${np_rest:+$(
+  printf '%s\n' "$np_conf_feat_table" | awk -F'\t' '
+    $2 == "native_port" { port[$1] = 1 }
+    $2 == "inject" && $3 == "1" { inject[$1] = 1 }
+    $2 == "requires" { owner[++n] = $1; path[n] = $3 }
+    END { for (i = 1; i <= n; i++) if (inject[owner[i]] && !port[owner[i]]) print path[i] }
+  ' | while IFS= read -r np_req; do
+    np_home_path "$np_req"
+    echo
   done
-)
+)}
 
 # dyld kills the game over an inserted library it can't load, so those are left out.
 np_plugins=""
-np_rest=${NOTPROTON_PLUGIN_LIBS-}
 while [ -n "$np_rest" ]; do
   np_lib=${np_rest%%:*}
   case "$np_rest" in (*:*) np_rest=${np_rest#*:} ;; (*) np_rest="" ;; esac

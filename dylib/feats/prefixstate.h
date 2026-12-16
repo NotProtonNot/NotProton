@@ -34,6 +34,10 @@ typedef struct {
     char app[PATH_MAX];
 } np_prefix_state_t;
 
+// Visit the games installed in Steam's libraries. The callback returns zero to stop.
+void np_steam_installs(const char *steam_root,
+                       int (*visit)(const char *appid, const char *dir, void *ctx), void *ctx);
+
 // Fills `st` for `appid` as `tool` would run it.
 void np_prefix_state(uint32_t appid, const char *tool, const np_prefix_roots_t *roots,
                      np_prefix_state_t *st);

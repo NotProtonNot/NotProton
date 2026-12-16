@@ -61,6 +61,9 @@ typedef struct {
 // Returns 0 unless it has a label and a file below the shortcut's folder.
 int np_conf_launch(const char *v, np_conf_launch_t *out);
 
+// Match any present pattern under dir. With no patterns, return if_absent.
+int np_conf_present(const np_conf_rec_t *rec, const char *dir, int if_absent);
+
 // Keep in sync with np_feat_for_tool in compat_run.sh.
 int np_conf_for_tool(const np_conf_rec_t *list, int count, int r, const char *tool, const char *flavor);
 

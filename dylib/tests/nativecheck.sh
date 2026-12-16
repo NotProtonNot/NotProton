@@ -33,6 +33,7 @@ for l in p1 p2 p gone arm x86; do
   printf '[NOTPROTON_%s]\nlabel = %s\ninject = 1\nrequires = %s\n\n' "$(echo "$l" | tr "[:lower:]" "[:upper:]")" "$l" "$L/$l.dylib"
 done > "$plugins/50-test.conf"
 printf '[NOTPROTON_ENVONLY]\nlabel = Env only\nrequires = %s\n' "$L/o.dylib" > "$plugins/60-env.conf"
+printf '[NOTPROTON_PORT]\nlabel = Port\nnative_port = Game.app\ninject = 1\nrequires = %s\n' "$L/o.dylib" > "$plugins/61-port.conf"
 
 run() {
   env -i PATH="$PATH" HOME="$work/home" NP_TEST_OUT="$work/got" \
@@ -224,6 +225,87 @@ ok "arch goes through it too, with the insert left on arch's -e" \
 bundle Odd.app '' '' -novid >/dev/null
 ok "a bundle that is opened skips it, LaunchServices already makes the game its own" "$(owned)" ""
 rm -f "$own"
+
+# Register ports in the fixture home, then run the actual tool links.
+register=${2:-out/compatcheck}
+steam="$W/home/Library/Application Support/Steam"
+native="$steam/compatibilitytools.d/np-native"
+apps="$W/External [SSD]/steamapps"
+game="$apps/common/Player's Game"
+xdg="$W/home/.config/notproton/plugins"
+mkdir -p "$steam/steamapps" "$game/One Mod" "$xdg"
+printf '"path" "%s"\n' "${apps%/*}" > "$steam/steamapps/libraryfolders.vdf"
+printf '"installdir" "%s"\n' "${game##*/}" > "$apps/appmanifest_43.acf"
+cp examples/plugins/40-ultrakill.conf "$plugins/"
+cat > "$xdg/ports.conf" <<'CONF'
+[NOTPROTON_MOD]
+label = Shared engine
+present = */gameinfo.txt
+native_port = $(touch BAD).sh
+
+[NOTPROTON_OTHER]
+label = Different game
+apps = 44
+present = */gameinfo.txt
+native_port = launch.sh
+
+[NOTPROTON_EXTERNAL]
+label = External
+native_port = ~/Game.app/
+pass_paths = Game.bin
+CONF
+touch "$game/One Mod/gameinfo.txt"
+"$register" --native-ports
+for path in "$native/np-port-43-OTHER" "$native/np-port-44-OTHER" "$native/np-port-43-MOD/compatibilitytool.vdf"; do
+  [ ! -e "$path" ] || ok "unexpected registration" "$path" "absent"
+done
+port() {
+  tool="$native/np-port-$1"
+  shift
+  rm -f "$work/got"
+  env -i PATH="$W/bin:$PATH" HOME="$W/home" NP_TEST_OUT="$W/got" STEAM_COMPAT_INSTALL_PATH="${install-$game}" \
+    SteamAppId="$appid" SteamGameId="${game_id:-$appid}" STEAM_DYLD_INSERT_LIBRARIES="$L/o.dylib" \
+    NOTPROTON_PLUGIN_LIBS="$L/p1.dylib" "$tool/./run" waitforexitandrun "$@"
+}
+
+# shellcheck disable=SC2016
+target='$(touch BAD).sh'
+cat > "$game/$target" <<'PORT'
+#!/bin/sh
+printf '<%s>\n' "$PWD" "$SteamAppId" "$SteamGameId" "$@" > "$NP_TEST_OUT"
+PORT
+chmod +x "$game/$target"
+appid=43
+game_id=12135177933039861980
+port 43-MOD hl2.exe -game "One Mod" "$target" '' 'a\b'
+ok "a mod keeps its folder, Steam IDs and literal arguments" "$(cat "$work/got")" \
+   "$(printf '<%s>\n' "$game" "$appid" "$game_id" -game 'One Mod' "$target" '' 'a\b')"
+[ ! -f "$game/BAD" ]
+rm "$game/One Mod/gameinfo.txt"
+"$register" --native-ports
+[ ! -e "$native/np-port-43-MOD" ] || ok "retire stale file match" present removed
+
+unset game_id
+appid=1229490
+cp -R "$W/Game.app" "$game/ULTRAKILL.app"
+mv "$game" "$W/Moved Game"
+game="$W/Moved Game"
+port 1229490-ULTRAKILL 'C:\old\Launcher.EXE' -novid
+ok "the example follows a moved game and keeps the overlay and plugins" "$(cat "$work/got")" "-novid|$L/o.dylib:$L/p1.dylib"
+port 1229490-ULTRAKILL legacycompat/iscriptevaluator.exe
+[ ! -f "$work/got" ] || ok "skip Steam helpers" ran skipped
+mv "$game/ULTRAKILL.app" "$W/home/Game.app"
+if port 1229490-ULTRAKILL Game.exe 2>"$work/error"; then ok "missing port" ran failed; fi
+grep -Fq "$game/ULTRAKILL.app" "$work/error"
+
+mkdir "$game/launcher"
+touch "$game/Game.bin"
+install="" port any-EXTERNAL "$game/launcher/Launcher.exe" -novid
+ok "the external port gets the root file and directory before launch options" "$(cat "$work/got")" \
+   "$game/Game.bin $game -novid|$L/o.dylib:$L/p1.dylib"
+rm "$xdg/ports.conf"
+if port any-EXTERNAL Game.exe 2>"$work/error"; then ok "removed plugin" ran failed; fi
+grep -q 'NOTPROTON_EXTERNAL' "$work/error"
 
 [ "$failures" -eq 0 ] || exit 1
 echo "==> nativecheck: the shim joins the lists, skips plugins it cannot load, and runs a bundle"

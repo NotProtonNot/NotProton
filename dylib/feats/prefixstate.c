@@ -2,6 +2,7 @@
 // (prefix_machine, notproton-build) so the page can say what a launch would say.
 #include "prefixstate.h"
 
+#include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <sys/file.h>
@@ -87,6 +88,43 @@ static void read_libraries(const char *steam_root, libraries_t *libs) {
     }
     // A missing or empty file still means the default library, as in PrefixStore.
     if (libs->count == 0) add_library(libs, steam_root);
+}
+
+void np_steam_installs(const char *steam_root,
+                       int (*visit)(const char *appid, const char *dir, void *ctx), void *ctx) {
+    libraries_t libs;
+    read_libraries(steam_root, &libs);
+    for (int i = 0; i < libs.count; i++) {
+        char apps[PATH_MAX], path[PATH_MAX];
+        if (snprintf(apps, sizeof apps, "%s/steamapps", libs.paths[i]) >= (int)sizeof apps) continue;
+        DIR *d = opendir(apps);
+        if (!d) continue;
+        struct dirent *e;
+        while ((e = readdir(d))) {
+            char id[11];
+            int end = 0;
+            sscanf(e->d_name, "appmanifest_%10[0-9].acf%n", id, &end);
+            if (!end || e->d_name[end] || id[0] == '0' || strtoull(id, NULL, 10) > UINT32_MAX
+                || snprintf(path, sizeof path, "%s/%s", apps, e->d_name) >= (int)sizeof path
+                || (e->d_type != DT_REG && !is_file(path))) continue;
+            FILE *f = fopen(path, "r");
+            if (!f) continue;
+            char line[LINE_MAX_LEN], key[FIELD_MAX], dir[PATH_MAX];
+            int more = 1;
+            while (fgets(line, sizeof line, f)) {
+                const char *rest = vdf_token(line, key, sizeof key);
+                if (!rest || strcmp(key, "installdir")) continue;
+                if (vdf_token(rest, dir, sizeof dir) && *dir && !strchr(dir, '/') && strcmp(dir, ".")
+                    && strcmp(dir, "..") && snprintf(path, sizeof path, "%s/common/%s", apps, dir) < (int)sizeof path
+                    && is_dir(path))
+                    more = visit(id, path, ctx);
+                break;
+            }
+            fclose(f);
+            if (!more) { closedir(d); return; }
+        }
+        closedir(d);
+    }
 }
 
 // compatdata/<appid> of the library holding the game. A shortcut has no manifest,
