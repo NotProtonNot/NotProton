@@ -1102,7 +1102,9 @@ requires = $work/lib/libMFXSwitchRuntime.dylib
 inject = 1
 EOF
 out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH_DEFAULT=1)
-ok "an enabled MFXSwitch plugin takes priority" "$(line "$out" 2)" "$work/lib/libMFXSwitchRuntime.dylib"
+ok "the default provider overrides an enabled MFXSwitch plugin" "$(line "$out" 2)" "$provider"
+out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH_DEFAULT=1 NOTPROTON_MFXSWITCH=0)
+ok "opting out leaves the enabled plugin alone" "$(line "$out" 2)" "$work/lib/libMFXSwitchRuntime.dylib"
 reset
 out=$(run verb=run)
 ok "setup commands do not load MFXSwitch" "$(line "$out" 2)" ""

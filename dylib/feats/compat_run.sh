@@ -671,16 +671,29 @@ np_mfxswitch() {
   case "$np_mfx_lib" in (*:*|*'
 '*) return 1 ;; esac
   [ -f "$np_mfx_lib" ] && [ -r "$np_mfx_lib" ] && [ "$np_mfx_lib" -ef "$np_mfx_path" ] || return 1
-  # An explicit provider (including the older FSR4Mac plugin) takes priority.
-  case ":$2:${STEAM_DYLD_INSERT_LIBRARIES-}:" in
-    (*":$np_mfx_lib:"*|*/libfsr4hook.dylib:*|*/libMFXSwitch.dylib:*|*/libMFXSwitchHost.dylib:*|\
-     */libMFXSwitchProvider.dylib:*|*/libMFXSwitchRuntime.dylib:*) return 1 ;;
-  esac
   if [ -n "$1" ]; then
     np_macho_has_arch "$np_mfx_lib" "$1"
   else
     np_macho_has_arch "$np_mfx_lib" arm64 || np_macho_has_arch "$np_mfx_lib" x86_64
   fi
+}
+
+np_mfx_in_overlay() {
+  # Leave libraries supplied outside the plugin system alone.
+  np_mfx_rest=${STEAM_DYLD_INSERT_LIBRARIES-}
+  while [ -n "$np_mfx_rest" ]; do
+    if np_mfx_plugin "${np_mfx_rest%%:*}"; then return 0; fi
+    case "$np_mfx_rest" in (*:*) np_mfx_rest=${np_mfx_rest#*:} ;; (*) break ;; esac
+  done
+  return 1
+}
+
+np_mfx_plugin() {
+  case "$1" in
+    (*/libfsr4hook.dylib|*/libMFXSwitch.dylib|*/libMFXSwitchHost.dylib|\
+     */libMFXSwitchProvider.dylib|*/libMFXSwitchRuntime.dylib) return 0 ;;
+  esac
+  [ "$1" -ef "$np_mfx_lib" ]
 }
 
 # Keep in sync with np_conf_home_path in conf.c.
@@ -4097,6 +4110,14 @@ $(np_feat_lower "$np_feat_name")
   done
 }
 np_feat_dylibs=""
+if [ "${verb-}" = waitforexitandrun ] && np_mfxswitch "$np_feat_arch"; then
+  if ! np_mfx_in_overlay; then
+    np_feat_dylibs=$np_mfx_lib
+    np_feat_log "MFXSwitch will be loaded from $np_mfx_lib"
+  fi
+else
+  np_mfx_lib=""
+fi
 np_feat_envs=""
 np_feat_patches=""
 np_feat_windlls=""
@@ -4183,6 +4204,9 @@ while IFS= read -r np_feat_key; do
     np_feat_lib=$(np_feat_requires "$np_feat_key")
     if [ ! -f "$np_feat_lib" ]; then
       np_feat_log "$np_feat_key is skipped as it asks to load a dylib but doesn't name one"
+    elif [ -n "$np_mfx_lib" ] && np_mfx_plugin "$np_feat_lib"; then
+      np_feat_log "$np_feat_key is skipped in favor of the default MFXSwitch provider"
+      continue
     elif np_pe_file "$np_feat_lib"; then
       np_feat_windll "$np_feat_key" "${1:-}"
     elif [ "${np_feat_lib#*:}" != "$np_feat_lib" ]; then
@@ -4306,10 +4330,6 @@ NP_FEAT_LIST
 
 # Only a game launch carries the game's plugin switches.
 if [ "${verb-}" = waitforexitandrun ]; then
-  if np_mfxswitch "$np_feat_arch" "$np_feat_dylibs"; then
-    np_feat_dylibs="${np_feat_dylibs:+$np_feat_dylibs:}$np_mfx_lib"
-    np_feat_log "MFXSwitch will be loaded from $np_mfx_lib"
-  fi
   np_feat_unstage system32
   np_feat_unstage syswow64
   [ -z "$np_cache_dir" ] || np_cache_sweep

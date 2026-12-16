@@ -15,7 +15,7 @@ I further recommend going into Steam Settings - Compatibility and selecting the 
 
 If a game has a native macOS version as well as a Windows one, Steam will download the macOS version. To override this behavior, right click on the game, select Properties, select Compatibility. Enable 'Force the use of a specific Steam Play compatibility tool'. Select whichever version of CrossOver you want to do use. That will make Steam download the Windows version. Unchecking the 'Force the use...' box or selecting 'No Compatibility Tool' in the drop down list will revert to the macOS version of the game, with the specifics there varying based on your Steam version.
 
-If you have a default MFXSwitch v2 provider, NotProton automatically loads its `libMFXSwitchProvider.dylib` for CrossOver and **Native (with plugins)** games. No plugin is required. To opt out for one game, uncheck **Use the default MFXSwitch provider** in **Properties → Compatibility**. If you previously enabled the FSR4Mac plugin, turn it off to use the registered default.
+If you have a default MFXSwitch v2 provider, NotProton automatically loads its `libMFXSwitchProvider.dylib` for CrossOver and **Native (with plugins)** games. No plugin is required. To opt out for one game, uncheck **Use the default MFXSwitch provider** in **Properties → Compatibility**. The default provider takes priority over enabled MFXSwitch and FSR4Mac plugins. If you opt out or the provider is unavailable, those plugins still work as configured.
 
 **Valve Anti-Cheat is not supported.** Proton itself does not support VAC in Valve titles; Valve ships native Linux ports instead. VAC titles will launch in Insecure Mode and will not allow matchmaking. 
 

@@ -108,6 +108,15 @@ np_owned=$(
 )
 
 # dyld kills the game over an inserted library it can't load, so those are left out.
+np_inserts=${STEAM_DYLD_INSERT_LIBRARIES-}
+if np_mfxswitch "$np_arch"; then
+  if ! np_mfx_in_overlay; then
+    np_inserts="${np_inserts:+$np_inserts:}$np_mfx_lib"
+    np_say "MFXSwitch: $np_mfx_lib"
+  fi
+else
+  np_mfx_lib=""
+fi
 np_plugins=""
 np_rest=${NOTPROTON_PLUGIN_LIBS-}
 while [ -n "$np_rest" ]; do
@@ -118,6 +127,8 @@ while [ -n "$np_rest" ]; do
     np_say "skipped $np_lib, no installed plugin injects it"
   elif [ ! -f "$np_lib" ]; then
     np_say "skipped $np_lib, it is not there"
+  elif [ -n "$np_mfx_lib" ] && np_mfx_plugin "$np_lib"; then
+    np_say "skipped $np_lib in favor of the default MFXSwitch provider"
   elif [ -n "$np_arch" ] && ! np_macho_has_arch "$np_lib" "$np_arch"; then
     np_say "skipped $np_lib, it has no $np_arch code"
   else
@@ -125,11 +136,6 @@ while [ -n "$np_rest" ]; do
   fi
 done
 
-np_inserts=${STEAM_DYLD_INSERT_LIBRARIES-}
-if np_mfxswitch "$np_arch" "$np_plugins"; then
-  np_inserts="${np_inserts:+$np_inserts:}$np_mfx_lib"
-  np_say "MFXSwitch: $np_mfx_lib"
-fi
 [ -z "$np_plugins" ] || np_inserts="${np_inserts:+$np_inserts:}$np_plugins"
 np_say "overlay: ${STEAM_DYLD_INSERT_LIBRARIES:-none}"
 np_say "plugins: ${np_plugins:-none}"
