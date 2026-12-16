@@ -682,16 +682,6 @@ np_mfxswitch() {
   fi
 }
 
-np_mfx_in_overlay() {
-  # Leave libraries supplied outside the plugin system alone.
-  np_mfx_rest=${STEAM_DYLD_INSERT_LIBRARIES-}
-  while [ -n "$np_mfx_rest" ]; do
-    [ "${np_mfx_rest%%:*}" -ef "$np_mfx_lib" ] && return 0
-    case "$np_mfx_rest" in (*:*) np_mfx_rest=${np_mfx_rest#*:} ;; (*) break ;; esac
-  done
-  return 1
-}
-
 # Keep in sync with np_conf_home_path in conf.c.
 np_home_path() {
   # shellcheck disable=SC2088,SC2016
@@ -4107,10 +4097,8 @@ $(np_feat_lower "$np_feat_name")
 }
 np_feat_dylibs=""
 if [ "${verb-}" = waitforexitandrun ] && np_mfxswitch "$np_feat_arch"; then
-  if ! np_mfx_in_overlay; then
-    np_feat_dylibs=$np_mfx_lib
-    np_feat_log "MFXSwitch will be loaded from $np_mfx_lib"
-  fi
+  np_feat_dylibs=$np_mfx_lib
+  np_feat_log "MFXSwitch will be loaded from $np_mfx_lib"
 else
   np_mfx_lib=""
 fi

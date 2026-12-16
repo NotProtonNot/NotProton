@@ -54,8 +54,6 @@ printf '[NOTPROTON_FSR4_MAC_EXTRA]\nlabel = Other\ninject = 1\nrequires = %s\n' 
 ok "an unrelated ID can still use the old filename" "$(run '' "$L/libfsr4hook.dylib")" "$L/p.dylib:$L/libfsr4hook.dylib"
 ok "the provider replaces the old hook and its own alias, keeping other plugins" \
    "$(run "$L/o.dylib" "$L/renamed.dylib:$L/p1.dylib:$L/p.dylib")" "$L/o.dylib:$L/p.dylib:$L/p1.dylib"
-ok "a provider already in the overlay also supersedes the plugin" \
-   "$(run "$L/p.dylib" "$L/renamed.dylib:$L/p1.dylib")" "$L/p.dylib:$L/p1.dylib"
 rm "$registry/example/lib/libMFXSwitchProvider.dylib"
 ok "a missing provider does not revive the retired hook" "$(run '' "$L/renamed.dylib")" ""
 

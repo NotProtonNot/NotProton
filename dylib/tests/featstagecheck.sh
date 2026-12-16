@@ -1120,8 +1120,6 @@ out=$(run verb=run)
 ok "setup commands do not load MFXSwitch" "$(line "$out" 2)" ""
 out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH=0)
 ok "per-game opt-out" "$(line "$out" 2)" ""
-out=$(run verb=waitforexitandrun STEAM_DYLD_INSERT_LIBRARIES="$provider")
-ok "a library already in the overlay list is not added twice" "$(line "$out" 2)" ""
 touch "$work/steam/npload.so"
 out=$(run verb=waitforexitandrun wine_unix=aarch64-unix prefix_steam="$work/steam")
 ok "FEX gets the resolved library" "$(line "$out" 3)" "NOTPROTON_PLUGIN_LIBS=$provider"

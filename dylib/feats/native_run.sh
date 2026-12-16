@@ -99,10 +99,8 @@ np_conf_feat_table=$(np_conf_normalise "$HOME/Library/Application Support/notpro
   np_conf_feat_table=""
 np_inserts=${STEAM_DYLD_INSERT_LIBRARIES-}
 if np_mfxswitch "$np_arch"; then
-  if ! np_mfx_in_overlay; then
-    np_inserts="${np_inserts:+$np_inserts:}$np_mfx_lib"
-    np_say "MFXSwitch: $np_mfx_lib"
-  fi
+  np_inserts="${np_inserts:+$np_inserts:}$np_mfx_lib"
+  np_say "MFXSwitch: $np_mfx_lib"
 else
   np_mfx_lib=""
 fi
