@@ -26,11 +26,25 @@ TARGET=aarch64-unknown-none-elf
 LD=/opt/homebrew/bin/ld.lld
 OBJCOPY=/opt/homebrew/opt/llvm/bin/llvm-objcopy
 
+# ARM64EC reserves these, x64 code called from the detour clobbers them
 "$CC" -target "$TARGET" -c -Os -ffreestanding -fno-stack-protector \
   -fno-asynchronous-unwind-tables -mgeneral-regs-only -ffixed-x18 \
+  -ffixed-x13 -ffixed-x14 -ffixed-x23 -ffixed-x24 -ffixed-x28 \
   -DNP_PLUGINS "-DGUEST_SITE=$NP_GUEST_SITE" detour.c -o detour64_c.o
 "$CC" -target "$TARGET" -c -x assembler-with-cpp shim64.S -o shim64.o \
   "-DLOAD_PATH_1=$NP_LOAD_PATH_1" "-DLOAD_PATH_2=$NP_LOAD_PATH_2"
+
+OBJDUMP=/opt/homebrew/opt/llvm/bin/llvm-objdump
+for check in "detour64_c.o 13|14|23|24|28" "shim64.o 23|24|28"; do
+  obj=${check% *}
+  hits=$("$OBJDUMP" -d --no-show-raw-insn "$obj" | grep -E '^ +[0-9a-f]+:' \
+    | grep -E "\\b[xw](${check#* })\\b" || true)
+  if [ -n "$hits" ]; then
+    echo "error: $obj uses a register ARM64EC reserves:" >&2
+    echo "$hits" >&2
+    exit 1
+  fi
+done
 
 "$LD" -T link64.ld -e shim_entry64 shim64.o detour64_c.o -o detour64_linked.elf \
   "--defsym=CAVE_VA=$NP_PAYLOAD_VA" \
