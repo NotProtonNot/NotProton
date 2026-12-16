@@ -108,9 +108,6 @@ else
 fi
 np_owned=$(
   np_conf_ids "$np_conf_feat_table" | while IFS= read -r np_id; do
-    if [ -n "$np_mfx_lib" ]; then
-      case " $np_mfx_suppressed " in (*" $np_id "*) continue ;; esac
-    fi
     [ "$(np_conf_value "$np_conf_feat_table" "$np_id" inject)" = 1 ] || continue
     np_conf_values "$np_conf_feat_table" "$np_id" requires | while IFS= read -r np_req; do
       np_home_path "$np_req"

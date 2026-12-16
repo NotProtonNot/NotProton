@@ -57,7 +57,7 @@ ok "the provider replaces the old hook and its own alias, keeping other plugins"
 ok "a provider already in the overlay also supersedes the plugin" \
    "$(run "$L/p.dylib" "$L/renamed.dylib:$L/p1.dylib")" "$L/p.dylib:$L/p1.dylib"
 rm "$registry/example/lib/libMFXSwitchProvider.dylib"
-ok "without a provider the enabled hook still loads" "$(run '' "$L/renamed.dylib")" "$L/renamed.dylib"
+ok "a missing provider does not revive the retired hook" "$(run '' "$L/renamed.dylib")" ""
 
 ok "a script game sees the overlay and the plugins" \
    "$(run "$L/o.dylib" "$L/p1.dylib:$L/p2.dylib")" "$L/o.dylib:$L/p1.dylib:$L/p2.dylib"

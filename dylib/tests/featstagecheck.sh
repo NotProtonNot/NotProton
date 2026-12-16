@@ -11,7 +11,6 @@ conf=$(awk '/^np_conf_normalise\(\) \(/ { f = 1 }
             g && /^}$/ { exit }' "$SRC")
 block=$(sed -n '/^shortcut_game_id() {/,/^}$/p; /^np_feat_dir=/,/^np_feat_list=/p; /^np_env_reserved() {/,/^}$/p
                 /^np_clone() {/,/^# A variant can bring/p
-                /^np_feat_arch=arm64$/,/^fi$/p
                 /^stage_step="plugins"$/,/^game_cwd=/p' "$SRC")
 case "$conf$block" in
   *np_conf_normalise*np_env_reserved*np_feat_stage*np_feat_over*np_plugin_host*) ;;
@@ -1114,8 +1113,8 @@ out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH_DEFAULT=1 NOTPROTON_FSR4_MA
 ok "suppress exact plugin IDs, regardless of filename" "$(line "$out" 2)" "$provider:$work/lib/libMFXSwitchRuntime.dylib"
 ok "suppressed plugins contribute no environment" "$(line "$out" 3)" ""
 out=$(run verb=waitforexitandrun NOTPROTON_MFXSWITCH_DEFAULT=1 NOTPROTON_MFXSWITCH=0)
-ok "opting out leaves the enabled plugin alone" "$(line "$out" 2)" "$work/lib/feat.dylib"
-ok "opting out restores the plugin environment" "$(line "$out" 3)" "OLD_PLUGIN=1"
+ok "opting out does not revive the retired plugin" "$(line "$out" 2)" ""
+ok "opting out keeps the retired plugin environment out" "$(line "$out" 3)" ""
 reset
 out=$(run verb=run)
 ok "setup commands do not load MFXSwitch" "$(line "$out" 2)" ""

@@ -631,10 +631,15 @@ static const char *conf_admit(conf_seen_t *seen, const char *id) {
     return NULL;
 }
 
+// Retired plugins. Keep in sync with np_conf_normalise in compat_run.sh.
+static int conf_suppressed(const char *id) {
+    return !strcmp(id, "NOTPROTON_FSR4_MAC") || !strcmp(id, "NOTPROTON_MFXSWITCH_DEFAULT");
+}
+
 static void conf_emit(np_conf_rec_t *rec, np_conf_kind kind, const char *code,
                       const char *detail, const np_conf_sink_t *sink, void *ctx,
                       conf_seen_t *seen) {
-    if (*rec->id) {
+    if (*rec->id && !(kind == NP_CONF_PLUGIN && conf_suppressed(rec->id))) {
         if (!code) code = conf_schema(rec, kind, &detail);
         if (!code && (code = conf_admit(seen, rec->id))) detail = NULL;
         if (!code && sink->record) code = sink->record(rec, ctx, &detail);

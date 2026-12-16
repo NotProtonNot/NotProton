@@ -620,6 +620,9 @@ NOTPROTON_AFTER_EMPTY	label	After
 == plugins/95-after-long-line.conf
 NOTPROTON_AFTER_LONG	label	After
 
+== plugins/96-retired.conf
+NOTPROTON_FSR4_MAC_EXTRA	label	Unrelated
+
 == variants/10-group.conf
 dxmt-mine	label	My DXMT build
 dxmt-mine	variant	DXMT

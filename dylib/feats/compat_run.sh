@@ -559,7 +559,10 @@ NP_CONF_NAMES
     split("", cnt); split("", first)
   }
   function flush(   i, c) {
-    if (id == "") { reset(); return }
+    # Retired plugins. Keep in sync with conf_suppressed in conf.c.
+    if (id == "" || (kind == "plugin" && (id == "NOTPROTON_FSR4_MAC" || id == "NOTPROTON_MFXSWITCH_DEFAULT"))) {
+      reset(); return
+    }
     c = code
     if (c == "") { detail = ""; c = schema() }
     if (c == "") {
@@ -663,7 +666,6 @@ shortcut_game_id() {
 
 # FSR4Mac 5.0 beta 1 looks for np_mfxswitch() and the name of the plugin
 # library it replaces (libMFXSwitchRuntime.dylib) in the installed script.
-np_mfx_suppressed="NOTPROTON_FSR4_MAC NOTPROTON_MFXSWITCH_DEFAULT"
 np_mfxswitch() {
   [ "${NOTPROTON_MFXSWITCH-}" != 0 ] || return 1
   np_mfx_default="$HOME/Library/Application Support/MFXSwitch/default"
@@ -1819,14 +1821,6 @@ else
   export ROSETTA_ADVERTISE_AVX="${ROSETTA_ADVERTISE_AVX:-1}"
 fi
 
-
-np_feat_arch=arm64
-[ "${wine_unix##*/}" != x86_64-unix ] || np_feat_arch=x86_64
-if [ "${verb-}" = waitforexitandrun ] && np_mfxswitch "$np_feat_arch"; then
-  np_feat_skipped="$np_feat_skipped $np_mfx_suppressed"
-else
-  np_mfx_lib=""
-fi
 
 np_feat_variants=""
 [ "$verb" = prepare-template ] || np_feat_pick_variants
@@ -4001,6 +3995,8 @@ open_pid=""
 trap terminate TERM INT HUP
 
 stage_step="plugins"
+np_feat_arch=arm64
+[ "${wine_unix##*/}" != x86_64-unix ] || np_feat_arch=x86_64
 np_feat_builtin() {
   [ "$(dd if="$1" bs=1 skip=64 count=16 2>/dev/null)" = "Wine builtin DLL" ]
 }
@@ -4110,9 +4106,13 @@ $(np_feat_lower "$np_feat_name")
   done
 }
 np_feat_dylibs=""
-if [ -n "$np_mfx_lib" ] && ! np_mfx_in_overlay; then
-  np_feat_dylibs=$np_mfx_lib
-  np_feat_log "MFXSwitch will be loaded from $np_mfx_lib"
+if [ "${verb-}" = waitforexitandrun ] && np_mfxswitch "$np_feat_arch"; then
+  if ! np_mfx_in_overlay; then
+    np_feat_dylibs=$np_mfx_lib
+    np_feat_log "MFXSwitch will be loaded from $np_mfx_lib"
+  fi
+else
+  np_mfx_lib=""
 fi
 np_feat_envs=""
 np_feat_patches=""

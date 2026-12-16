@@ -10,8 +10,7 @@ for (const form of Object.keys(FORMS)) {
   const { render: P, written } = panel(emit, form);
   const t = runner(form);
   {
-    const ids = ['NOTPROTON_FSR4_MAC', 'NOTPROTON_MFXSWITCH_DEFAULT', 'NOTPROTON_FSR4_MAC_EXTRA'];
-    const g = liveList(JSON.stringify(ids.map(k => ({ k, l: k, on: '1', off: '', d: '', cw: ['*'], rq: '/' + k, ar: 3 }))), ['np-native']);
+    const g = liveList('[]', ['np-native']);
     const p = panel(emit, form, g, { fexTools: ['notproton-fex'] });
     const row = (opts = '', strCompatToolName = 'notproton') =>
       walk(p.render({ details: details(opts, { strCompatToolName }) }))
@@ -26,17 +25,7 @@ for (const form of Object.keys(FORMS)) {
     t.ok(off === 'NOTPROTON_MFXSWITCH=0 %command%' && !row(off).checked, 'opt out for this game');
     row(off).onChange(true);
     t.ok(!p.written.at(-1).opts.includes('NOTPROTON_MFXSWITCH'), 'opting back in removes the override');
-    const shown = (tool, opts = '') => walk(p.render({ details: details(opts, { strCompatToolName: tool }) }))
-      .filter(x => ids.includes(x.props?.label)).map(x => x.props.label);
-    for (const tool of ['notproton', 'np-native']) {
-      t.ok(shown(tool).join() === ids[2], tool + ' hides only the two suppressed IDs');
-      t.ok(shown(tool, off).length === 3, tool + ' restores the plugins on opt-out');
-    }
-    p.written.length = 0;
-    p.pick(details('NOTPROTON_FSR4_MAC=1 %command%'), 'np-native');
-    t.ok(!p.written.length, 'switching to native leaves a suppressed plugin dormant');
     g.MSCXLive.mfx = 0;
-    t.ok(shown('notproton').length === 3, 'without a provider the plugin rows return');
     t.ok(!row(off), 'removing the default hides even a saved opt-out');
   }
   const nodes = opts => walk(P({ details: details(opts + ' %command%') }));
