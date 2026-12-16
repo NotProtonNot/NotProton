@@ -173,10 +173,10 @@ function check(file, name, t) {
   const lit = press({ active: true });
   t(same(press().calls, [['notprotonWindows', null, true]]) && same(lit.calls, [['notprotonWindows', null, false]]),
     'a click toggles the Windows button');
-  t(lit.node.p.className === 'box on' && press().node.p.className === 'box' &&
+  t(lit.node.p.className === 'box on npWindowsFilter' && press().node.p.className === 'box npWindowsFilter' &&
     lit.node.p.children[1].type === 'Windows' && lit.node.p.nDelayShowMS === 240 &&
     lit.node.p.children[0].type === 'style' &&
-    lit.node.p.children[0].p.children === '.box .SVGIcon_WindowsLogo{width:13px;height:13px}.box .SVGIcon_WindowsLogo rect{fill:inherit}' &&
+    lit.node.p.children[0].p.children === '.npWindowsFilter .SVGIcon_WindowsLogo{width:13px;height:13px}.npWindowsFilter .SVGIcon_WindowsLogo rect{fill:inherit}' &&
     lit.node.p.toolTipContent === 'Show only games that run on Windows and do not have a macOS version',
     "the Windows button looks and times like Steam's Apple button");
   t(press({ disabled: true }).calls.length === 0, 'a disabled Windows button does nothing');

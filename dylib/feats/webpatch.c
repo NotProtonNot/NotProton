@@ -2710,11 +2710,10 @@ static const np_gate_t g_fixes[] = {
 #define NP_WINDOWS_BUTTON \
     NP_C1 "&&!" NP_C4 "&&" NP_C11 ".Xz0&&(0," NP_C2 ".jsxs)(" NP_C3 ".he,{direction:\"top\",nDelayShowMS:240," \
     "toolTipContent:" NP_LIBRARY_WINDOWS_HINT ",className:(0," NP_C5 ".A)(" NP_C6 "().CheckboxWithImage," \
-    NP_C7 "&&" NP_C6 "().Disabled,npWindows&&" NP_C6 "().Active),onClick:()=>" NP_C7 \
+    NP_C7 "&&" NP_C6 "().Disabled,npWindows&&" NP_C6 "().Active,`npWindowsFilter`),onClick:()=>" NP_C7 \
     "||npStore.SelectCollectionsAppFilterOption(\"notprotonWindows\",null,!npWindows)," \
-    "children:[(0," NP_C2 ".jsx)(\"style\",{children:\".\"+" NP_C6 "().CheckboxWithImage+" \
-    "\" .SVGIcon_WindowsLogo{width:13px;height:13px}.\"+" NP_C6 "().CheckboxWithImage+" \
-    "\" .SVGIcon_WindowsLogo rect{fill:inherit}\"}),(0," NP_C2 ".jsx)(" NP_C11 ".Xz0,{})]})"
+    "children:[(0," NP_C2 ".jsx)(\"style\",{children:\".npWindowsFilter .SVGIcon_WindowsLogo{width:13px;height:13px}" \
+    ".npWindowsFilter .SVGIcon_WindowsLogo rect{fill:inherit}\"}),(0," NP_C2 ".jsx)(" NP_C11 ".Xz0,{})]})"
 
 static const np_gate_t g_library_filters[] = {
     // Library list and search
@@ -2757,10 +2756,9 @@ static const np_gate_t g_library_filters[] = {
 #define NP_WINDOWS_BUTTON_UI \
     NP_C1 "&&!" NP_C4 "&&globalThis.MSCXUI?.WindowsLogo&&(0," NP_C2 ".jsxs)(" NP_C3 ",{direction:`top`,nDelayShowMS:240," \
     "toolTipContent:" NP_LIBRARY_WINDOWS_HINT ",className:" NP_C5 "(`" NP_S1 "`," NP_C7 "&&`" NP_S2 "`," \
-    "npWindows&&`" NP_S3 "`),onClick:()=>" NP_C7 "||npStore.SelectCollectionsAppFilterOption(\"notprotonWindows\",null,!npWindows)," \
-    "children:[(0," NP_C2 ".jsx)(\"style\",{children:\".\"+`" NP_S1 "`+" \
-    "\" .SVGIcon_WindowsLogo{width:13px;height:13px}.\"+`" NP_S1 "`+" \
-    "\" .SVGIcon_WindowsLogo rect{fill:inherit}\"}),(0," NP_C2 ".jsx)(globalThis.MSCXUI.WindowsLogo,{})]})"
+    "npWindows&&`" NP_S3 "`,`npWindowsFilter`),onClick:()=>" NP_C7 "||npStore.SelectCollectionsAppFilterOption(\"notprotonWindows\",null,!npWindows)," \
+    "children:[(0," NP_C2 ".jsx)(\"style\",{children:\".npWindowsFilter .SVGIcon_WindowsLogo{width:13px;height:13px}" \
+    ".npWindowsFilter .SVGIcon_WindowsLogo rect{fill:inherit}\"}),(0," NP_C2 ".jsx)(globalThis.MSCXUI.WindowsLogo,{})]})"
 #define NP_PLATFORM_BUTTON_UI \
     NP_C1 "&&(0," NP_C2 ".jsxs)(" NP_C3 ",{direction:`top`,nDelayShowMS:240,toolTipContent:" NP_C12 "(" NP_C4 \
     "?`#GameList_View_Platform_Linux`:`#GameList_View_Platform_Apple`),className:" NP_C5 "(`" NP_S1 "`," NP_C7 \
