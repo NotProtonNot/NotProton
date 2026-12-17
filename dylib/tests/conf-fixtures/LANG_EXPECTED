@@ -39,3 +39,10 @@ NOTPROTON_ENV	label	Ambiente
 NOTPROTON_TWICE	label	Di nuovo
 NOTPROTON_GOOD	launch	Gioco = game.exe = --flag
 !	NOTPROTON_REASONLESS	bad-value:needed_for
+== 85-buttons/pt-BR.lang pt-br
+NOTPROTON_FOLDER	label	Pasta de mods
+NOTPROTON_FOLDER	button	Mostrar
+NOTPROTON_ROW	button	Mods
+NOTPROTON_ROW	button	Ajustes
+NOTPROTON_ROW	button	Guia
+NOTPROTON_PAIR	button	Mods
