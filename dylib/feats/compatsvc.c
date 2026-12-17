@@ -14,6 +14,7 @@
 
 #include "compatsvc.h"
 #include "compat.h"
+#include "conf.h"
 #include "defaults.h"
 #include "prefixstate.h"
 #include "webui.h"
@@ -551,7 +552,8 @@ static int open_prefix_log(uintptr_t request, uintptr_t response) {
 }
 
 // A plugin button's script, started in the background like a rebuild so it outlives the page.
-// It gets "button" and the app id, and the game's prefix, tool and program in its environment.
+// It gets "button", the app id, the row's id and the button's number from 0, and the game's
+// prefix, tool and program in its environment.
 #define PLUGIN_RUN_SCRIPT \
     "log=$1; shift; \"$0\" button \"$@\" >> \"$log\" 2>&1 < /dev/null &"
 
@@ -560,7 +562,7 @@ static int plugin_run(uintptr_t request, uintptr_t response) {
     uint32_t appid    = (has_bits & SPECIFY_HAS_APPID)
                       ? *(const uint32_t *)(request + SPECIFY_APPID_OFF) : 0;
     const char *what  = string_field(request + SPECIFY_TOOL_NAME_OFF), *target;
-    char script[PATH_MAX], app[16], log[PATH_MAX];
+    char script[PATH_MAX], app[16], log[PATH_MAX], row[NP_CONF_ID_MAX], num[2];
     (void)response;
     if (!appid || !np_pluginlaunch_script(appid, what, script, sizeof script, &target)) {
         NP_WARN("compatsvc: app %u has no button script for %s", appid, what ? what : "nothing");
@@ -571,13 +573,17 @@ static int plugin_run(uintptr_t request, uintptr_t response) {
     if (st.compatdata[0]) snprintf(log, sizeof log, "%s/notproton-run.log", st.compatdata);
     else snprintf(log, sizeof log, "/dev/null");
     snprintf(app, sizeof app, "%u", appid);
+    // np_pluginlaunch_script has checked that what is "ROW_ID\nINDEX".
+    const char *nl = strchr(what, '\n');
+    snprintf(row, sizeof row, "%.*s", (int)(nl - what), what);
+    snprintf(num, sizeof num, "%c", nl[1]);
     char env_app[32], env_data[PATH_MAX + 32], env_tool[NP_PREFIX_FIELD_MAX + 32], env_target[PATH_MAX + 32];
     snprintf(env_app, sizeof env_app, "NOTPROTON_APPID=%u", appid);
     snprintf(env_data, sizeof env_data, "NOTPROTON_COMPATDATA=%s", st.compatdata);
     snprintf(env_tool, sizeof env_tool, "NOTPROTON_TOOL=%s", st.tool);
     snprintf(env_target, sizeof env_target, "NOTPROTON_TARGET=%s", target ? target : "");
     char *extra[] = { env_app, env_data, env_tool, env_target, NULL };
-    char *argv[] = { "/bin/sh", "-c", PLUGIN_RUN_SCRIPT, script, log, app, NULL };
+    char *argv[] = { "/bin/sh", "-c", PLUGIN_RUN_SCRIPT, script, log, app, row, num, NULL };
     if (!run_detached_with(argv, extra)) return RESULT_FAIL;
     NP_LOG("compatsvc: app %u runs %s", appid, script);
     return RESULT_OK;
