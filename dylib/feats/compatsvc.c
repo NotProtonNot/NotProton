@@ -551,11 +551,11 @@ static int open_prefix_log(uintptr_t request, uintptr_t response) {
     return answer_json(response, appid, opened ? "{\"opened\":true}" : "{\"error\":\"log\"}");
 }
 
-// Starts a plugin button's script in the background, like a rebuild, so it outlives the page.
-// Its arguments are "button", the app id, the row id and the button's index, 0 for the first.
-// The game's prefix, tool and program come in the environment.
+// Starts a button's script in the background, so it keeps running after the page closes. The script
+// writes to the game's notproton-run.log, which is cleared first if it's over 256 KB, just as a launch does.
 #define PLUGIN_RUN_SCRIPT \
-    "log=$1; shift; \"$0\" button \"$@\" >> \"$log\" 2>&1 < /dev/null &"
+    "log=$1; shift; [ \"$(stat -f %z \"$log\" 2>/dev/null || echo 0)\" -le 262144 ] || : > \"$log\"; " \
+    "\"$0\" button \"$@\" >> \"$log\" 2>&1 < /dev/null &"
 
 static int plugin_run(uintptr_t request, uintptr_t response) {
     uint32_t has_bits = *(const uint32_t *)(request + REQ_HAS_BITS_OFF);
