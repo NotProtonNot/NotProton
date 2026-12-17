@@ -16,4 +16,7 @@ int np_pluginlaunch_pick(uint32_t appid, const char *args);
 // Caller frees.
 char *np_pluginlaunch_take(const char *cmd);
 
+// Finds the script a button runs, from "ROW_ID\nINDEX". target is the shortcut's program, or NULL.
+int np_pluginlaunch_script(uint32_t appid, const char *what, char *script, size_t size, const char **target);
+
 #endif // NOTPROTON_FEATS_PLUGINLAUNCH_H

@@ -225,6 +225,12 @@ int np_pluginlaunch_pick(uint32_t appid, const char *args) {
     return 1;
 }
 
+int np_pluginlaunch_script(uint32_t appid, const char *what, char *script, size_t size, const char **target) {
+    (void)appid; (void)what; (void)script; (void)size;
+    *target = NULL;
+    return 0;
+}
+
 static size_t live_tool_count;
 static const char *live_tool, *live_build, *live_arch;
 size_t np_compat_tool_builds(const char **names, const char **builds, const char **archs,

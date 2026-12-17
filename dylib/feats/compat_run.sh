@@ -454,8 +454,10 @@ NP_CONF_NAMES
     return length(t) <= 200 && t !~ /[\001-\037\177]/
   }
   # Checks the open field of a button, which must be an https page or a local path.
-  function openok(s,   web) {
+  # A run field must be a local path.
+  function openok(s, pages,   web) {
     web = substr(s, 1, 8) == "https://"
+    if (web && !pages) return 0
     if (length(s) > (web ? 2047 : 1023) || (web ? length(s) == 8 : s == "")) return 0
     if (!web && (index(s, "..") || index(s, "://"))) return 0
     return s !~ /[\001-\037\177]/ && !(web && index(s, " "))
@@ -500,7 +502,7 @@ NP_CONF_NAMES
     return top || s ~ /[^.\/]/
   }
   function refuse(scope, c, d) { printf "!\t%s\t%s%s%s\n", scope, c, (d == "" ? "" : ":"), d }
-  function schema(   i, f, t, values, mn, mx, st, df, rcs) {
+  function schema(   i, f, t, values, mn, mx, st, df, rcs, actions, labels) {
     for (i = 1; i <= nreq; i++)
       if (!(req[i] in cnt)) { detail = req[i]; return "missing-required" }
     if (kind == "variant") {
@@ -529,7 +531,8 @@ NP_CONF_NAMES
       if (names[i] == "group" && !groupok(vals[i])) { detail = "group"; return "bad-value" }
       if (names[i] == "name" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/)) { detail = "name"; return "bad-value" }
       if (names[i] == "graphics_backends" && !backendsok(vals[i])) { detail = "graphics_backends"; return "bad-value" }
-      if (names[i] == "open" && !openok(vals[i])) { detail = "open"; return "bad-value" }
+      if (names[i] == "open" && !openok(vals[i], 1)) { detail = "open"; return "bad-value" }
+      if (names[i] == "run" && !openok(vals[i], 0)) { detail = "run"; return "bad-value" }
       if (names[i] == "button" && (length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/)) { detail = "button"; return "bad-value" }
       if (names[i] == "processes" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/ || vals[i] ~ /[\/\\,|:]/)) { detail = "processes"; return "bad-value" }
     }
@@ -540,14 +543,17 @@ NP_CONF_NAMES
     if (("depends" in cnt) && !idok(first["depends"])) { detail = "depends"; return "bad-value" }
     if (("section" in cnt) && first["section"] != "dev") { detail = "section"; return "bad-value" }
     if (!("type" in cnt) || first["type"] != "button")
-      if (("open" in cnt) || ("button" in cnt)) { detail = (("open" in cnt) ? "open" : "button"); return "not-for-type" }
+      if (("open" in cnt) || ("run" in cnt) || ("button" in cnt)) { detail = (("open" in cnt) ? "open" : ("run" in cnt) ? "run" : "button"); return "not-for-type" }
     if (!("type" in cnt)) return ""
     t = first["type"]
     # A button row has no on state and no value, so it allows only these fields.
     if (t == "button") {
       for (i = 1; i <= nkv; i++)
         if (!(names[i] in buttonok)) { detail = names[i]; return "not-for-type" }
-      if (!("open" in cnt)) { detail = "open"; return "missing-required" }
+      actions = cnt["open"] + cnt["run"]; labels = cnt["button"]
+      if (!actions) { detail = "open"; return "missing-required" }
+      # Each button needs its own text, except a lone button, which can say Open.
+      if (actions > 4 || (labels != actions && !(actions == 1 && !labels))) return "button-shape"
       return ""
     }
     values = ("choice" in cnt) ? cnt["choice"] : 0
@@ -600,9 +606,9 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
-      split("label description description_on section on off depends requires inject env overrides stage stage32 tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends processes open button", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 1 8 1 16 1 1 1 1 1 1 128 16 8 1 128 128 1 16 16 1 1 8 1 1 8 1 1", m, " ")
-      split("label description type open button depends group section compatible_with tools apps present graphics_backends hide_crossover name", b, " ")
+      split("label description description_on section on off depends requires inject env overrides stage stage32 tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends processes open run button", f, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 1 8 1 16 1 1 1 1 1 1 128 16 8 1 128 128 1 16 16 1 1 8 1 1 8 4 4 4", m, " ")
+      split("label description type open run button depends group section compatible_with tools apps present graphics_backends hide_crossover name", b, " ")
       for (i in b) buttonok[b[i]] = 1
       split("label", req, " "); nreq = 1
     } else {

@@ -340,12 +340,14 @@ static int feat_archs(const char *path) {
     return bits;
 }
 
-// A button is greyed out until its folder or file exists. Web pages are always available.
-static int feat_open_exists(const char *home, const char *open) {
+// A button is greyed out until its folder or file exists, or its script can run. Web pages are always available.
+static int feat_action_ready(const char *home, const char *field, const char *v) {
     char path[2048];
     struct stat st;
-    if (strncmp(open, "https://", 8) == 0) return 1;
-    return np_conf_home_path(path, sizeof(path), home, open) && stat(path, &st) == 0;
+    int run = strcmp(field, "run") == 0;
+    if (!run && strncmp(v, "https://", 8) == 0) return 1;
+    if (!np_conf_home_path(path, sizeof(path), home, v) || stat(path, &st) != 0) return 0;
+    return !run || (S_ISREG(st.st_mode) && access(path, X_OK) == 0);
 }
 
 static int feat_exists(const char *home, const char *rel) {
@@ -630,8 +632,7 @@ static int feat_put_reasons(np_out_t *o, const np_conf_rec_t *t, const char *fie
 // tr:{"zh-hans":{l:"...",ch:{<value>:"..."}}}. The panel picks the language.
 static int feat_put_tr(np_out_t *o, const np_conf_rec_t *rec, const np_conf_tr_t *tr, int ntr) {
     static const char *const text[][2] = {
-        { "label", "l:" }, { "description", "d:" }, { "group", "gr:" }, { "suffix", "sf:" },
-        { "button", "ob:" }
+        { "label", "l:" }, { "description", "d:" }, { "group", "gr:" }, { "suffix", "sf:" }
     };
     int langs = 0;
     for (int i = 0; i < ntr; i++) {
@@ -648,6 +649,8 @@ static int feat_put_tr(np_out_t *o, const np_conf_rec_t *rec, const np_conf_tr_t
         }
         if (np_conf_get(t, "description_on")
             && ((put++ && !out_put(o, ",", 1)) || !feat_put_list(o, "dn:[", t, "description_on"))) return 0;
+        if (np_conf_get(t, "button")
+            && ((put++ && !out_put(o, ",", 1)) || !feat_put_list(o, "bl:[", t, "button"))) return 0;
         if (np_conf_get(t, "choice")) {
             int c = 0;
             if ((put++ && !out_put(o, ",", 1)) || !out_put(o, "ch:{", 4)) return 0;
@@ -798,8 +801,17 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
             if (!np_conf_home_path(resolved, sizeof(resolved), home, fv)) resolved[0] = 0;
         }
         if (!nreq) ok = 1;
-        const char *open = np_conf_get(rec, "open");
-        if (open) ok = feat_open_exists(home, open);
+        // A button row's readiness has a bit for each button, set while that button can be used.
+        int button = type && strcmp(type, "button") == 0;
+        if (button) {
+            int b = 0;
+            ok = 0;
+            for (int at = 0; np_conf_next(rec, &at, &fn, &fv);) {
+                if (strcmp(fn, "open") != 0 && strcmp(fn, "run") != 0) continue;
+                if (feat_action_ready(home, fn, fv)) ok |= 1 << b;
+                b++;
+            }
+        }
         len = snprintf(item, sizeof(item), "%s\"%s\":%d", i ? "," : "", rec->id, ok);
         if (len < 0 || len >= (int)sizeof(item) || !out_put(&ready, item, (size_t)len)) goto done;
 
@@ -840,13 +852,23 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
              || np_conf_get(rec, "prelaunch") || np_conf_get(rec, "postexit"))
             && !out_put(&rows, ",rn:1", 5)) goto done;
         if (np_conf_get(rec, "hide_crossover") && !out_put(&rows, ",hc:1", 5)) goto done;
-        if (open) {
-            int web = strncmp(open, "https://", 8) == 0;
-            if (!web && !np_conf_home_path(resolved, sizeof(resolved), home, open)) goto done;
-            if (!out_put(&rows, ",op:", 4) || !out_jsstr(&rows, web ? open : resolved)) goto done;
-            if (web && !out_put(&rows, ",ow:1", 5)) goto done;
-            if (np_conf_get(rec, "button")
-                && (!out_put(&rows, ",ob:", 4) || !out_jsstr(&rows, np_conf_get(rec, "button")))) goto done;
+        // A button opens a folder or web page, or asks NotProton to run its script.
+        if (button) {
+            int b = 0;
+            if (!out_put(&rows, ",ba:[", 5)) goto done;
+            for (int at = 0; np_conf_next(rec, &at, &fn, &fv);) {
+                int run = strcmp(fn, "run") == 0, web = !run && strncmp(fv, "https://", 8) == 0;
+                if (!run && strcmp(fn, "open") != 0) continue;
+                if (b++ && !out_put(&rows, ",", 1)) goto done;
+                if (run) {
+                    if (!out_put(&rows, "{r:1}", 5)) goto done;
+                    continue;
+                }
+                if (!web && !np_conf_home_path(resolved, sizeof(resolved), home, fv)) goto done;
+                if (!out_put(&rows, "{op:", 4) || !out_jsstr(&rows, web ? fv : resolved)
+                    || (web && !out_put(&rows, ",ow:1", 5)) || !out_put(&rows, "}", 1)) goto done;
+            }
+            if (!out_put(&rows, "]", 1) || !feat_put_list(&rows, ",bl:[", rec, "button")) goto done;
         }
         if (np_conf_count(rec, "present") && !out_put(&rows, ",pr:1", 5)) goto done;
         if (type) {
@@ -1677,6 +1699,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "\"bad-type\":" NP_WEB_EN("%s is not a row type that NotProton supports") "," \
     "\"slider-shape\":" NP_WEB_EN("The slider's values are invalid") "," \
     "\"not-for-type\":" NP_WEB_EN("%s can't be used on this type of row") "," \
+    "\"button-shape\":" NP_WEB_EN("Each button needs its own text, and a row can have up to four") "," \
     "\"bad-default\":" NP_WEB_EN("\\u201cdefault\\u201d has an invalid value") "," \
     "\"bad-id\":" NP_WEB_EN("The ID is invalid") "," \
     "\"duplicate-id\":" NP_WEB_EN("Another plugin uses this ID") "," \
@@ -1833,7 +1856,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     /* improves and needed_for are "<game> <reason>", and a translation swaps the reason */ \
     "npRe=(l,m)=>l&&m?l.map(v=>{const a=v.split(\" \")[0];return m[a]===undefined?v:a+\" \"+m[a]}):l," \
     "npLoc=f=>{const t=npTr(f.tr);if(!t)return f;" \
-    "return{...f,l:t.l??f.l,d:t.d??f.d,gt:t.gr,sf:t.sf??f.sf,ob:t.ob??f.ob,dn:t.dn??f.dn,im:npRe(f.im,t.im),nf:npRe(f.nf,t.nf)," \
+    "return{...f,l:t.l??f.l,d:t.d??f.d,gt:t.gr,sf:t.sf??f.sf,bl:t.bl??f.bl,dn:t.dn??f.dn,im:npRe(f.im,t.im),nf:npRe(f.nf,t.nf)," \
     "ch:f.ch&&t.ch?f.ch.map(c=>t.ch[c.v]===undefined?c:{...c,l:t.ch[c.v]}):f.ch}}," \
     "npLv=globalThis.MSCXLive,npFeat0=(npLv?npLv.f:" NP_FEATS ").map(npLoc)," \
     "npCw=(f,n=0)=>f&&f.cw||f&&f.dep&&n<32&&npCw(npFeat0.find(x=>x.k===f.dep),n+1)||[\"rosetta\",\"fex\"]," \
@@ -1950,11 +1973,14 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "notchLabels:ch.map((c,i)=>({notchIndex:i,label:c.l}))," \
     "renderValue:x=>{const c=ch.find(y=>y.v===x);return c?c.l:String(x)}," \
     "onChangeComplete:x=>sv([[k,x===df?\"\":x]],pe)},k)}," \
-    /* A plugin button uses the panel's usual row and button. Clicking it asks Steam to open its folder or page. */ \
-    "TB=(f,d,lv)=>XF(f.k,f.l,d||undefined,[bt(f.ob||npL(\"Open\",\"打开\",\"Apri\")," \
-    "()=>f.ow?SteamClient.System.OpenInSystemBrowser(f.op)" \
-    ":SteamClient.System.OpenLocalDirectoryInSystemExplorer(f.op),\"open\",{disabled:!npRd(f.k)})]," \
-    "{indentLevel:lv||undefined})," \
+    /* Plugin buttons use the panel's usual row and buttons. Steam opens a folder or page itself, and */ \
+    /* NotProton starts a script, so the page never runs anything. */ \
+    "TB=(f,d,lv)=>{const m=MSCXReady[f.k],P=globalThis.MSCXSpecifyRoute,run=i=>P(\"NotProton.PluginRun#1\",app,f.k+\"\\n\"+i)" \
+    ".then(y=>y.BSuccess()||Promise.reject(y.GetEResult())).catch(e=>console.error(\"NotProton: \"+f.k+\" didn't start\",e));" \
+    "return XF(f.k,f.l,d||undefined,(f.ba||[]).map((a,i)=>bt((f.bl||[])[i]||npL(\"Open\",\"打开\",\"Apri\")," \
+    "()=>a.r?run(i):a.ow?SteamClient.System.OpenInSystemBrowser(a.op)" \
+    ":SteamClient.System.OpenLocalDirectoryInSystemExplorer(a.op),\"b\"+i," \
+    "{disabled:m!==undefined&&!(m>>i&1)||!!a.r&&(typeof P!==\"function\"||!app)})),{indentLevel:lv||undefined})}," \
     "w=(k,v,none)=>dflt&&v===(dflt(k)||none)?\"\":v," \
     "T=(k,l)=>(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:l," \
     "checked:\"1\"===G(k),onChange:v=>s([[k,w(k,v?\"1\":\"0\",\"0\")]])},k)," \
