@@ -869,6 +869,14 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
                     || (web && !out_put(&rows, ",ow:1", 5)) || !out_put(&rows, "}", 1)) goto done;
             }
             if (!out_put(&rows, "]", 1) || !feat_put_list(&rows, ",bl:[", rec, "button")) goto done;
+            // A row with missing lines offers a fix, so it's hidden once all of those files exist.
+            int named = 0, there = 1;
+            for (int at = 0; np_conf_next(rec, &at, &fn, &fv);) {
+                if (strcmp(fn, "missing") != 0) continue;
+                named = 1;
+                there &= feat_action_ready(home, "open", fv);
+            }
+            if (named && there && !out_put(&rows, ",ms:1", 5)) goto done;
         }
         if (np_conf_count(rec, "present") && !out_put(&rows, ",pr:1", 5)) goto done;
         if (type) {
@@ -1860,7 +1868,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "ch:f.ch&&t.ch?f.ch.map(c=>t.ch[c.v]===undefined?c:{...c,l:t.ch[c.v]}):f.ch}}," \
     "npLv=globalThis.MSCXLive,npFeat0=(npLv?npLv.f:" NP_FEATS ").map(npLoc)," \
     "npCw=(f,n=0)=>f&&f.cw||f&&f.dep&&n<32&&npCw(npFeat0.find(x=>x.k===f.dep),n+1)||[\"rosetta\",\"fex\"]," \
-    "MSCXReady=npLv?npLv.r:" NP_READY ",MSCXFeat=npFeat0.filter(f=>npCw(f).some(npFor)" \
+    "MSCXReady=npLv?npLv.r:" NP_READY ",MSCXFeat=npFeat0.filter(f=>!f.ms&&npCw(f).some(npFor)" \
     "&&(!f.ap||!app||" NP_CX_SHOW_ALL "||f.ap.includes(String(app)))" \
     "&&(!f.pr||" NP_CX_SHOW_ALL "||(app&&" NP_CX_PRESENT "(app).includes(f.k))))," \
     "npCx=ours&&!MSCXFeat.some(f=>f.hc),MSCXVar=npLv?npLv.v:" NP_VARS "," \

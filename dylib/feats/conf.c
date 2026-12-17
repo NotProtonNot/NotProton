@@ -32,6 +32,7 @@ static const np_conf_spec_t kPlugin[] = {
     { "prelaunch", 1, 0 },   { "postexit", 1, 0 },    { "name", 1, 0 },
     { "graphics_backends", 1, 0 }, { "processes", 8, 0 },
     { "open", 4, 0 },        { "run", 4, 0 },         { "button", 4, 0 },
+    { "missing", 4, 0 },
     { NULL, 0, 0 }
 };
 
@@ -377,7 +378,7 @@ static int conf_button_ok(const char *v) {
 
 // A button row has no on state and no value, so it allows only these fields.
 static const char *const kButtonFields[] = {
-    "label", "description", "type", "open", "run", "button", "depends", "group", "section",
+    "label", "description", "type", "open", "run", "button", "missing", "depends", "group", "section",
     "compatible_with", "tools", "apps", "present", "graphics_backends", "hide_crossover", "name", NULL
 };
 
@@ -588,8 +589,8 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
             *detail = "open";
             return NP_CONF_BAD_VALUE;
         }
-        if (strcmp(n, "run") == 0 && !conf_open_ok(v, 0)) {
-            *detail = "run";
+        if ((strcmp(n, "run") == 0 || strcmp(n, "missing") == 0) && !conf_open_ok(v, 0)) {
+            *detail = n;
             return NP_CONF_BAD_VALUE;
         }
         if (strcmp(n, "button") == 0 && !conf_button_ok(v)) {
@@ -625,8 +626,10 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
 
     type = np_conf_get(rec, "type");
     if (!type || strcmp(type, "button") != 0) {
-        if (np_conf_get(rec, "open") || np_conf_get(rec, "run") || np_conf_get(rec, "button")) {
-            *detail = np_conf_get(rec, "open") ? "open" : np_conf_get(rec, "run") ? "run" : "button";
+        if (np_conf_get(rec, "open") || np_conf_get(rec, "run") || np_conf_get(rec, "button")
+            || np_conf_get(rec, "missing")) {
+            *detail = np_conf_get(rec, "open") ? "open" : np_conf_get(rec, "run") ? "run"
+                    : np_conf_get(rec, "button") ? "button" : "missing";
             return NP_CONF_NOT_FOR_TYPE;
         }
     }

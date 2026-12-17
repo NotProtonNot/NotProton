@@ -532,7 +532,7 @@ NP_CONF_NAMES
       if (names[i] == "name" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/)) { detail = "name"; return "bad-value" }
       if (names[i] == "graphics_backends" && !backendsok(vals[i])) { detail = "graphics_backends"; return "bad-value" }
       if (names[i] == "open" && !openok(vals[i], 1)) { detail = "open"; return "bad-value" }
-      if (names[i] == "run" && !openok(vals[i], 0)) { detail = "run"; return "bad-value" }
+      if ((names[i] == "run" || names[i] == "missing") && !openok(vals[i], 0)) { detail = names[i]; return "bad-value" }
       if (names[i] == "button" && (length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/)) { detail = "button"; return "bad-value" }
       if (names[i] == "processes" && (vals[i] == "" || length(vals[i]) > 64 || vals[i] ~ /[\001-\037\177]/ || vals[i] ~ /[\/\\,|:]/)) { detail = "processes"; return "bad-value" }
     }
@@ -543,7 +543,7 @@ NP_CONF_NAMES
     if (("depends" in cnt) && !idok(first["depends"])) { detail = "depends"; return "bad-value" }
     if (("section" in cnt) && first["section"] != "dev") { detail = "section"; return "bad-value" }
     if (!("type" in cnt) || first["type"] != "button")
-      if (("open" in cnt) || ("run" in cnt) || ("button" in cnt)) { detail = (("open" in cnt) ? "open" : ("run" in cnt) ? "run" : "button"); return "not-for-type" }
+      if (("open" in cnt) || ("run" in cnt) || ("button" in cnt) || ("missing" in cnt)) { detail = (("open" in cnt) ? "open" : ("run" in cnt) ? "run" : ("button" in cnt) ? "button" : "missing"); return "not-for-type" }
     if (!("type" in cnt)) return ""
     t = first["type"]
     # A button row has no on state and no value, so it allows only these fields.
@@ -606,9 +606,9 @@ NP_CONF_NAMES
   BEGIN {
     nkv = 0; records = 0; id = ""; code = ""; detail = ""
     if (kind == "plugin") {
-      split("label description description_on section on off depends requires inject env overrides stage stage32 tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends processes open run button", f, " ")
-      split("1 1 16 1 1 1 1 4 1 16 1 1 1 8 1 16 1 1 1 1 1 1 128 16 8 1 128 128 1 16 16 1 1 8 1 1 8 4 4 4", m, " ")
-      split("label description type open run button depends group section compatible_with tools apps present graphics_backends hide_crossover name", b, " ")
+      split("label description description_on section on off depends requires inject env overrides stage stage32 tools type choice min max step default suffix hide_crossover apps patch variants group improves needed_for launcher launch present prelaunch postexit compatible_with name graphics_backends processes open run button missing", f, " ")
+      split("1 1 16 1 1 1 1 4 1 16 1 1 1 8 1 16 1 1 1 1 1 1 128 16 8 1 128 128 1 16 16 1 1 8 1 1 8 4 4 4 4", m, " ")
+      split("label description type open run button missing depends group section compatible_with tools apps present graphics_backends hide_crossover name", b, " ")
       for (i in b) buttonok[b[i]] = 1
       split("label", req, " "); nreq = 1
     } else {
