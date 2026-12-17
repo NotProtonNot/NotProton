@@ -3,6 +3,7 @@
 
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <limits.h>
 #include <libkern/OSCacheControl.h>
 #include <libproc.h>
 #include <mach/mach.h>
@@ -948,9 +949,28 @@ static void utf16_to_8(const uint16_t *w, size_t n, char *out, size_t cap) {
     out[k] = 0;
 }
 
+// Some DLLs read files from their own folder, which fails if they're loaded from a \\?\unix path.
+// They get a drive letter path instead, from the most specific drive, so a DLL in drive_c gets C:, not Z:.
+static int dos_path(const char *unix_path, char *out, size_t cap) {
+    const char *prefix = getenv("WINEPREFIX");
+    char real[PATH_MAX], link[PATH_MAX], target[PATH_MAX];
+    if (!prefix || !*prefix || !realpath(unix_path, real)) return 0;
+    char drive = 0;
+    size_t best = 0;
+    for (char c = 'a'; c <= 'z'; c++) {
+        if ((size_t)snprintf(link, sizeof(link), "%s/dosdevices/%c:", prefix, c) >= sizeof(link)
+            || !realpath(link, target)) continue;
+        size_t n = strlen(target);
+        if (n == 1) n = 0;
+        if (strncmp(real, target, n) != 0 || real[n] != '/' || (drive && n <= best)) continue;
+        drive = c, best = n;
+    }
+    if (!drive) return 0;
+    return (size_t)snprintf(out, cap, "%c:%s", drive - 32, real + best) < cap;
+}
+
 // NOTPROTON_PLUGIN_DLLS: "plugin\tproc,proc\t/unix/path.dll" entries joined by '|', in UTF-8.
 static void parse_dlls(const char *spec) {
-    static const char prefix[] = "\\\\?\\unix";
     while (*spec) {
         if (g_ndlls == DLLS_MAX) {
             host_log("more than %d Windows DLLs, these are skipped: %s", DLLS_MAX, spec);
@@ -961,19 +981,19 @@ static void parse_dlls(const char *spec) {
         const char *t1 = memchr(spec, '\t', (size_t)(end - spec));
         const char *t2 = t1 ? memchr(t1 + 1, '\t', (size_t)(end - t1 - 1)) : NULL;
         struct windll *d = &g_dlls[g_ndlls];
-        size_t pn = t1 ? (size_t)(t1 - spec) : 0, k = sizeof(prefix) - 1;
-        for (size_t i = 0; i < k; i++) d->path[i] = (uint8_t)prefix[i];
-        if (!t2 || !pn || pn >= NAME_LEN || t2 == t1 + 1 || t2[1] != '/'
+        size_t pn = t1 ? (size_t)(t1 - spec) : 0, un = t2 ? (size_t)(end - t2 - 1) : 0;
+        char unix_path[DLL_PATH_LEN], win_path[DLL_PATH_LEN];
+        if (t2 && un < sizeof(unix_path)) memcpy(unix_path, t2 + 1, un);
+        unix_path[t2 && un < sizeof(unix_path) ? un : 0] = 0;
+        if (unix_path[0] != '/' || !dos_path(unix_path, win_path, sizeof(win_path)))
+            snprintf(win_path, sizeof(win_path), "\\\\?\\unix%s", unix_path);
+        if (!t2 || !pn || pn >= NAME_LEN || t2 == t1 + 1 || t2[1] != '/' || un >= sizeof(unix_path)
             || utf8_to_16(t1 + 1, (size_t)(t2 - t1 - 1), d->procs, DLL_PROCS_LEN, 0) < 0
-            || utf8_to_16(t2 + 1, (size_t)(end - t2 - 1), d->path + k, DLL_PATH_LEN - k, 1) < 0) {
+            || utf8_to_16(win_path, strlen(win_path), d->path, DLL_PATH_LEN, 1) < 0) {
             host_log("a Windows DLL entry can't be read, skipped: %.*s", (int)(end - spec), spec);
         } else {
-            char unix_path[DLL_PATH_LEN];
-            size_t un = (size_t)(end - t2 - 1);
             memcpy(d->plugin, spec, pn);
             d->plugin[pn] = 0;
-            if (un < sizeof(unix_path)) memcpy(unix_path, t2 + 1, un);
-            unix_path[un < sizeof(unix_path) ? un : 0] = 0;
             d->machine = file_machine(unix_path);
             if (d->machine == 0x8664 || d->machine == 0x14c) g_ndlls++;
             else host_log("%s: %s is no x86_64 or i386 Windows DLL, skipped", d->plugin, unix_path);
