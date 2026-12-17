@@ -442,7 +442,7 @@ static int run_detached_with(char *const argv[], char *const extra[]) {
     snprintf(env_home, sizeof env_home, "HOME=%s", home ? home : "/");
     snprintf(env_tmp, sizeof env_tmp, "TMPDIR=%s", getenv("TMPDIR") ? getenv("TMPDIR") : "/tmp");
     char *envp[8] = { env_home, env_tmp, "PATH=/usr/bin:/bin:/usr/sbin:/sbin", NULL };
-    for (int i = 0, n = 3; extra && extra[i] && i < 4; i++) envp[n++] = extra[i];
+    for (int i = 0, n = 3; extra && i < 4 && extra[i]; i++) envp[n++] = extra[i];
 
     posix_spawn_file_actions_t actions;
     posix_spawnattr_t attr;
@@ -551,9 +551,9 @@ static int open_prefix_log(uintptr_t request, uintptr_t response) {
     return answer_json(response, appid, opened ? "{\"opened\":true}" : "{\"error\":\"log\"}");
 }
 
-// A plugin button's script, started in the background like a rebuild so it outlives the page.
-// It gets "button", the app id, the row's id and the button's number from 0, and the game's
-// prefix, tool and program in its environment.
+// Starts a plugin button's script in the background, like a rebuild, so it outlives the page.
+// Its arguments are "button", the app id, the row id and the button's index, 0 for the first.
+// The game's prefix, tool and program come in the environment.
 #define PLUGIN_RUN_SCRIPT \
     "log=$1; shift; \"$0\" button \"$@\" >> \"$log\" 2>&1 < /dev/null &"
 
@@ -573,7 +573,7 @@ static int plugin_run(uintptr_t request, uintptr_t response) {
     if (st.compatdata[0]) snprintf(log, sizeof log, "%s/notproton-run.log", st.compatdata);
     else snprintf(log, sizeof log, "/dev/null");
     snprintf(app, sizeof app, "%u", appid);
-    // np_pluginlaunch_script has checked that what is "ROW_ID\nINDEX".
+    // np_pluginlaunch_script already checked that `what` is "ROW_ID\nINDEX".
     const char *nl = strchr(what, '\n');
     snprintf(row, sizeof row, "%.*s", (int)(nl - what), what);
     snprintf(num, sizeof num, "%c", nl[1]);

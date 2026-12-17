@@ -453,8 +453,7 @@ NP_CONF_NAMES
     sub(/^ +/, "", t)
     return length(t) <= 200 && t !~ /[\001-\037\177]/
   }
-  # Checks the open field of a button, which must be an https page or a local path.
-  # A run field must be a local path.
+  # The open field takes an https page or a local path. The run and missing fields take only a local path.
   function openok(s, pages,   web) {
     web = substr(s, 1, 8) == "https://"
     if (web && !pages) return 0
@@ -552,7 +551,7 @@ NP_CONF_NAMES
         if (!(names[i] in buttonok)) { detail = names[i]; return "not-for-type" }
       actions = cnt["open"] + cnt["run"]; labels = cnt["button"]
       if (!actions) { detail = "open"; return "missing-required" }
-      # Each button needs its own text, except a lone button, which can say Open.
+      # With two or more buttons, each needs a label. A single button can skip it and shows Open.
       if (actions > 4 || (labels != actions && !(actions == 1 && !labels))) return "button-shape"
       return ""
     }

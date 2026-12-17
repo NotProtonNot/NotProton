@@ -355,8 +355,7 @@ static int conf_present_ok(const char *v) {
     return 1;
 }
 
-// Checks the open field of a button, which must be an https page or a local path.
-// A run field must be a local path.
+// The open field takes an https page or a local path. The run and missing fields take only a local path.
 static int conf_open_ok(const char *v, int pages) {
     size_t n = strlen(v);
     int web = strncmp(v, "https://", 8) == 0;
@@ -649,7 +648,7 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
             *detail = "open";
             return NP_CONF_REQUIRED;
         }
-        // Each button needs its own text, except a lone button, which can say Open.
+        // With two or more buttons, each needs a label. A single button can skip it and shows Open.
         if (actions > 4 || (labels != actions && !(actions == 1 && !labels))) return NP_CONF_BUTTON_SHAPE;
         return NULL;
     }

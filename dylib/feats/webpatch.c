@@ -340,7 +340,7 @@ static int feat_archs(const char *path) {
     return bits;
 }
 
-// A button is greyed out until its folder or file exists, or its script can run. Web pages are always available.
+// A button is greyed out until its folder or file exists, or its script can run. A web page is always ready.
 static int feat_action_ready(const char *home, const char *field, const char *v) {
     char path[2048];
     struct stat st;
@@ -801,7 +801,7 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
             if (!np_conf_home_path(resolved, sizeof(resolved), home, fv)) resolved[0] = 0;
         }
         if (!nreq) ok = 1;
-        // A button row's readiness has a bit for each button, set while that button can be used.
+        // A button row's readiness is a bitmask, with a bit set for each button that can be used now.
         int button = type && strcmp(type, "button") == 0;
         if (button) {
             int b = 0;
@@ -869,7 +869,7 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
                     || (web && !out_put(&rows, ",ow:1", 5)) || !out_put(&rows, "}", 1)) goto done;
             }
             if (!out_put(&rows, "]", 1) || !feat_put_list(&rows, ",bl:[", rec, "button")) goto done;
-            // A row with missing lines offers a fix, so it's hidden once all of those files exist.
+            // A row with a missing field offers a fix, and hides once every file it lists exists.
             int named = 0, there = 1;
             for (int at = 0; np_conf_next(rec, &at, &fn, &fv);) {
                 if (strcmp(fn, "missing") != 0) continue;
@@ -1863,8 +1863,9 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npTr=" NP_WEB_TR "," \
     /* improves and needed_for are "<game> <reason>", and a translation swaps the reason */ \
     "npRe=(l,m)=>l&&m?l.map(v=>{const a=v.split(\" \")[0];return m[a]===undefined?v:a+\" \"+m[a]}):l," \
+    /* A translation can name some of a row's buttons, and the rest keep the plugin's text. */ \
     "npLoc=f=>{const t=npTr(f.tr);if(!t)return f;" \
-    "return{...f,l:t.l??f.l,d:t.d??f.d,gt:t.gr,sf:t.sf??f.sf,bl:t.bl??f.bl,dn:t.dn??f.dn,im:npRe(f.im,t.im),nf:npRe(f.nf,t.nf)," \
+    "return{...f,l:t.l??f.l,d:t.d??f.d,gt:t.gr,sf:t.sf??f.sf,bl:t.bl&&f.bl?f.bl.map((b,i)=>t.bl[i]??b):t.bl??f.bl,dn:t.dn??f.dn,im:npRe(f.im,t.im),nf:npRe(f.nf,t.nf)," \
     "ch:f.ch&&t.ch?f.ch.map(c=>t.ch[c.v]===undefined?c:{...c,l:t.ch[c.v]}):f.ch}}," \
     "npLv=globalThis.MSCXLive,npFeat0=(npLv?npLv.f:" NP_FEATS ").map(npLoc)," \
     "npCw=(f,n=0)=>f&&f.cw||f&&f.dep&&n<32&&npCw(npFeat0.find(x=>x.k===f.dep),n+1)||[\"rosetta\",\"fex\"]," \
@@ -1981,19 +1982,18 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "notchLabels:ch.map((c,i)=>({notchIndex:i,label:c.l}))," \
     "renderValue:x=>{const c=ch.find(y=>y.v===x);return c?c.l:String(x)}," \
     "onChangeComplete:x=>sv([[k,x===df?\"\":x]],pe)},k)}," \
-    /* Plugin buttons use the panel's usual row and buttons. Steam opens a folder or page itself, and */ \
-    /* NotProton starts a script, so the page never runs anything. More than two buttons go in a */ \
-    /* full-width row under the label, the way Steam's Remote Play settings show its presets. */ \
-    "TB=(f,d,lv)=>{const m=MSCXReady[f.k],P=globalThis.MSCXSpecifyRoute,run=i=>P(\"NotProton.PluginRun#1\",app,f.k+\"\\n\"+i)" \
+    /* Steam opens folders and pages, and NotProton runs scripts. The page itself runs nothing. */ \
+    /* Three or four buttons go full width under the label, like the presets in Steam's Remote Play settings. */ \
+    "TB=(f,d,lv)=>{const m=MSCXReady[f.k],G=globalThis.MSCXUI?.ct,P=globalThis.MSCXSpecifyRoute,run=i=>P(\"NotProton.PluginRun#1\",app,f.k+\"\\n\"+i)" \
     ".then(y=>y.BSuccess()||Promise.reject(y.GetEResult())).catch(e=>console.error(\"NotProton: \"+f.k+\" didn't start\",e));" \
     "const c=(f.ba||[]).map((a,i)=>bt((f.bl||[])[i]||npL(\"Open\",\"打开\",\"Apri\")," \
     "()=>a.r?run(i):a.ow?SteamClient.System.OpenInSystemBrowser(a.op)" \
     ":SteamClient.System.OpenLocalDirectoryInSystemExplorer(a.op),\"b\"+i," \
     "{disabled:m!==undefined&&!(m>>i&1)||!!a.r&&(typeof P!==\"function\"||!app)}));" \
-    /* The buttons sit in a row of their own, wrapped so Steam leaves no gap above it. */ \
-    "return c.length>2&&" BARREL ".ct?(0," RT ".jsxs)(" RT ".Fragment,{children:[(0," RT ".jsx)(" BARREL ".D0," \
-    "{label:f.l,description:d||undefined,indentLevel:lv||undefined}),(0," RT ".jsx)(\"div\",{children:PB((0," RT ".jsx)(" \
-    BARREL ".ct,{indentLevel:lv||undefined,fullWidth:!0,children:c}))})]},f.k)" \
+    /* The buttons sit on a row of their own, inside a plain div so Steam skips its 6px gap between rows. */ \
+    "return c.length>2&&G?(0," RT ".jsxs)(" RT ".Fragment,{children:[(0," RT ".jsx)(" BARREL ".D0," \
+    "{label:f.l,description:d||undefined,indentLevel:lv||undefined}),(0," RT ".jsx)(\"div\"," \
+    "{children:PB((0," RT ".jsx)(G,{indentLevel:lv||undefined,fullWidth:!0,children:c}))})]},f.k)" \
     ":XF(f.k,f.l,d||undefined,c,{indentLevel:lv||undefined,inlineWrap:c.length>2?\"shift-children-below\":undefined})}," \
     "w=(k,v,none)=>dflt&&v===(dflt(k)||none)?\"\":v," \
     "T=(k,l)=>(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:l," \
@@ -2005,7 +2005,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "pk=(q,f)=>SteamClient.System.OpenFileDialog(q).then(p=>p&&f(p),()=>{})," \
     "bt=(l,f,k,o)=>(0," RT ".jsx)(" BARREL ".$n,{className:\"MSCXSetBtn\",onClick:f,children:l,...o},k)," \
     "br=SL(\"#AppProperties_Shortcut_BrowseFiles\",\"Browse...\")," \
-    /* Steam's settings sections give buttons an older, bigger style. Buttons in these rows keep the modern one, the same way Steam's clip manager does. */ \
+    /* Steam's settings sections give buttons an older, bigger style. */ \
+    /* These rows use the modern style instead, as Steam's clip manager does. */ \
     "PB=(c,k)=>{const S=globalThis.MSCXUI?.Si;return S?(0," RT ".jsx)(S.Consumer,{children:v=>(0," RT ".jsx)(S.Provider," \
     "{value:{...v,strButtonClassName:undefined},children:c})},k):c}," \
     "XF=(k,l,d,c,o)=>(0," RT ".jsx)(" BARREL ".D0,{label:l,description:d,childrenContainerWidth:\"min\",...o," \
@@ -2744,7 +2745,7 @@ static const np_gate_t g_fixes[] = {
       ",icon:" NP_C7 ",children:" NP_C8 ",childrenLayout:",
       NP_UI_REG("D0", NP_C1) ";function  " NP_C1 "(" NP_C2 "," NP_C3 "){let{accessibilityId:" NP_C4
       ",label:" NP_C5 ",description:" NP_C6 ",icon:" NP_C7 ",children:" NP_C8 ",childrenLayout:", 1, 0 },
-    // A row whose buttons sit full width under its label. Panels work without it.
+    // Steam's full-width button group, for rows with three or four buttons. Panels work without it.
     { "function " NP_C1 "(" NP_C2 "){let{children:" NP_C3 ",alignItems:" NP_C4 ",spacing:" NP_C5 ",itemMaxSize:" NP_C6
       ",fullWidth:" NP_C7 ",..." NP_C8 "}=" NP_C2 ",",
       NP_UI_REG("ct", NP_C1) ";function  " NP_C1 "(" NP_C2 "){let{children:" NP_C3 ",alignItems:" NP_C4 ",spacing:" NP_C5
