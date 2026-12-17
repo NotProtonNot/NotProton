@@ -3,7 +3,7 @@
 label  = Arquivos do FrameScope
 button = Código-fonte
 button = Compilação
-button = Recompilar
+button = Testar
 
 [NOTPROTON_ENV_FRAMESCOPE_POSITION]
 label  = Posição do HUD
