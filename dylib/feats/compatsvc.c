@@ -581,7 +581,12 @@ static int plugin_run(uintptr_t request, uintptr_t response) {
     snprintf(env_app, sizeof env_app, "NOTPROTON_APPID=%u", appid);
     snprintf(env_data, sizeof env_data, "NOTPROTON_COMPATDATA=%s", st.compatdata);
     snprintf(env_tool, sizeof env_tool, "NOTPROTON_TOOL=%s", st.tool);
-    snprintf(env_target, sizeof env_target, "NOTPROTON_TARGET=%s", target ? target : "");
+    // Steam stores a shortcut's program in quotes, so they're removed before the script sees it.
+    size_t quoted = target ? strlen(target) : 0;
+    if (quoted >= 2 && target[0] == '"' && target[quoted - 1] == '"')
+        snprintf(env_target, sizeof env_target, "NOTPROTON_TARGET=%.*s", (int)(quoted - 2), target + 1);
+    else
+        snprintf(env_target, sizeof env_target, "NOTPROTON_TARGET=%s", target ? target : "");
     char *extra[] = { env_app, env_data, env_tool, env_target, NULL };
     char *argv[] = { "/bin/sh", "-c", PLUGIN_RUN_SCRIPT, script, log, app, row, num, NULL };
     if (!run_detached_with(argv, extra)) return RESULT_FAIL;
