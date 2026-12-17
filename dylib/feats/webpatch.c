@@ -1950,15 +1950,11 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "notchLabels:ch.map((c,i)=>({notchIndex:i,label:c.l}))," \
     "renderValue:x=>{const c=ch.find(y=>y.v===x);return c?c.l:String(x)}," \
     "onChangeComplete:x=>sv([[k,x===df?\"\":x]],pe)},k)}," \
-    /* Clicking a button asks Steam to open its folder or page. */ \
-    "TB=(f,d,lv)=>{const rd=npRd(f.k);" \
-    "return(0," RT ".jsx)(" BARREL ".D0,{label:f.l,description:d||undefined," \
-    "indentLevel:lv||undefined,childrenContainerWidth:\"min\"," \
-    "children:(0," RT ".jsx)(\"div\",{className:\"MSCXBtns\",children:(0," RT ".jsx)(" BARREL ".$n," \
-    "{className:\"MSCXSetBtn\",disabled:!rd," \
-    "onClick:()=>f.ow?SteamClient.System.OpenInSystemBrowser(f.op)" \
-    ":SteamClient.System.OpenLocalDirectoryInSystemExplorer(f.op)," \
-    "children:f.ob||npL(\"Open\",\"打开\",\"Apri\")})})},f.k)}," \
+    /* A plugin button uses the panel's usual row and button. Clicking it asks Steam to open its folder or page. */ \
+    "TB=(f,d,lv)=>XF(f.k,f.l,d||undefined,[bt(f.ob||npL(\"Open\",\"打开\",\"Apri\")," \
+    "()=>f.ow?SteamClient.System.OpenInSystemBrowser(f.op)" \
+    ":SteamClient.System.OpenLocalDirectoryInSystemExplorer(f.op),\"open\",{disabled:!npRd(f.k)})]," \
+    "{indentLevel:lv||undefined})," \
     "w=(k,v,none)=>dflt&&v===(dflt(k)||none)?\"\":v," \
     "T=(k,l)=>(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:l," \
     "checked:\"1\"===G(k),onChange:v=>s([[k,w(k,v?\"1\":\"0\",\"0\")]])},k)," \
@@ -1967,10 +1963,13 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "SL=(k,en)=>globalThis.LocalizationManager?.LocalizeString?.(k,!0)??en," \
     "ex=X?X.ex:\"\",exd=ex.replace(/\\/[^\\/]*$/,\"\")||\"/\",sd=X&&X.sd||exd," \
     "pk=(q,f)=>SteamClient.System.OpenFileDialog(q).then(p=>p&&f(p),()=>{})," \
-    "bt=(l,f,k)=>(0," RT ".jsx)(" BARREL ".$n,{className:\"MSCXSetBtn\",onClick:f,children:l},k)," \
+    "bt=(l,f,k,o)=>(0," RT ".jsx)(" BARREL ".$n,{className:\"MSCXSetBtn\",onClick:f,children:l,...o},k)," \
     "br=SL(\"#AppProperties_Shortcut_BrowseFiles\",\"Browse...\")," \
-    "XF=(k,l,d,c)=>(0," RT ".jsx)(" BARREL ".D0,{label:l,description:d,childrenContainerWidth:\"min\"," \
-    "children:(0," RT ".jsx)(\"div\",{className:\"MSCXBtns\",children:c})},k)," \
+    /* Steam's settings sections give buttons an older, bigger style. Buttons in these rows keep the modern one, the same way Steam's clip manager does. */ \
+    "PB=c=>{const S=globalThis.MSCXUI?.Si;return S?(0," RT ".jsx)(S.Consumer,{children:v=>(0," RT ".jsx)(S.Provider," \
+    "{value:{...v,strButtonClassName:undefined},children:c})}):c}," \
+    "XF=(k,l,d,c,o)=>(0," RT ".jsx)(" BARREL ".D0,{label:l,description:d,childrenContainerWidth:\"min\",...o," \
+    "children:(0," RT ".jsx)(\"div\",{className:\"MSCXBtns\",children:PB(c)})},k)," \
     "exe=X&&(npCx||ex)&&(0," RT ".jsxs)(" BARREL ".XY,{label:npL(\"Launch Executable\",\"Launch Executable\",\"Launch Executable\"),children:[" \
     "XF(\"target\",npL(\"Executable\",\"Executable\",\"Executable\"),ex||undefined,[" \
     "ex&&bt(SL(\"#Button_Remove\",\"Remove\"),()=>X.write(\"\",\"\"),\"remove\")," \
@@ -2674,7 +2673,7 @@ static const np_gate_t g_fixes[] = {
     { "function " NP_C1 "(" NP_C2 "){return(0," NP_C3 ".jsx)(" NP_C4 ".Provider,{value:{PagedSettings:" NP_C5
       ",Content:" NP_C6 ",DropDownControlButton:" NP_C7 ",DropDownField:" NP_C8 ",DropDownMenu:" NP_C9
       ",ToggleField:" NP_C10 ",",
-      NP_UI_REG("J1", NP_C1) ";" NP_UI_REG("y4", NP_C10) ";function  " NP_C1 "(" NP_C2 "){return(0," NP_C3
+      NP_UI_REG("J1", NP_C1) ";" NP_UI_REG("Si", NP_C4) ";" NP_UI_REG("y4", NP_C10) ";function  " NP_C1 "(" NP_C2 "){return(0," NP_C3
       ".jsx)(" NP_C4 ".Provider,{value:{PagedSettings:" NP_C5 ",Content:" NP_C6 ",DropDownControlButton:" NP_C7
       ",DropDownField:" NP_C8 ",DropDownMenu:" NP_C9 ",ToggleField:" NP_C10 ",", 1, 0 },
     { "function " NP_C1 "(" NP_C2 "){let{label:" NP_C3 ",description:" NP_C4 ",tabIndex:" NP_C5 ",className:" NP_C6
