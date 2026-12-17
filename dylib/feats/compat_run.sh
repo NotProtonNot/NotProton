@@ -3700,7 +3700,7 @@ game_runner=""
 display_name_xml=$game_name_xml
 localized_arg=""
 uielement_arg=""
-if [ -z "$user_dllpath" ]; then
+if [ -z "$user_dllpath" ] || [ "${wine_unix##*/}" = aarch64-unix ]; then
   game_runner="$loader_root/runner"
   game_app="$game_runner/lib/wine/${wine_unix##*/}/wine.app"
   # Begone, unwanted Wine processes! Stay out of my dock!
@@ -4426,6 +4426,7 @@ if [ -n "$game_runner" ]; then
   np_terminated=0
   (unset WINEDLLPATH WINELOADER
    set -- "$game_app/Contents/MacOS/wine" "$shim_exe" "$@"
+   [ -z "$user_dllpath" ] || set -- "WINEDLLPATH=$user_dllpath" "$@"
    while IFS= read -r np_feat_pair; do
      [ -z "$np_feat_pair" ] || set -- "$np_feat_pair" "$@"
    done <<NP_FEAT_PAIRS

@@ -398,7 +398,9 @@ pick /cx/lib/wine/aarch64-unix ""
 is "FEX runner" "$T/game/runner" "$game_runner"
 is "Dock tile hidden" "  <key>LSUIElement</key><true/>" "$uielement_arg"
 pick /cx/lib/wine/aarch64-unix /extra
-is "own WINEDLLPATH" "" "$game_runner"
+is "own WINEDLLPATH, FEX runner" "$T/game/runner" "$game_runner"
+pick /cx/lib/wine/x86_64-unix /extra
+is "own WINEDLLPATH, Rosetta" "" "$game_runner"
 pick /cx/lib/wine/x86_64-unix ""
 is "Rosetta runner" "$T/game/runner/lib/wine/x86_64-unix/wine.app" "$game_app"
 
@@ -756,7 +758,7 @@ game_exec=$(sed -n '/^  (unset WINEDLLPATH WINELOADER$/,/^   exec "\$@") \\$/p' 
 [ -n "$game_exec" ] || { echo "FAIL: game exec code not found"; exit 1; }
 game_app="$T/exec/wine.app"
 mkdir -p "$game_app/Contents/MacOS"
-printf '#!/bin/sh\nprintf "%%s|%%s" "$*" "${FOO-}" > "%s/exec/ran"\n' "$T" > "$game_app/Contents/MacOS/wine"
+printf '#!/bin/sh\nprintf "%%s|%%s" "$*" "${FOO-}" > "%s/exec/ran"\nprintf "%%s" "${WINEDLLPATH-unset}" > "%s/exec/dllpath"\n' "$T" "$T" > "$game_app/Contents/MacOS/wine"
 chmod +x "$game_app/Contents/MacOS/wine"
 ownlaunch="$T/exec/ownlaunch"
 printf '#!/bin/sh\nprintf "%%s" "$*" > "%s/exec/own"\nwhile [ "${1#/}" = "$1" ]; do case "$1" in (DYLD_*) ;; (*) export "$1" ;; esac; shift; done\nexec "$@"\n' "$T" > "$ownlaunch"
@@ -769,6 +771,9 @@ run_game() (
   printf '%s#%s' "$(cat "$T/exec/ran" 2>/dev/null)" "$(cat "$T/exec/own" 2>/dev/null)"
 )
 is "no ownlaunch, the game runs as before" "C:\\shim.exe game.exe|bar#" "$(run_game "" game.exe)"
+is "runner gets no WINEDLLPATH" "unset" "$(cat "$T/exec/dllpath")"
+(WINEDLLPATH=/merged user_dllpath=/extra; run_game "" game.exe >/dev/null)
+is "runner gets only the user's WINEDLLPATH" "/extra" "$(cat "$T/exec/dllpath")"
 chmod +x "$ownlaunch"
 is "ownlaunch gets the insert and the launch options as arguments" \
    "C:\\shim.exe game.exe|bar#DYLD_INSERT_LIBRARIES=/s.dylib FOO=bar $game_app/Contents/MacOS/wine C:\\shim.exe game.exe" \
