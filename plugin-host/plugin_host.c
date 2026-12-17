@@ -961,12 +961,13 @@ static int dos_path(const char *unix_path, char *out, size_t cap) {
         if ((size_t)snprintf(link, sizeof(link), "%s/dosdevices/%c:", prefix, c) >= sizeof(link)
             || !realpath(link, target)) continue;
         size_t n = strlen(target);
+        // Z: usually points at "/", so the DLL's whole path goes after the letter.
         if (n == 1) n = 0;
         if (strncmp(real, target, n) != 0 || real[n] != '/' || (drive && n <= best)) continue;
         drive = c, best = n;
     }
     if (!drive) return 0;
-    return (size_t)snprintf(out, cap, "%c:%s", drive - 32, real + best) < cap;
+    return (size_t)snprintf(out, cap, "%c:%s", drive - 'a' + 'A', real + best) < cap;
 }
 
 // NOTPROTON_PLUGIN_DLLS: "plugin\tproc,proc\t/unix/path.dll" entries joined by '|', in UTF-8.
@@ -982,13 +983,16 @@ static void parse_dlls(const char *spec) {
         const char *t2 = t1 ? memchr(t1 + 1, '\t', (size_t)(end - t1 - 1)) : NULL;
         struct windll *d = &g_dlls[g_ndlls];
         size_t pn = t1 ? (size_t)(t1 - spec) : 0, un = t2 ? (size_t)(end - t2 - 1) : 0;
-        char unix_path[DLL_PATH_LEN], win_path[DLL_PATH_LEN];
-        if (t2 && un < sizeof(unix_path)) memcpy(unix_path, t2 + 1, un);
-        unix_path[t2 && un < sizeof(unix_path) ? un : 0] = 0;
-        if (unix_path[0] != '/' || !dos_path(unix_path, win_path, sizeof(win_path)))
-            snprintf(win_path, sizeof(win_path), "\\\\?\\unix%s", unix_path);
-        if (!t2 || !pn || pn >= NAME_LEN || t2 == t1 + 1 || t2[1] != '/' || un >= sizeof(unix_path)
-            || utf8_to_16(t1 + 1, (size_t)(t2 - t1 - 1), d->procs, DLL_PROCS_LEN, 0) < 0
+        // The 16 extra bytes leave room for the \\?\unix prefix. A path that still won't fit is skipped.
+        char unix_path[DLL_PATH_LEN], win_path[DLL_PATH_LEN + 16];
+        int ok = t2 && pn && pn < NAME_LEN && t2 != t1 + 1 && t2[1] == '/' && un < sizeof(unix_path);
+        if (ok) {
+            memcpy(unix_path, t2 + 1, un);
+            unix_path[un] = 0;
+            if (!dos_path(unix_path, win_path, sizeof(win_path)))
+                ok = (size_t)snprintf(win_path, sizeof(win_path), "\\\\?\\unix%s", unix_path) < sizeof(win_path);
+        }
+        if (!ok || utf8_to_16(t1 + 1, (size_t)(t2 - t1 - 1), d->procs, DLL_PROCS_LEN, 0) < 0
             || utf8_to_16(win_path, strlen(win_path), d->path, DLL_PATH_LEN, 1) < 0) {
             host_log("a Windows DLL entry can't be read, skipped: %.*s", (int)(end - spec), spec);
         } else {
