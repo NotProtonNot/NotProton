@@ -21,7 +21,7 @@ If a game has a native macOS version as well as a Windows one, Steam will downlo
 
 Please read NOTICE for license information.
 
-Please open issue reports with any issues. PRs are welcome and encouraged.
+Please open issue reports with any issues, but issue reports must be human written. You can include any AI-driven diagnostics you may have done, but the actual issue report itself **must** be human written. PRs are welcome and encouraged.
 
 There are many people who worked on similar ideas, similar projects. I did not base NotProton on their work, but I still want to 
 give thanks to the people who came before me:
