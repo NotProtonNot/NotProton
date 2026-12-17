@@ -1819,7 +1819,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "@media(prefers-contrast: more){.DesktopUI .MSCXSetBtn,.MSCXSetBtn.DesktopUI{background:#000;color:#fff}}" \
     ".DesktopUI .MSCXPanel button[role=combobox].DialogButton{padding:8px 14px;" \
     "font-size:13px!important;line-height:18px!important}" \
-    ".MSCXBtns{display:flex;gap:8px}" \
+    ".MSCXBtns{display:flex;gap:8px;white-space:nowrap}" \
     ".MSCXRecDesc{display:flex;flex-direction:column;gap:4px}.MSCXRecList{color:#dfe3e6}.MSCXRecGap{margin-top:10px}.MSCXRecWhy{padding-left:12px}" \
     ".MSCXPanel .MSCXNeedRow{box-shadow:inset 3px 0 0 #1a9fff;padding-left:12px}" \
     ".MSCXNeedHide{margin-left:8px;color:#1a9fff;cursor:pointer;white-space:nowrap}.MSCXNeedHide:hover{text-decoration:underline}" \
