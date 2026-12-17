@@ -949,6 +949,19 @@ static void utf16_to_8(const uint16_t *w, size_t n, char *out, size_t cap) {
     out[k] = 0;
 }
 
+// Returns 0 if Windows would change or refuse this drive letter path, like a name ending in a dot
+// or a path of MAX_PATH or longer. A \\?\unix path is used exactly as written.
+static int dos_safe(const char *rest) {
+    size_t units = 2;
+    for (const char *p = rest; *p; p++) {
+        unsigned char c = (unsigned char)*p;
+        if (c < 0x20 || strchr("<>:\"|?*\\", c)) return 0;
+        if ((c == '.' || c == ' ') && (p[1] == '/' || !p[1])) return 0;
+        if ((c & 0xc0) != 0x80) units += c >= 0xf0 ? 2 : 1;
+    }
+    return units < 260;
+}
+
 // Some DLLs read files from their own folder, which fails if they're loaded from a \\?\unix path.
 // They get a drive letter path instead, from the most specific drive, so a DLL in drive_c gets C:, not Z:.
 static int dos_path(const char *unix_path, char *out, size_t cap) {
@@ -966,7 +979,7 @@ static int dos_path(const char *unix_path, char *out, size_t cap) {
         if (strncmp(real, target, n) != 0 || real[n] != '/' || (drive && n <= best)) continue;
         drive = c, best = n;
     }
-    if (!drive) return 0;
+    if (!drive || !dos_safe(real + best)) return 0;
     return (size_t)snprintf(out, cap, "%c:%s", drive - 'a' + 'A', real + best) < cap;
 }
 
