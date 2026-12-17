@@ -1982,13 +1982,19 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "renderValue:x=>{const c=ch.find(y=>y.v===x);return c?c.l:String(x)}," \
     "onChangeComplete:x=>sv([[k,x===df?\"\":x]],pe)},k)}," \
     /* Plugin buttons use the panel's usual row and buttons. Steam opens a folder or page itself, and */ \
-    /* NotProton starts a script, so the page never runs anything. */ \
+    /* NotProton starts a script, so the page never runs anything. More than two buttons go in a */ \
+    /* full-width row under the label, the way Steam's Remote Play settings show its presets. */ \
     "TB=(f,d,lv)=>{const m=MSCXReady[f.k],P=globalThis.MSCXSpecifyRoute,run=i=>P(\"NotProton.PluginRun#1\",app,f.k+\"\\n\"+i)" \
     ".then(y=>y.BSuccess()||Promise.reject(y.GetEResult())).catch(e=>console.error(\"NotProton: \"+f.k+\" didn't start\",e));" \
-    "return XF(f.k,f.l,d||undefined,(f.ba||[]).map((a,i)=>bt((f.bl||[])[i]||npL(\"Open\",\"打开\",\"Apri\")," \
+    "const c=(f.ba||[]).map((a,i)=>bt((f.bl||[])[i]||npL(\"Open\",\"打开\",\"Apri\")," \
     "()=>a.r?run(i):a.ow?SteamClient.System.OpenInSystemBrowser(a.op)" \
     ":SteamClient.System.OpenLocalDirectoryInSystemExplorer(a.op),\"b\"+i," \
-    "{disabled:m!==undefined&&!(m>>i&1)||!!a.r&&(typeof P!==\"function\"||!app)})),{indentLevel:lv||undefined})}," \
+    "{disabled:m!==undefined&&!(m>>i&1)||!!a.r&&(typeof P!==\"function\"||!app)}));" \
+    /* The buttons sit in a row of their own, wrapped so Steam leaves no gap above it. */ \
+    "return c.length>2&&" BARREL ".ct?(0," RT ".jsxs)(" RT ".Fragment,{children:[(0," RT ".jsx)(" BARREL ".D0," \
+    "{label:f.l,description:d||undefined,indentLevel:lv||undefined}),(0," RT ".jsx)(\"div\",{children:PB((0," RT ".jsx)(" \
+    BARREL ".ct,{indentLevel:lv||undefined,fullWidth:!0,children:c}))})]},f.k)" \
+    ":XF(f.k,f.l,d||undefined,c,{indentLevel:lv||undefined,inlineWrap:c.length>2?\"shift-children-below\":undefined})}," \
     "w=(k,v,none)=>dflt&&v===(dflt(k)||none)?\"\":v," \
     "T=(k,l)=>(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:l," \
     "checked:\"1\"===G(k),onChange:v=>s([[k,w(k,v?\"1\":\"0\",\"0\")]])},k)," \
@@ -2000,8 +2006,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "bt=(l,f,k,o)=>(0," RT ".jsx)(" BARREL ".$n,{className:\"MSCXSetBtn\",onClick:f,children:l,...o},k)," \
     "br=SL(\"#AppProperties_Shortcut_BrowseFiles\",\"Browse...\")," \
     /* Steam's settings sections give buttons an older, bigger style. Buttons in these rows keep the modern one, the same way Steam's clip manager does. */ \
-    "PB=c=>{const S=globalThis.MSCXUI?.Si;return S?(0," RT ".jsx)(S.Consumer,{children:v=>(0," RT ".jsx)(S.Provider," \
-    "{value:{...v,strButtonClassName:undefined},children:c})}):c}," \
+    "PB=(c,k)=>{const S=globalThis.MSCXUI?.Si;return S?(0," RT ".jsx)(S.Consumer,{children:v=>(0," RT ".jsx)(S.Provider," \
+    "{value:{...v,strButtonClassName:undefined},children:c})},k):c}," \
     "XF=(k,l,d,c,o)=>(0," RT ".jsx)(" BARREL ".D0,{label:l,description:d,childrenContainerWidth:\"min\",...o," \
     "children:(0," RT ".jsx)(\"div\",{className:\"MSCXBtns\",children:PB(c)})},k)," \
     "exe=X&&(npCx||ex)&&(0," RT ".jsxs)(" BARREL ".XY,{label:npL(\"Launch Executable\",\"Launch Executable\",\"Launch Executable\"),children:[" \
@@ -2738,6 +2744,11 @@ static const np_gate_t g_fixes[] = {
       ",icon:" NP_C7 ",children:" NP_C8 ",childrenLayout:",
       NP_UI_REG("D0", NP_C1) ";function  " NP_C1 "(" NP_C2 "," NP_C3 "){let{accessibilityId:" NP_C4
       ",label:" NP_C5 ",description:" NP_C6 ",icon:" NP_C7 ",children:" NP_C8 ",childrenLayout:", 1, 0 },
+    // A row whose buttons sit full width under its label. Panels work without it.
+    { "function " NP_C1 "(" NP_C2 "){let{children:" NP_C3 ",alignItems:" NP_C4 ",spacing:" NP_C5 ",itemMaxSize:" NP_C6
+      ",fullWidth:" NP_C7 ",..." NP_C8 "}=" NP_C2 ",",
+      NP_UI_REG("ct", NP_C1) ";function  " NP_C1 "(" NP_C2 "){let{children:" NP_C3 ",alignItems:" NP_C4 ",spacing:" NP_C5
+      ",itemMaxSize:" NP_C6 ",fullWidth:" NP_C7 ",..." NP_C8 "}=" NP_C2 ",", 1, 1 },
     { "var " NP_C1 "=class extends " NP_C2 "{render(){let " NP_C3 "=`DialogCheckbox`+",
       NP_UI_REG("Yh", NP_C1) ";var  " NP_C1 "=class extends " NP_C2 "{render(){let " NP_C3 "=`DialogCheckbox`+", 1, 0 },
     { "(`#AddNonSteam_Filter_Exe_MacOS`),rFilePatterns:[`*.app`]",
