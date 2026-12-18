@@ -3171,9 +3171,8 @@ np_disk_value() {
 }
 
 np_external_disk() {
-  [ -d "$1" ] && [ ! -L "$1" ] || return 1
   np_disk=$(np_disk_info "$1") || return 1
-  [ "$(np_disk_value "$np_disk" MountPoint)" = "$1" ] || return 1
+  [ "$(np_disk_value "$np_disk" MountPoint)" = "$2" ] || return 1
   [ "$(np_disk_value "$np_disk" Internal)" = false ] || return 1
   [ "$(np_disk_value "$np_disk" RemovableMedia)" = false ] || return 1
   [ "$(np_disk_value "$np_disk" BusProtocol)" != "Disk Image" ] || return 1
@@ -3182,10 +3181,22 @@ np_external_disk() {
   printf '%s\n' "$np_disk_uuid"
 }
 
-np_volume_paths() {
-  for np_vol in /Volumes/*; do
-    [ -d "$np_vol" ] && printf '%s\n' "$np_vol"
-  done
+np_mounts() {
+  /sbin/mount 2>/dev/null
+}
+
+np_volumes() {
+  np_table=$(np_mounts) || return 1
+  printf '%s\n' "$np_table" | awk -v vols=/Volumes '
+    $1 !~ /^\/dev\/disk[0-9]+(s[0-9]+)*$/ || $2 != "on" { next }
+    {
+      rest = substr($0, length($1) + 5); cut = 0
+      for (i = length(rest); i > 1; i--) if (substr(rest, i, 2) == " (") { cut = i; break }
+      if (!cut || substr(rest, cut) ~ /[ (]nobrowse[,)]/) next
+      path = substr(rest, 1, cut - 1); name = substr(path, length(vols) + 2)
+      if (index(path, vols "/") != 1 || name == "" || index(name, "/")) next
+      print $1 "\t" path
+    }'
 }
 
 # Assigns drive letters to external hdds/ssds to make picky game launchers happy
@@ -3200,13 +3211,14 @@ map_external_drives() {
   kept=$(grep -E "^[0-9A-Fa-f-]+${tab}[e-y]${tab}/" "$record" 2>/dev/null || true)
   present=""
   if [ "${NOTPROTON_EXTERNAL_DRIVES:-1}" != 0 ]; then
-    while IFS= read -r np_vol; do
+    np_vols=$(np_volumes) || return 0
+    while IFS="$tab" read -r np_dev np_vol; do
       [ -n "$np_vol" ] || continue
-      np_uuid=$(np_external_disk "$np_vol") || continue
+      np_uuid=$(np_external_disk "$np_dev" "$np_vol") || continue
       present="$present$np_uuid$tab$np_vol
 "
     done <<NP_VOLUMES
-$(np_volume_paths)
+$np_vols
 NP_VOLUMES
   fi
 
