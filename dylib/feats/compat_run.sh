@@ -3194,7 +3194,8 @@ np_volume_paths() {
     for (i = length(rest); i > 0; i--) if (substr(rest, i, 2) == " (") { cut = i; break }
     if (!cut) next
     flags = ", " substr(rest, cut + 2, length(rest) - cut - 2) ","
-    if (flags ~ /, local,/ && flags !~ /, nobrowse,/) print substr(rest, 1, cut - 1)
+    if (flags ~ /^, (smbfs|afpfs|nfs|webdav|ftp|cifs),/ || flags ~ /, nobrowse,/) next
+    print substr(rest, 1, cut - 1)
   }'
 }
 

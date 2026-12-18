@@ -158,6 +158,14 @@ is "neither gets a letter" "" "$(grep CCCCCCCC "$work/compatdata/$a/notproton-dr
 unplug Share
 unplug "Backups of Studio"
 
+echo "== a disk mounted through FUSE still gets a letter"
+disk NTFS DDDDDDDD-0000-0000-0000-000000000001
+echo "macfuse, nodev, nosuid, synchronous, mounted by me" > "$disks/NTFS.flags"
+run $a
+is "diskutil checks it" yes "$(grep -qx NTFS "$work/asked" && echo yes || echo no)"
+is "it gets a letter" "$volumes/NTFS" "$(at $a h)"
+unplug NTFS
+
 echo "== a Steam game gets nothing"
 run 1574480
 is "no E:" none "$(at 1574480 e)"
