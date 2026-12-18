@@ -3182,10 +3182,20 @@ np_external_disk() {
   printf '%s\n' "$np_disk_uuid"
 }
 
+np_mounts() {
+  /sbin/mount 2>/dev/null
+}
+
+# diskutil can stall for minutes on a network share or a Time Machine backup, so those are skipped.
 np_volume_paths() {
-  for np_vol in /Volumes/*; do
-    [ -d "$np_vol" ] && printf '%s\n' "$np_vol"
-  done
+  np_mounts | awk '{
+    at = index($0, " on /Volumes/"); if (!at) next
+    rest = substr($0, at + 4); cut = 0
+    for (i = length(rest); i > 0; i--) if (substr(rest, i, 2) == " (") { cut = i; break }
+    if (!cut) next
+    flags = ", " substr(rest, cut + 2, length(rest) - cut - 2) ","
+    if (flags ~ /, local,/ && flags !~ /, nobrowse,/) print substr(rest, 1, cut - 1)
+  }'
 }
 
 # Assigns drive letters to external hdds/ssds to make picky game launchers happy

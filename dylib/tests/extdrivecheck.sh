@@ -4,23 +4,32 @@ set -e
 SRC="${1:-$(dirname "$0")/../feats/compat_run.sh}"
 [ -f "$SRC" ] || { echo "extdrivecheck: $SRC not present, skipped"; exit 0; }
 
-body=$(sed -n '/^np_disk_value() {/,/^}/p;/^np_external_disk() {/,/^}/p;/^restart_for_drive() {/,/^}/p;/^map_external_drives() {/,/^}/p' "$SRC")
-[ -n "$body" ] || { echo "FAIL: map_external_drives not found in $SRC"; exit 1; }
-body='without_lock_fds() { printf "%s\n" "${1##*/} $2" >> "$restarts"; }
-np_disk_info() { cat "$disks/${1##*/}.plist" 2>/dev/null; }
-np_volume_paths() { for v in "$volumes"/*; do [ -d "$v" ] && printf "%s\n" "$v"; done; }
-'"$body"
-
 work=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$work"' EXIT
+volumes="$work/Volumes"
+disks="$work/disks"
+
+# These tests run the real volume filter. The sed points it at the test folder instead of /Volumes,
+# and np_mounts below fakes the output of mount.
+body=$(sed -n '/^np_disk_value() {/,/^}/p;/^np_external_disk() {/,/^}/p;/^np_volume_paths() {/,/^}/p;/^restart_for_drive() {/,/^}/p;/^map_external_drives() {/,/^}/p' "$SRC" \
+	| sed "s| on /Volumes/| on $volumes/|")
+[ -n "$body" ] || { echo "FAIL: map_external_drives not found in $SRC"; exit 1; }
+body='without_lock_fds() { printf "%s\n" "${1##*/} $2" >> "$restarts"; }
+np_disk_info() { printf "%s\n" "${1##*/}" >> "$asked"; cat "$disks/${1##*/}.plist" 2>/dev/null; }
+np_mounts() {
+	for v in "$volumes"/*; do
+		[ -d "$v" ] && [ ! -L "$v" ] || continue
+		flags=$(cat "$disks/${v##*/}.flags" 2>/dev/null || echo "apfs, local, nodev, nosuid, journaled, noowners")
+		printf "/dev/disk9s1 on %s (%s)\n" "$v" "$flags"
+	done
+}
+'"$body"
 
 fails=0
 ok() { printf '  ok    %s\n' "$1"; }
 bad() { printf '  FAIL  %s\n         want [%s]\n         got  [%s]\n' "$1" "$2" "$3"; fails=$((fails + 1)); }
 is() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1" "$2" "$3"; fi; }
 
-volumes="$work/Volumes"
-disks="$work/disks"
 mkdir -p "$volumes" "$disks"
 
 # disk <name> <uuid> [internal] [removable] [bus]
@@ -38,7 +47,7 @@ disk() {
 </dict></plist>
 PLIST
 }
-unplug() { rm -rf "${volumes:?}/$1" "$disks/$1.plist"; }
+unplug() { rm -rf "${volumes:?}/$1" "$disks/$1.plist" "$disks/$1.flags"; }
 
 game() {
 	compat="$work/compatdata/$1"
@@ -50,7 +59,8 @@ run() {
 	game "$1"
 	: > "$work/log"
 	: > "$work/restarts"
-	env restarts="$work/restarts" disks="$disks" volumes="$volumes" WINESERVER=/runner/wineserver \
+	: > "$work/asked"
+	env restarts="$work/restarts" asked="$work/asked" disks="$disks" volumes="$volumes" WINESERVER=/runner/wineserver \
 		WINEPREFIX="$compat/pfx" STEAM_COMPAT_DATA_PATH="$compat" log="$work/log" app_id="$1" body="$body" \
 		NOTPROTON_EXTERNAL_DRIVES="${2-}" \
 		sh -ec 'eval "$body"; [ -n "$NOTPROTON_EXTERNAL_DRIVES" ] || unset NOTPROTON_EXTERNAL_DRIVES; map_external_drives; echo reached' \
@@ -134,6 +144,19 @@ is "the record is kept" "353CB2E4-83EC-44B1-AC6F-D7BDFCDF1AEA:e 0F0F0F0F-1111-22
 run $a
 is "turned back on, E: returns" "$volumes/LaCie 1" "$(at $a e)"
 is "and F:" "$volumes/Samsung T7" "$(at $a f)"
+
+echo "== shares and backups are skipped before diskutil"
+disk Share CCCCCCCC-0000-0000-0000-000000000001
+echo "smbfs, nodev, nosuid, mounted by me" > "$disks/Share.flags"
+disk "Backups of Studio" CCCCCCCC-0000-0000-0000-000000000002
+echo "apfs, local, nodev, nosuid, journaled, noowners, nobrowse" > "$disks/Backups of Studio.flags"
+run $a
+is "the share is not checked" no "$(grep -qx Share "$work/asked" && echo yes || echo no)"
+is "nor is the backup" no "$(grep -qx "Backups of Studio" "$work/asked" && echo yes || echo no)"
+is "LaCie still is" yes "$(grep -qx "LaCie 1" "$work/asked" && echo yes || echo no)"
+is "neither gets a letter" "" "$(grep CCCCCCCC "$work/compatdata/$a/notproton-drive-letters" || true)"
+unplug Share
+unplug "Backups of Studio"
 
 echo "== a Steam game gets nothing"
 run 1574480
