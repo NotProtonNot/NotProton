@@ -435,7 +435,7 @@ static int get_plugins(uintptr_t request, uintptr_t response) {
 
 // Runs argv with nothing of Steam's environment, so neither the insert nor Steam's own
 // variables reach the child. Waits for it, which is short for everything started here.
-// extra holds up to four more environment variables, or is NULL.
+// The extra list adds up to four environment variables, and can be NULL for none.
 static int run_detached_with(char *const argv[], char *const extra[]) {
     const char *home = np_home_dir();
     char env_home[PATH_MAX + 8], env_tmp[PATH_MAX + 8];

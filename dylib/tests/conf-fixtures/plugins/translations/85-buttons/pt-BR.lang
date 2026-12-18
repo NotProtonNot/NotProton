@@ -7,6 +7,6 @@ button = Mods
 button = Ajustes
 button = Guia
 
-# Only the first of two buttons, so the second keeps its own text.
+# This names only the first of the two buttons, so the second keeps the plugin's text.
 [NOTPROTON_PAIR]
 button = Mods
