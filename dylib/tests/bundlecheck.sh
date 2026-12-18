@@ -64,6 +64,12 @@ rc=0
 "$helper" --same-bundle "$work/a" "$work/missing" || rc=$?
 if [ "$rc" = 2 ]; then printf '  ok    read failure cannot report equal\n'; else fails=$((fails + 1)); fi
 
+if [ "$("$helper" --disks disk999s9; echo "rc=$?")" = rc=0 ]; then
+  printf '  ok    an unknown disk prints nothing\n'
+else
+  fails=$((fails + 1))
+fi
+
 funcs=$(sed -n '/^bundle_listing() {$/,/^)$/p' "$source")
 eval "$funcs"
 mkdir -p "$work/old-helper"

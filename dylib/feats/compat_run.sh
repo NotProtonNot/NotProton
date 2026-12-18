@@ -3170,15 +3170,22 @@ np_disk_value() {
   printf '%s' "$1" | /usr/bin/plutil -extract "$2" raw -o - - 2>/dev/null
 }
 
-np_external_disk() {
-  np_disk=$(np_disk_info "$1") || return 1
-  [ "$(np_disk_value "$np_disk" MountPoint)" = "$2" ] || return 1
-  [ "$(np_disk_value "$np_disk" Internal)" = false ] || return 1
-  [ "$(np_disk_value "$np_disk" RemovableMedia)" = false ] || return 1
-  [ "$(np_disk_value "$np_disk" BusProtocol)" != "Disk Image" ] || return 1
-  np_disk_uuid=$(np_disk_value "$np_disk" VolumeUUID) || return 1
-  case "$np_disk_uuid" in (''|*[!0-9A-Fa-f-]*) return 1 ;; esac
-  printf '%s\n' "$np_disk_uuid"
+np_disks() {
+  if np_disk_lines=$("$np_support/appinfo" --disks "$@" 2>/dev/null); then
+    [ -z "$np_disk_lines" ] || printf '%s\n' "$np_disk_lines"
+    return 0
+  fi
+  for np_dev; do
+    np_disk=$(np_disk_info "$np_dev") || continue
+    np_image=false
+    [ "$(np_disk_value "$np_disk" BusProtocol)" != "Disk Image" ] || np_image=true
+    np_uuid=$(np_disk_value "$np_disk" VolumeUUID)
+    np_internal=$(np_disk_value "$np_disk" Internal)
+    np_removable=$(np_disk_value "$np_disk" RemovableMedia)
+    np_vol=$(np_disk_value "$np_disk" MountPoint)
+    printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$np_dev" "${np_uuid:--}" "${np_internal:--}" \
+      "${np_removable:--}" "$np_image" "${np_vol:--}"
+  done
 }
 
 np_mounts() {
@@ -3195,7 +3202,7 @@ np_volumes() {
       if (!cut || substr(rest, cut) ~ /[ (]nobrowse[,)]/) next
       path = substr(rest, 1, cut - 1); name = substr(path, length(vols) + 2)
       if (index(path, vols "/") != 1 || name == "" || index(name, "/")) next
-      print $1 "\t" path
+      print substr($1, 6) "\t" path
     }'
 }
 
@@ -3212,14 +3219,23 @@ map_external_drives() {
   present=""
   if [ "${NOTPROTON_EXTERNAL_DRIVES:-1}" != 0 ]; then
     np_vols=$(np_volumes) || return 0
+    set --
     while IFS="$tab" read -r np_dev np_vol; do
-      [ -n "$np_vol" ] || continue
-      np_uuid=$(np_external_disk "$np_dev" "$np_vol") || continue
-      present="$present$np_uuid$tab$np_vol
-"
+      [ -z "$np_dev" ] || set -- "$@" "$np_dev"
     done <<NP_VOLUMES
 $np_vols
 NP_VOLUMES
+    np_found=""
+    [ "$#" -eq 0 ] || np_found=$(np_disks "$@")
+    while IFS="$tab" read -r np_dev np_uuid np_internal np_removable np_image np_vol; do
+      [ "$np_internal$np_removable$np_image" = falsefalsefalse ] || continue
+      case "$np_uuid" in (''|-|*[!0-9A-Fa-f-]*) continue ;; esac
+      printf '%s\n' "$np_vols" | grep -qxF "$np_dev$tab$np_vol" || continue
+      present="$present$np_uuid$tab$np_vol
+"
+    done <<NP_DISKS
+$np_found
+NP_DISKS
   fi
 
   changed=0

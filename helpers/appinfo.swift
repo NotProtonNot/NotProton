@@ -2,12 +2,15 @@
 // stdout. Usage: appinfo <appinfo.vdf> <appid>.
 // With --platforms instead of an appid it prints mac= and windows= appid lists.
 // With --shortcut <userdata> <appid> [login] it prints a non-Steam shortcut's name.
+// With --disks <disk5s1>... it prints device, volume UUID, internal, removable,
+// disk image and mount point for each, without reading the volumes.
 //
 // common/icon is a 32x32 thumbnail. common/clienticon is the real multi-res
 // icon, and the two hashes differ for most apps, so the icon cannot be
 // inferred from the filesystem. Exits non-zero without printing on read
 // failure.
 
+import DiskArbitration
 import Foundation
 
 let args = CommandLine.arguments
@@ -46,6 +49,24 @@ if args.count == 4, args[1] == "--same-bundle" {
     } catch {
         exit(2)
     }
+}
+
+if args.count > 2, args[1] == "--disks" {
+    guard let session = DASessionCreate(kCFAllocatorDefault) else { exit(1) }
+    for device in args.dropFirst(2) {
+        guard let disk = DADiskCreateFromBSDName(kCFAllocatorDefault, session, device),
+              let info = DADiskCopyDescription(disk) as? [String: Any],
+              let value = info[kDADiskDescriptionVolumeUUIDKey as String] as CFTypeRef?,
+              CFGetTypeID(value) == CFUUIDGetTypeID(),
+              let mountPoint = (info[kDADiskDescriptionVolumePathKey as String] as? URL)?.path,
+              !mountPoint.contains("\n") else { continue }
+        let uuid = CFUUIDCreateString(nil, (value as! CFUUID)) as String
+        let flag = { (key: CFString) in String((info[key as String] as? Bool) == true) }
+        let image = String((info[kDADiskDescriptionDeviceModelKey as String] as? String) == "Disk Image")
+        print([device, uuid, flag(kDADiskDescriptionDeviceInternalKey),
+               flag(kDADiskDescriptionMediaRemovableKey), image, mountPoint].joined(separator: "\t"))
+    }
+    exit(0)
 }
 
 func userdataFolder(_ userdata: String, _ account: String) -> String? {

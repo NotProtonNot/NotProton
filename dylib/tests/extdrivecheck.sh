@@ -9,13 +9,13 @@ trap 'rm -rf "$work"' EXIT
 volumes="$work/Volumes"
 disks="$work/disks"
 
-body=$(sed -n '/^np_disk_value() {/,/^}/p;/^np_external_disk() {/,/^}/p;/^np_volumes() {/,/^}/p;/^restart_for_drive() {/,/^}/p;/^map_external_drives() {/,/^}/p' "$SRC" \
+body=$(sed -n '/^np_disk_value() {/,/^}/p;/^np_disks() {/,/^}/p;/^np_volumes() {/,/^}/p;/^restart_for_drive() {/,/^}/p;/^map_external_drives() {/,/^}/p' "$SRC" \
 	| sed "s|-v vols=/Volumes|-v vols=$volumes|")
 [ -n "$body" ] || { echo "FAIL: map_external_drives not found in $SRC"; exit 1; }
 body='without_lock_fds() { printf "%s\n" "${1##*/} $2" >> "$restarts"; }
 np_disk_info() {
 	for d in "$disks"/*.dev "$disks"/*.src; do
-		[ -f "$d" ] && [ "$(cat "$d")" = "$1" ] || continue
+		[ -f "$d" ] && [ "$(cat "$d")" = "/dev/$1" ] || continue
 		v=${d##*/}; v=${v%.*}
 		printf "%s\n" "$v" >> "$asked"
 		cat "$disks/$v.plist"
@@ -71,7 +71,9 @@ run() {
 	: > "$work/log"
 	: > "$work/restarts"
 	: > "$work/asked"
-	env restarts="$work/restarts" asked="$work/asked" disks="$disks" volumes="$volumes" WINESERVER=/runner/wineserver \
+	: > "$work/helper-asked"
+	env restarts="$work/restarts" asked="$work/asked" helper_asked="$work/helper-asked" disks="$disks" volumes="$volumes" np_support="${helper-$work/none}" \
+		WINESERVER=/runner/wineserver \
 		WINEPREFIX="$compat/pfx" STEAM_COMPAT_DATA_PATH="$compat" log="$work/log" app_id="$1" body="$body" \
 		NOTPROTON_EXTERNAL_DRIVES="${2-}" \
 		sh -ec 'eval "$body"; [ -n "$NOTPROTON_EXTERNAL_DRIVES" ] || unset NOTPROTON_EXTERNAL_DRIVES; map_external_drives; echo reached' \
@@ -198,6 +200,51 @@ is "E: is kept" "$volumes/LaCie 1" "$(at $a e)"
 is "diskutil is not asked" "" "$(cat "$work/asked")"
 is "wine is not restarted" "" "$(restarted)"
 is "the launch continues" reached "$(tail -1 "$work/out")"
+
+echo "== a disk diskutil reports without a UUID gets no letter"
+disk Blank ""
+run $a
+is "it is checked" yes "$(grep -qx Blank "$work/asked" && echo yes || echo no)"
+is "it gets no letter" "" "$(grep -F "$volumes/Blank" "$work/compatdata/$a/notproton-drive-letters" || true)"
+unplug Blank
+
+echo "== the helper answers for diskutil"
+helper="$work/helper"
+mkdir -p "$helper"
+cat > "$helper/appinfo" <<'HELPER'
+#!/bin/sh
+[ "$1" = --disks ] || exit 2
+shift
+echo "$#" >> "$helper_asked"
+for dev; do
+	for d in "$disks"/*.dev; do
+		[ "$(cat "$d")" = "/dev/$dev" ] || continue
+		v=${d##*/}; v=${v%.dev}
+		image=false; [ "$v" != "Samsung T7" ] || image=true
+		printf '%s\t%s\tfalse\tfalse\t%s\t%s\n' "$dev" \
+			"$(plutil -extract VolumeUUID raw -o - "$disks/$v.plist")" "$image" "$volumes/$v"
+	done
+done
+HELPER
+chmod +x "$helper/appinfo"
+run $a
+is "it is asked about all 5 disks at once" 5 "$(cat "$work/helper-asked")"
+is "diskutil is not" "" "$(cat "$work/asked")"
+is "LaCie keeps E:" "$volumes/LaCie 1" "$(at $a e)"
+is "a disk image loses its letter" none "$(at $a f)"
+lacie=$(sed 's|^/dev/||' "$disks/LaCie 1.dev")
+printf '#!/bin/sh\nprintf "%s\\t%s\\tfalse\\tfalse\\tfalse\\t%s\\n"\n' "$lacie" 353CB2E4-83EC-44B1-AC6F-D7BDFCDF1AEA "$volumes/Elsewhere" > "$helper/appinfo"
+run $a
+is "a disk that moved since mount was read gets no letter" none "$(at $a e)"
+printf '#!/bin/sh\nprintf "%s\\tnot/a/uuid\\tfalse\\tfalse\\tfalse\\t%s\\n"\n' "$lacie" "$volumes/LaCie 1" > "$helper/appinfo"
+run $a
+is "nor does a disk with a bad UUID" no "$(grep -q not/a/uuid "$work/compatdata/$a/notproton-drive-letters" && echo yes || echo no)"
+printf '#!/bin/sh\nexit 2\n' > "$helper/appinfo"
+run $a
+is "an old helper falls back to diskutil" yes "$(grep -qx "Samsung T7" "$work/asked" && echo yes || echo no)"
+is "and F: comes back" "$volumes/Samsung T7" "$(at $a f)"
+is "so does E:" "$volumes/LaCie 1" "$(at $a e)"
+unset helper
 
 echo "== a Steam game gets nothing"
 run 1574480
