@@ -10829,6 +10829,62 @@
     "Steam" : {
       "shouldTranslate" : false
     },
+    "Steam Input needs a permission!" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam Input needs a permission!"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam Input needs a permission!"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam Input needs a permission!"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam Input needs a permission!"
+          }
+        }
+      }
+    },
+    "Steam Input needs your help in order to function. If you use controllers, please read this!\n\nYou need to go to System Settings - Privacy & Security - System & App Protection Override and add Steam to the list. Steam Input requires this permission with or without NotProton. Prior to 27.3, this permission request was shown to the user as a system dialog when Steam requested it and was presented as being for Input Monitoring and for Accessibility. 27.3 changes that.\n\nWhen NotProton is installed, previously granted permissions for Steam are reset. So…please grant this permission if you want Steam Input to work. Otherwise, you can skip this." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam Input needs your help in order to function. If you use controllers, please read this!\n\nYou need to go to System Settings - Privacy & Security - System & App Protection Override and add Steam to the list. Steam Input requires this permission with or without NotProton. Prior to 27.3, this permission request was shown to the user as a system dialog when Steam requested it and was presented as being for Input Monitoring and for Accessibility. 27.3 changes that.\n\nWhen NotProton is installed, previously granted permissions for Steam are reset. So…please grant this permission if you want Steam Input to work. Otherwise, you can skip this."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam Input needs your help in order to function. If you use controllers, please read this!\n\nYou need to go to System Settings - Privacy & Security - System & App Protection Override and add Steam to the list. Steam Input requires this permission with or without NotProton. Prior to 27.3, this permission request was shown to the user as a system dialog when Steam requested it and was presented as being for Input Monitoring and for Accessibility. 27.3 changes that.\n\nWhen NotProton is installed, previously granted permissions for Steam are reset. So…please grant this permission if you want Steam Input to work. Otherwise, you can skip this."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam Input needs your help in order to function. If you use controllers, please read this!\n\nYou need to go to System Settings - Privacy & Security - System & App Protection Override and add Steam to the list. Steam Input requires this permission with or without NotProton. Prior to 27.3, this permission request was shown to the user as a system dialog when Steam requested it and was presented as being for Input Monitoring and for Accessibility. 27.3 changes that.\n\nWhen NotProton is installed, previously granted permissions for Steam are reset. So…please grant this permission if you want Steam Input to work. Otherwise, you can skip this."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Steam Input needs your help in order to function. If you use controllers, please read this!\n\nYou need to go to System Settings - Privacy & Security - System & App Protection Override and add Steam to the list. Steam Input requires this permission with or without NotProton. Prior to 27.3, this permission request was shown to the user as a system dialog when Steam requested it and was presented as being for Input Monitoring and for Accessibility. 27.3 changes that.\n\nWhen NotProton is installed, previously granted permissions for Steam are reset. So…please grant this permission if you want Steam Input to work. Otherwise, you can skip this."
+          }
+        }
+      }
+    },
     "Steam at %@ isn't connected, so NotProton can't be removed from it. All other NotProton data is removed, except for Windows Games and prefixes." : {
       "localizations" : {
         "de" : {

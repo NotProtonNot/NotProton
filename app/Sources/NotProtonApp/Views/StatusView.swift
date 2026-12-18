@@ -299,6 +299,15 @@ struct StatusView: View {
                 StatusRow(title: String(localized: "Done"), value: outcome, tone: .ok)
             }
 
+            if status.showsSteamInputNotice {
+                StatusRow(
+                    title: SystemStatus.steamInputNoticeTitle,
+                    value: SystemStatus.steamInputNotice,
+                    tone: .warning,
+                    action: StatusAction(label: String(localized: "Close")) { status.dismissSteamInputNotice() }
+                )
+            }
+
             if let failure = status.templateCleanupFailure {
                 StatusRow(title: String(localized: "Template cleanup incomplete"), value: failure, tone: .warning)
             }

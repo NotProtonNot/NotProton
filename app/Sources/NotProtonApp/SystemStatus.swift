@@ -66,6 +66,7 @@ final class SystemStatus {
     var isRefreshing = false
     var activity: String?
     var outcome: String?
+    var showsSteamInputNotice = false
     private(set) var highlightedRow: String?
     @ObservationIgnored private var highlightReset: Task<Void, Never>?
     private(set) var failure: String?
@@ -447,6 +448,22 @@ final class SystemStatus {
         }
     }
 
+    static let steamInputNoticeTitle = String(localized: "Steam Input needs a permission!")
+    static let steamInputNotice = String(localized: """
+            Steam Input needs your help in order to function. If you use controllers, please read this!
+
+            You need to go to System Settings - Privacy & Security - System & App Protection Override and add Steam to the list. Steam Input requires this permission with or without NotProton. Prior to 27.3, this permission request was shown to the user as a system dialog when Steam requested it and was presented as being for Input Monitoring and for Accessibility. 27.3 changes that.
+
+            When NotProton is installed, previously granted permissions for Steam are reset. So…please grant this permission if you want Steam Input to work. Otherwise, you can skip this.
+            """)
+
+    private static let steamInputNoticeKey = "steamInputNoticeShown"
+    private static let steamInputNoticePendingKey = "steamInputNoticePending"
+
+    func dismissSteamInputNotice() {
+        showsSteamInputNotice = false
+    }
+
     private static let restartHint = String(localized: "Steam was stopped, so start it again.")
     private static let permissionsHint = String(localized: "macOS did not reset Steam's permissions, so Steam Input and Remote Play may not work. Reset them in Status.")
 
@@ -478,6 +495,16 @@ final class SystemStatus {
     }
 
     func installIntoSteam() async {
+        defer {
+            let defaults = UserDefaults.standard
+            if failure == nil, defaults.bool(forKey: Self.steamInputNoticePendingKey),
+               !defaults.bool(forKey: Self.steamInputNoticeKey) {
+                defaults.set(true, forKey: Self.steamInputNoticeKey)
+                defaults.removeObject(forKey: Self.steamInputNoticePendingKey)
+                AppLog.note("steam input: permission notice shown")
+                showsSteamInputNotice = true
+            }
+        }
         await perform(from: InstallPhase.checkingPayload.label) { progress in
             let lock = try DeploymentContent.acquireInstallationLock()
             defer { lock.release() }
@@ -485,6 +512,9 @@ final class SystemStatus {
                 try SteamInstaller.run(holdingInstallationLock: true, report: { progress($0.label) })
             }.value
 
+            if result.permissionsReset {
+                UserDefaults.standard.set(true, forKey: Self.steamInputNoticePendingKey)
+            }
             var parts = [String(localized: "NotProton successfully installed.")]
             if result.stoppedClient { parts.append(Self.restartHint) }
             if result.permissionsResetFailed { parts.append(Self.permissionsHint) }
@@ -588,6 +618,8 @@ final class SystemStatus {
     func removeEverything() async {
         await perform(from: UninstallPhase.stoppingClient.label) { progress in
             let result = try await Uninstall.run { progress($0.label) }
+            UserDefaults.standard.removeObject(forKey: Self.steamInputNoticeKey)
+            UserDefaults.standard.removeObject(forKey: Self.steamInputNoticePendingKey)
 
             if let partial = result.partialRemoval { return partial }
             let removed = result.steamNeedsRedownload

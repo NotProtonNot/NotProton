@@ -40,6 +40,7 @@ struct InstallOutcome: Sendable {
     let backedUpPlist: Bool
     let bridgeStaged: Int
     var permissionsResetFailed = false
+    var permissionsReset = false
 }
 
 enum SteamInstaller {
@@ -162,12 +163,14 @@ enum SteamInstaller {
 
         var backedUp = false
         var resetFailed = false
+        var reset = false
         if patching {
             report(.settingInsert)
             backedUp = try backUpPlist(plist, into: backups)
 
             let priorPlist = try? Data(contentsOf: plist)
-            try SteamBundle.resettingPermissions(of: app, reset: resetPermissions, failed: &resetFailed) {
+            try SteamBundle.resettingPermissions(of: app, reset: { reset = true; return resetPermissions() },
+                                                 failed: &resetFailed) {
                 do {
                     try setInsert(at: plist, to: dylib)
 
@@ -216,7 +219,8 @@ enum SteamInstaller {
             signatureDatabases: payload.signatures.count,
             backedUpPlist: backedUp,
             bridgeStaged: bridgeResult.staged.count,
-            permissionsResetFailed: resetFailed
+            permissionsResetFailed: resetFailed,
+            permissionsReset: reset
         )
     }
 
