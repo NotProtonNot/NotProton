@@ -438,7 +438,12 @@ is "Info.plist" "plist" "$(cat "$game_app/Contents/Info.plist")"
 is "icon" "icon" "$(cat "$game_app/Contents/Resources/game.icns")"
 is "signature removed" no "$([ -e "$game_app/Contents/_CodeSignature" ] && echo yes || echo no)"
 is "runner still signed" yes "$([ -e "$wine_unix/wine.app/Contents/_CodeSignature" ] && echo yes || echo no)"
-is "lsteamclient in aarch64-windows" "dll" "$(cat "$game_runner/lib/wine/aarch64-windows/lsteamclient.dll")"
+for d in "$CX_ROOT"/lib/wine/*-windows; do
+  is "${d##*/} is the runner's own" yes "$([ -L "$game_runner/lib/wine/${d##*/}" ] && [ "$game_runner/lib/wine/${d##*/}" -ef "$d" ] && echo yes || echo no)"
+done
+is "only the loader's folder is copied" "" "$(find "$game_runner/lib/wine" -type f ! -path "$game_runner/lib/wine/aarch64-unix/*")"
+is "nothing written into aarch64-windows" "" "$(ls "$CX_ROOT/lib/wine/aarch64-windows")"
+is "loader is the game's own" "1|no" "$(stat -f %l "$game_app/Contents/MacOS/wine")|$([ "$game_app/Contents/MacOS/wine" -ef "$wine_unix/wine.app/Contents/MacOS/wine" ] && echo yes || echo no)"
 is "lib/wine copied" no "$([ -L "$game_runner/lib/wine" ] && echo yes || echo no)"
 is "ntdll.so copied" no "$([ -L "$game_runner/lib/wine/aarch64-unix/ntdll.so" ] && echo yes || echo no)"
 is "lib symlinks" "$CX_ROOT/lib/other" "$(readlink "$game_runner/lib/other")"
@@ -457,7 +462,10 @@ printf 'dll2' > "$T/new.dll"
 mv "$T/new.dll" "$CX_ROOT/lib/wine/x86_64-windows/lsteamclient.dll"
 runner_build plist2 icon2
 is "reclone after patch" "cloned $CX_ROOT for this game|game's wine.app updated" "$(paste -sd '|' "$log")"
-is "patched lsteamclient" "dll2" "$(cat "$game_runner/lib/wine/aarch64-windows/lsteamclient.dll")"
+is "patched lsteamclient" "dll2" "$(cat "$game_runner/lib/wine/x86_64-windows/lsteamclient.dll")"
+grep -v "^layout " "$game_runner/.stamp" > "$T/old-stamp" && mv "$T/old-stamp" "$game_runner/.stamp"
+runner_build plist2 icon2
+is "a copy from before the layout change is rebuilt" "cloned $CX_ROOT for this game|game's wine.app updated" "$(paste -sd '|' "$log")"
 is "cleanup after reclone" "0" "$(leftover)"
 sleep 1
 printf 'restored wine' > "$wine_unix/wine.app/Contents/MacOS/wine"
@@ -496,8 +504,10 @@ $launch_install"
   echo launched
 )|$(cat "$log")"
 
-rm "$CX_ROOT/lib/wine/x86_64-windows/lsteamclient.dll"
+chmod 000 "$wine_unix/ntdll.so"
+touch "$wine_unix"
 if runner_build plist3; then bad "clone failure" "failure" "success"; else ok "clone failure"; fi
+chmod 644 "$wine_unix/ntdll.so"
 is "clone failure cleanup" "0" "$(leftover)"
 if /usr/bin/lockf -s -t 0 "$loader_root/.lock" true; then ok "lock released"; else bad "lock released" "free" "held"; fi
 
@@ -519,12 +529,32 @@ is "Rosetta wine copied" no "$([ "$game_app/Contents/MacOS/wine" -ef "$wine_unix
 is "Rosetta runner untouched" no "$([ -e "$wine_unix/wine.app" ] && echo yes || echo no)"
 is "Rosetta Info.plist" "plist" "$(cat "$game_app/Contents/Info.plist")"
 is "Rosetta no aarch64-windows" no "$([ -e "$game_runner/lib/wine/aarch64-windows" ] && echo yes || echo no)"
+is "Rosetta x86_64-windows is the runner's own" yes "$([ -L "$game_runner/lib/wine/x86_64-windows" ] && [ "$game_runner/lib/wine/x86_64-windows" -ef "$CX_ROOT/lib/wine/x86_64-windows" ] && echo yes || echo no)"
+is "Rosetta bare wine runs the bundle" "wine.app/Contents/MacOS/wine" "$(readlink "$game_runner/lib/wine/x86_64-unix/wine")"
+is "Rosetta loader is the game's own" "1" "$(stat -f %l "$game_app/Contents/MacOS/wine")"
 runner_build
 is "Rosetta reuse" "game's wine.app already up to date" "$(cat "$log")"
 printf 'x86 wine 2' > "$T/new-wine"
 mv "$T/new-wine" "$wine_unix/wine"
 runner_build
 is "Rosetta reclone after re-sign" "x86 wine 2" "$(cat "$game_app/Contents/MacOS/wine")"
+
+CX_ROOT="$T/cx-fex"
+wine_unix="$CX_ROOT/lib/wine/x86_64-unix"
+mkdir -p "$wine_unix" "$CX_ROOT/lib/wine/aarch64-unix/wine.app/Contents/MacOS" \
+  "$CX_ROOT/lib/wine/x86_64-windows" "$CX_ROOT/lib/wine/aarch64-windows" "$CX_ROOT/lib/wine/i386-windows"
+printf 'x86 wine' > "$wine_unix/wine"
+printf 'arm wine' > "$CX_ROOT/lib/wine/aarch64-unix/wine.app/Contents/MacOS/wine"
+printf 'so' > "$wine_unix/ntdll.so"
+loader_root="$T/game-fex-rosetta"
+game_runner="$loader_root/runner"
+game_app="$game_runner/lib/wine/x86_64-unix/wine.app"
+mkdir -p "$loader_root"
+runner_build
+is "ARM64 - Rosetta first clone" "cloned $CX_ROOT for this game|game's wine.app updated" "$(paste -sd '|' "$log")"
+is "ARM64 - Rosetta shares the ARM64 loader's folder" yes "$([ -L "$game_runner/lib/wine/aarch64-unix" ] && echo yes || echo no)"
+is "ARM64 - Rosetta shares every Windows folder" "aarch64-windows i386-windows x86_64-windows " "$(for d in "$game_runner"/lib/wine/*-windows; do [ -L "$d" ] && [ "$d" -ef "$CX_ROOT/lib/wine/${d##*/}" ] && printf '%s ' "${d##*/}"; done)"
+is "ARM64 - Rosetta writes into neither" "|" "$(ls "$CX_ROOT/lib/wine/aarch64-windows")|$(ls "$CX_ROOT/lib/wine/x86_64-windows")"
 
 echo "== game tile =="
 tile_mode=$(sed -n '/^  game-tile)$/,/^    ;;$/p' "$SRC" | sed '1d;$d')

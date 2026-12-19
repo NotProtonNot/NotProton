@@ -61,6 +61,7 @@ struct ShimAgreementTests {
             #expect(block.contains(builtin.name))
         }
         #expect(block.contains("lsteamclient.so"))
+        #expect(block.contains("aarch64-windows/lsteamclient.dll"))
     }
 
     // A runner write left in the shim is the layout problem coming back: writing into the

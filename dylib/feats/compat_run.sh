@@ -3485,6 +3485,9 @@ verify_runner() {
     [ -f "$CX_ROOT/lib/wine/$arch/$name" ] && continue
     echo "=== runner is missing $arch/$name, set up the runner in NotProton ===" >> "$log" 2>&1 || true
   done
+  if [ -d "$CX_ROOT/lib/wine/aarch64-unix" ] && [ ! -f "$CX_ROOT/lib/wine/aarch64-windows/lsteamclient.dll" ]; then
+    echo "=== runner is missing aarch64-windows/lsteamclient.dll, set up the runner in NotProton ===" >> "$log" 2>&1 || true
+  fi
 }
 install_lsteamclient_trigger() {
   src="$bridge_src/i386-windows/lsteamclient.dll"
@@ -3890,6 +3893,7 @@ install_bundle() (
   rm -rf "$loader_work" || true
 )
 runner_stamp() {
+  echo "layout 2"
   if [ -d "$wine_unix/wine.app" ]; then
     set -- "$wine_unix/wine.app/Contents" "$wine_unix/wine.app/Contents/MacOS" \
       "$wine_unix/wine.app/Contents/MacOS/wine"
@@ -3911,7 +3915,11 @@ install_game_runner() (
     for f in "$CX_ROOT/lib"/*; do
       [ "${f##*/}" = wine ] || ln -s "$f" "$clone/lib/${f##*/}" || exit 1
     done
-    cp -cR "$CX_ROOT/lib/wine" "$clone/lib/wine" || exit 1
+    mkdir -p "$clone/lib/wine" || exit 1
+    for f in "$CX_ROOT/lib/wine"/*; do
+      [ "${f##*/}" = "${wine_unix##*/}" ] || ln -s "$f" "$clone/lib/wine/${f##*/}" || exit 1
+    done
+    cp -cR "$wine_unix" "$clone/lib/wine/${wine_unix##*/}" || exit 1
     clone_app="$clone/lib/wine/${wine_unix##*/}/wine.app"
     if [ ! -d "$clone_app" ]; then
       mkdir -p "$clone_app/Contents/MacOS" || exit 1
@@ -3921,11 +3929,9 @@ install_game_runner() (
         case "${f##*/}" in wine|wine.app) continue ;; esac
         ln -s "../../../${f##*/}" "$clone_app/Contents/MacOS/${f##*/}" || exit 1
       done
+      rm -f "${clone_app%/*}/wine" && ln -s wine.app/Contents/MacOS/wine "${clone_app%/*}/wine" || exit 1
     fi
     rm -rf "$clone_app/Contents/_CodeSignature" || exit 1
-    if [ -d "$clone/lib/wine/aarch64-windows" ]; then
-      cp -c "$clone/lib/wine/x86_64-windows/lsteamclient.dll" "$clone/lib/wine/aarch64-windows/" || exit 1
-    fi
     printf '%s\n' "$stamp" > "$clone/.stamp" || exit 1
     rm -rf "$game_runner" && mv "$clone" "$game_runner" || exit 1
     /usr/bin/tmutil addexclusion "$game_runner" >> "$log" 2>&1 || true

@@ -190,7 +190,9 @@ struct RunnerPatcherTests {
 
         let arches = RunnerPatcher.builtins(in: root).map(\.arch)
         #expect(
-            arches == RunnerPatcher.windowsBuiltins.map(\.arch) + ["aarch64-unix", "x86_64-unix"])
+            arches == RunnerPatcher.windowsBuiltins.map(\.arch) + ["aarch64-windows", "aarch64-unix", "x86_64-unix"])
+        #expect(RunnerPatcher.builtins(in: root).first { $0.arch == "aarch64-windows" }?.source
+            == "x86_64-windows/lsteamclient.dll")
         #expect(RunnerPatcher.builtins(in: root).allSatisfy { $0.name.hasPrefix("lsteamclient") })
     }
 }
