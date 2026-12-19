@@ -72,20 +72,22 @@ typedef struct {
     uintptr_t owner;  // the owner pointer's address
 } np_site_t;
 
-// ldr xt,[xb,#o] ; cmp xt,xv ; b.eq (b.ne in the destructor) ; str xv (xzr),[xb,#o]
+// ldr xt,[xb,#o] ; cmp xt,xv in either order ; b.eq (b.ne in the destructor) ; str xv, a copy of it or xzr, [xb,#o]
 static int find_owner_check(const uint32_t *c, uintptr_t pc, int release, np_site_t *site) {
     int len = func_len(c);
     for (int i = 0; i < len; i++) {
         if (!LDR_X(c[i])) continue;
         unsigned t = rd(c[i]), b = rn(c[i]);
         for (int k = i + 1; k + 2 < len && k <= i + 4; k++) {
-            if (!CMP_X(c[k]) || rn(c[k]) != t || rm(c[k]) == t) continue;
+            if (!CMP_X(c[k]) || (rn(c[k]) == t) == (rm(c[k]) == t)) continue;
+            unsigned self = rn(c[k]) == t ? rm(c[k]) : rn(c[k]);
+            if (self == 31) continue;
             if (!(release ? BNE(c[k + 1]) : BEQ(c[k + 1]))) continue;
             if (!STR_X(c[k + 2]) || rn(c[k + 2]) != b || imm12(c[k + 2]) != imm12(c[i])) continue;
             if (release ? rd(c[k + 2]) != 31 : rd(c[k + 2]) == 31) continue;
             for (int p = i - 1; p >= 0 && p >= i - 8; p--) {
                 if (!ADRP(c[p]) || rd(c[p]) != b) continue;
-                *site = (np_site_t){i, k + 1, t, rm(c[k]), adrp_page(pc + 4 * (uintptr_t)p, c[p]) + imm12(c[i]) * 8};
+                *site = (np_site_t){i, k + 1, t, self, adrp_page(pc + 4 * (uintptr_t)p, c[p]) + imm12(c[i]) * 8};
                 return 1;
             }
             return 0;
