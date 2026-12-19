@@ -106,6 +106,14 @@ static void shapes(void) {
     ok("by the slot at this+8", slot_at, 8);
     ok("destructor has the release", find_owner_check(text[F_DTOR], d, 1, &site), 1);
     ok("its LDR", site.ldr, DTOR_LDR);
+    text[F_SETTER][10] = 0xEB09001F;  // cmp x0, x9, as newer Steam builds compare
+    ok("a setter comparing the other way round", find_owner_check(text[F_SETTER], s, 0, &site), 1);
+    ok("still compared with this", site.self, 0);
+    ok("and still holding the owner in x9", site.reg, 9);
+    np_plan_t plan;
+    text[F_SETTER2][10] = 0xEB09001F;
+    ok("is planned", plan_of(&plan), 1);
+    build_text();
 }
 
 static void planned(void) {
