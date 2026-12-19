@@ -1,0 +1,12 @@
+[NOTPROTON_FOLDER]
+label  = Pasta de mods
+button = Mostrar
+
+[NOTPROTON_ROW]
+button = Mods
+button = Ajustes
+button = Guia
+
+# This names only the first of the two buttons, so the second keeps the plugin's text.
+[NOTPROTON_PAIR]
+button = Mods

@@ -14,6 +14,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 static const char *shortcut_exe(uint32_t appid) {
     return np_usershortcuts_exe(np_compat_user(np_compat_manager()), appid);
@@ -342,4 +343,37 @@ char *np_pluginlaunch_take(const char *cmd) {
     char *out = NULL;
     if (asprintf(&out, "%.*s %s%s", (int)head, cmd, doubled, cmd + head) < 0) return NULL;
     return out;
+}
+
+int np_pluginlaunch_script(uint32_t appid, const char *what, char *script, size_t size, const char **target) {
+    const char *home = np_home_dir(), *nl = what ? strchr(what, '\n') : NULL;
+    char id[NP_CONF_ID_MAX], dir[PATH_MAX];
+    np_conf_rec_t *list;
+    int count = 0, found = 0;
+
+    *target = NULL;
+    if (!home || !nl || nl == what || (size_t)(nl - what) >= sizeof id || nl[1] < '0' || nl[1] > '3' || nl[2])
+        return 0;
+    snprintf(id, sizeof id, "%.*s", (int)(nl - what), what);
+    int want = nl[1] - '0';
+    if (!(list = read_recs(home, &count))) return 0;
+    for (int r = 0; r < count && !found; r++) {
+        const np_conf_rec_t *rec = &list[r];
+        const char *type = np_conf_get(rec, "type"), *name, *v;
+        struct stat st;
+        if (strcmp(rec->id, id) != 0 || !type || strcmp(type, "button") != 0) continue;
+        // A row meant for certain shortcuts only runs its script on those.
+        if (np_conf_get(rec, "present") && !(shortcut_dir(appid, dir, sizeof dir) && present_ok(rec, dir))) break;
+        for (int it = 0, b = 0; np_conf_next(rec, &it, &name, &v);) {
+            if (strcmp(name, "open") != 0 && strcmp(name, "run") != 0) continue;
+            if (b++ != want) continue;
+            found = strcmp(name, "run") == 0 && np_conf_home_path(script, size, home, v)
+                && stat(script, &st) == 0 && S_ISREG(st.st_mode) && access(script, X_OK) == 0;
+            break;
+        }
+        break;
+    }
+    np_conf_recs_free(list, count);
+    if (found) *target = shortcut_exe(appid);
+    return found;
 }

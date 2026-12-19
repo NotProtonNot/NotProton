@@ -31,6 +31,8 @@ static const np_conf_spec_t kPlugin[] = {
     { "launch", 16, 0 },     { "present", 16, 0 },
     { "prelaunch", 1, 0 },   { "postexit", 1, 0 },    { "name", 1, 0 },
     { "graphics_backends", 1, 0 }, { "processes", 8, 0 },
+    { "open", 4, 0 },        { "run", 4, 0 },         { "button", 4, 0 },
+    { "missing", 4, 0 },
     { NULL, 0, 0 }
 };
 
@@ -38,7 +40,7 @@ static const np_conf_spec_t kPlugin[] = {
 static const np_conf_spec_t kLang[] = {
     { "name", 1, 0 },    { "label", 1, 0 },  { "description", 1, 0 }, { "description_on", 16, 0 },
     { "group", 1, 0 },   { "suffix", 1, 0 }, { "choice", 16, 0 },     { "launch", 16, 0 },
-    { "improves", 128, 0 }, { "needed_for", 128, 0 },
+    { "improves", 128, 0 }, { "needed_for", 128, 0 }, { "button", 4, 0 },
     { NULL, 0, 0 }
 };
 
@@ -353,6 +355,32 @@ static int conf_present_ok(const char *v) {
     return 1;
 }
 
+// The open field takes an https page or a local path. The run and missing fields take only a local path.
+static int conf_open_ok(const char *v, int pages) {
+    size_t n = strlen(v);
+    int web = strncmp(v, "https://", 8) == 0;
+    if (web && !pages) return 0;
+    if (n > (web ? 2047u : 1023u) || (web ? n == 8 : !n) || (!web && (strstr(v, "..") || strstr(v, "://"))))
+        return 0;
+    for (size_t i = 0; i < n; i++)
+        if ((unsigned char)v[i] < 0x20 || v[i] == 0x7f || (web && v[i] == ' ')) return 0;
+    return 1;
+}
+
+static int conf_button_ok(const char *v) {
+    size_t n = strlen(v);
+    if (n > 64) return 0;
+    for (size_t i = 0; i < n; i++)
+        if ((unsigned char)v[i] < 0x20 || v[i] == 0x7f) return 0;
+    return 1;
+}
+
+// A button row has no on state and no value, so it allows only these fields.
+static const char *const kButtonFields[] = {
+    "label", "description", "type", "open", "run", "button", "missing", "depends", "group", "section",
+    "compatible_with", "tools", "apps", "present", "graphics_backends", "hide_crossover", "name", NULL
+};
+
 static int conf_env_ok(const char *v) {
     const char *eq = strchr(v, '=');
     if (!eq || eq == v) return 0;
@@ -556,6 +584,18 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
             *detail = "graphics_backends";
             return NP_CONF_BAD_VALUE;
         }
+        if (strcmp(n, "open") == 0 && !conf_open_ok(v, 1)) {
+            *detail = "open";
+            return NP_CONF_BAD_VALUE;
+        }
+        if ((strcmp(n, "run") == 0 || strcmp(n, "missing") == 0) && !conf_open_ok(v, 0)) {
+            *detail = n;
+            return NP_CONF_BAD_VALUE;
+        }
+        if (strcmp(n, "button") == 0 && !conf_button_ok(v)) {
+            *detail = "button";
+            return NP_CONF_BAD_VALUE;
+        }
     }
     // Checked last ala compat_run.sh
     for (it = 0; np_conf_next(rec, &it, &n, &v);) {
@@ -584,7 +624,34 @@ static const char *conf_schema(const np_conf_rec_t *rec, np_conf_kind kind,
     }
 
     type = np_conf_get(rec, "type");
+    if (!type || strcmp(type, "button") != 0) {
+        if (np_conf_get(rec, "open") || np_conf_get(rec, "run") || np_conf_get(rec, "button")
+            || np_conf_get(rec, "missing")) {
+            *detail = np_conf_get(rec, "open") ? "open" : np_conf_get(rec, "run") ? "run"
+                    : np_conf_get(rec, "button") ? "button" : "missing";
+            return NP_CONF_NOT_FOR_TYPE;
+        }
+    }
     if (!type) return NULL;
+    if (strcmp(type, "button") == 0) {
+        for (it = 0; np_conf_next(rec, &it, &n, &v);) {
+            const char *const *ok = kButtonFields;
+            while (*ok && strcmp(*ok, n) != 0) ok++;
+            if (!*ok) {
+                *detail = n;
+                return NP_CONF_NOT_FOR_TYPE;
+            }
+        }
+        int actions = np_conf_count(rec, "open") + np_conf_count(rec, "run");
+        int labels = np_conf_count(rec, "button");
+        if (!actions) {
+            *detail = "open";
+            return NP_CONF_REQUIRED;
+        }
+        // With two or more buttons, each needs a label. A single button can skip it and shows Open.
+        if (actions > 4 || (labels != actions && !(actions == 1 && !labels))) return NP_CONF_BUTTON_SHAPE;
+        return NULL;
+    }
     values = np_conf_count(rec, "choice");
     mn = np_conf_get(rec, "min");
     mx = np_conf_get(rec, "max");

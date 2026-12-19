@@ -104,5 +104,7 @@ void np_conf_read_langs(const char *root, const char *shown_root, const char *pl
 #define NP_CONF_NO_MEMORY     "out-of-memory"
 #define NP_CONF_BAD_NAME      "bad-name"
 #define NP_CONF_NOT_OWN       "not-in-plugin"
+#define NP_CONF_NOT_FOR_TYPE  "not-for-type"
+#define NP_CONF_BUTTON_SHAPE  "button-shape"
 
 #endif

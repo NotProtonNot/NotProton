@@ -340,6 +340,16 @@ static int feat_archs(const char *path) {
     return bits;
 }
 
+// A button is greyed out until its folder or file exists, or its script can run. A web page is always ready.
+static int feat_action_ready(const char *home, const char *field, const char *v) {
+    char path[2048];
+    struct stat st;
+    int run = strcmp(field, "run") == 0;
+    if (!run && strncmp(v, "https://", 8) == 0) return 1;
+    if (!np_conf_home_path(path, sizeof(path), home, v) || stat(path, &st) != 0) return 0;
+    return !run || (S_ISREG(st.st_mode) && access(path, X_OK) == 0);
+}
+
 static int feat_exists(const char *home, const char *rel) {
     char path[2048];
     struct stat st;
@@ -639,6 +649,8 @@ static int feat_put_tr(np_out_t *o, const np_conf_rec_t *rec, const np_conf_tr_t
         }
         if (np_conf_get(t, "description_on")
             && ((put++ && !out_put(o, ",", 1)) || !feat_put_list(o, "dn:[", t, "description_on"))) return 0;
+        if (np_conf_get(t, "button")
+            && ((put++ && !out_put(o, ",", 1)) || !feat_put_list(o, "bl:[", t, "button"))) return 0;
         if (np_conf_get(t, "choice")) {
             int c = 0;
             if ((put++ && !out_put(o, ",", 1)) || !out_put(o, "ch:{", 4)) return 0;
@@ -789,6 +801,17 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
             if (!np_conf_home_path(resolved, sizeof(resolved), home, fv)) resolved[0] = 0;
         }
         if (!nreq) ok = 1;
+        // A button row's readiness is a bitmask, with a bit set for each button that can be used now.
+        int button = type && strcmp(type, "button") == 0;
+        if (button) {
+            int b = 0;
+            ok = 0;
+            for (int at = 0; np_conf_next(rec, &at, &fn, &fv);) {
+                if (strcmp(fn, "open") != 0 && strcmp(fn, "run") != 0) continue;
+                if (feat_action_ready(home, fn, fv)) ok |= 1 << b;
+                b++;
+            }
+        }
         len = snprintf(item, sizeof(item), "%s\"%s\":%d", i ? "," : "", rec->id, ok);
         if (len < 0 || len >= (int)sizeof(item) || !out_put(&ready, item, (size_t)len)) goto done;
 
@@ -829,6 +852,32 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
              || np_conf_get(rec, "prelaunch") || np_conf_get(rec, "postexit"))
             && !out_put(&rows, ",rn:1", 5)) goto done;
         if (np_conf_get(rec, "hide_crossover") && !out_put(&rows, ",hc:1", 5)) goto done;
+        // A button opens a folder or web page, or asks NotProton to run its script.
+        if (button) {
+            int b = 0;
+            if (!out_put(&rows, ",ba:[", 5)) goto done;
+            for (int at = 0; np_conf_next(rec, &at, &fn, &fv);) {
+                int run = strcmp(fn, "run") == 0, web = !run && strncmp(fv, "https://", 8) == 0;
+                if (!run && strcmp(fn, "open") != 0) continue;
+                if (b++ && !out_put(&rows, ",", 1)) goto done;
+                if (run) {
+                    if (!out_put(&rows, "{r:1}", 5)) goto done;
+                    continue;
+                }
+                if (!web && !np_conf_home_path(resolved, sizeof(resolved), home, fv)) goto done;
+                if (!out_put(&rows, "{op:", 4) || !out_jsstr(&rows, web ? fv : resolved)
+                    || (web && !out_put(&rows, ",ow:1", 5)) || !out_put(&rows, "}", 1)) goto done;
+            }
+            if (!out_put(&rows, "]", 1) || !feat_put_list(&rows, ",bl:[", rec, "button")) goto done;
+            // A row with a missing field offers a fix, and hides once every file it lists exists.
+            int named = 0, there = 1;
+            for (int at = 0; np_conf_next(rec, &at, &fn, &fv);) {
+                if (strcmp(fn, "missing") != 0) continue;
+                named = 1;
+                there &= feat_action_ready(home, "open", fv);
+            }
+            if (named && there && !out_put(&rows, ",ms:1", 5)) goto done;
+        }
         if (np_conf_count(rec, "present") && !out_put(&rows, ",pr:1", 5)) goto done;
         if (type) {
             if (!out_put(&rows, ",ty:", 4) || !out_jsstr(&rows, type)) goto done;
@@ -1657,6 +1706,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "\"bad-value\":" NP_WEB_EN("%s has an invalid value") "," \
     "\"bad-type\":" NP_WEB_EN("%s is not a row type that NotProton supports") "," \
     "\"slider-shape\":" NP_WEB_EN("The slider's values are invalid") "," \
+    "\"not-for-type\":" NP_WEB_EN("%s can't be used on this type of row") "," \
+    "\"button-shape\":" NP_WEB_EN("Each button needs its own text, and a row can have up to four") "," \
     "\"bad-default\":" NP_WEB_EN("\\u201cdefault\\u201d has an invalid value") "," \
     "\"bad-id\":" NP_WEB_EN("The ID is invalid") "," \
     "\"duplicate-id\":" NP_WEB_EN("Another plugin uses this ID") "," \
@@ -1768,7 +1819,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "@media(prefers-contrast: more){.DesktopUI .MSCXSetBtn,.MSCXSetBtn.DesktopUI{background:#000;color:#fff}}" \
     ".DesktopUI .MSCXPanel button[role=combobox].DialogButton{padding:8px 14px;" \
     "font-size:13px!important;line-height:18px!important}" \
-    ".MSCXBtns{display:flex;gap:8px}" \
+    ".MSCXBtns{display:flex;gap:8px;white-space:nowrap}" \
     ".MSCXRecDesc{display:flex;flex-direction:column;gap:4px}.MSCXRecList{color:#dfe3e6}.MSCXRecGap{margin-top:10px}.MSCXRecWhy{padding-left:12px}" \
     ".MSCXPanel .MSCXNeedRow{box-shadow:inset 3px 0 0 #1a9fff;padding-left:12px}" \
     ".MSCXNeedHide{margin-left:8px;color:#1a9fff;cursor:pointer;white-space:nowrap}.MSCXNeedHide:hover{text-decoration:underline}" \
@@ -1812,12 +1863,13 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npTr=" NP_WEB_TR "," \
     /* improves and needed_for are "<game> <reason>", and a translation swaps the reason */ \
     "npRe=(l,m)=>l&&m?l.map(v=>{const a=v.split(\" \")[0];return m[a]===undefined?v:a+\" \"+m[a]}):l," \
+    /* A translation can name some of a row's buttons, and the rest keep the plugin's text. */ \
     "npLoc=f=>{const t=npTr(f.tr);if(!t)return f;" \
-    "return{...f,l:t.l??f.l,d:t.d??f.d,gt:t.gr,sf:t.sf??f.sf,dn:t.dn??f.dn,im:npRe(f.im,t.im),nf:npRe(f.nf,t.nf)," \
+    "return{...f,l:t.l??f.l,d:t.d??f.d,gt:t.gr,sf:t.sf??f.sf,bl:t.bl&&f.bl?f.bl.map((b,i)=>t.bl[i]??b):t.bl??f.bl,dn:t.dn??f.dn,im:npRe(f.im,t.im),nf:npRe(f.nf,t.nf)," \
     "ch:f.ch&&t.ch?f.ch.map(c=>t.ch[c.v]===undefined?c:{...c,l:t.ch[c.v]}):f.ch}}," \
     "npLv=globalThis.MSCXLive,npFeat0=(npLv?npLv.f:" NP_FEATS ").map(npLoc)," \
     "npCw=(f,n=0)=>f&&f.cw||f&&f.dep&&n<32&&npCw(npFeat0.find(x=>x.k===f.dep),n+1)||[\"rosetta\",\"fex\"]," \
-    "MSCXReady=npLv?npLv.r:" NP_READY ",MSCXFeat=npFeat0.filter(f=>npCw(f).some(npFor)" \
+    "MSCXReady=npLv?npLv.r:" NP_READY ",MSCXFeat=npFeat0.filter(f=>!f.ms&&npCw(f).some(npFor)" \
     "&&(!f.ap||!app||" NP_CX_SHOW_ALL "||f.ap.includes(String(app)))" \
     "&&(!f.pr||" NP_CX_SHOW_ALL "||(app&&" NP_CX_PRESENT "(app).includes(f.k))))," \
     "npCx=ours&&!MSCXFeat.some(f=>f.hc),MSCXVar=npLv?npLv.v:" NP_VARS "," \
@@ -1930,6 +1982,19 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "notchLabels:ch.map((c,i)=>({notchIndex:i,label:c.l}))," \
     "renderValue:x=>{const c=ch.find(y=>y.v===x);return c?c.l:String(x)}," \
     "onChangeComplete:x=>sv([[k,x===df?\"\":x]],pe)},k)}," \
+    /* Steam opens folders and pages, and NotProton runs scripts. The page itself runs nothing. */ \
+    /* Three or four buttons go full width under the label, like the presets in Steam's Remote Play settings. */ \
+    "TB=(f,d,lv)=>{const m=MSCXReady[f.k],G=globalThis.MSCXUI?.ct,P=globalThis.MSCXSpecifyRoute,run=i=>P(\"NotProton.PluginRun#1\",app,f.k+\"\\n\"+i)" \
+    ".then(y=>y.BSuccess()||Promise.reject(y.GetEResult())).catch(e=>console.error(\"NotProton: \"+f.k+\" didn't start\",e));" \
+    "const c=(f.ba||[]).map((a,i)=>bt((f.bl||[])[i]||npL(\"Open\",\"打开\",\"Apri\")," \
+    "()=>a.r?run(i):a.ow?SteamClient.System.OpenInSystemBrowser(a.op)" \
+    ":SteamClient.System.OpenLocalDirectoryInSystemExplorer(a.op),\"b\"+i," \
+    "{disabled:m!==undefined&&!(m>>i&1)||!!a.r&&(typeof P!==\"function\"||!app)}));" \
+    /* The buttons sit on a row of their own, inside a plain div so Steam skips its 6px gap between rows. */ \
+    "return c.length>2&&G?(0," RT ".jsxs)(" RT ".Fragment,{children:[(0," RT ".jsx)(" BARREL ".D0," \
+    "{label:f.l,description:d||undefined,indentLevel:lv||undefined}),(0," RT ".jsx)(\"div\"," \
+    "{children:PB((0," RT ".jsx)(G,{indentLevel:lv||undefined,fullWidth:!0,children:c}))})]},f.k)" \
+    ":XF(f.k,f.l,d||undefined,c,{indentLevel:lv||undefined,inlineWrap:c.length>2?\"shift-children-below\":undefined})}," \
     "w=(k,v,none)=>dflt&&v===(dflt(k)||none)?\"\":v," \
     "T=(k,l)=>(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:l," \
     "checked:\"1\"===G(k),onChange:v=>s([[k,w(k,v?\"1\":\"0\",\"0\")]])},k)," \
@@ -1938,10 +2003,14 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "SL=(k,en)=>globalThis.LocalizationManager?.LocalizeString?.(k,!0)??en," \
     "ex=X?X.ex:\"\",exd=ex.replace(/\\/[^\\/]*$/,\"\")||\"/\",sd=X&&X.sd||exd," \
     "pk=(q,f)=>SteamClient.System.OpenFileDialog(q).then(p=>p&&f(p),()=>{})," \
-    "bt=(l,f,k)=>(0," RT ".jsx)(" BARREL ".$n,{className:\"MSCXSetBtn\",onClick:f,children:l},k)," \
+    "bt=(l,f,k,o)=>(0," RT ".jsx)(" BARREL ".$n,{className:\"MSCXSetBtn\",onClick:f,children:l,...o},k)," \
     "br=SL(\"#AppProperties_Shortcut_BrowseFiles\",\"Browse...\")," \
-    "XF=(k,l,d,c)=>(0," RT ".jsx)(" BARREL ".D0,{label:l,description:d,childrenContainerWidth:\"min\"," \
-    "children:(0," RT ".jsx)(\"div\",{className:\"MSCXBtns\",children:c})},k)," \
+    /* Steam's settings sections give buttons an older, bigger style. */ \
+    /* These rows use the modern style instead, as Steam's clip manager does. */ \
+    "PB=(c,k)=>{const S=globalThis.MSCXUI?.Si;return S?(0," RT ".jsx)(S.Consumer,{children:v=>(0," RT ".jsx)(S.Provider," \
+    "{value:{...v,strButtonClassName:undefined},children:c})},k):c}," \
+    "XF=(k,l,d,c,o)=>(0," RT ".jsx)(" BARREL ".D0,{label:l,description:d,childrenContainerWidth:\"min\",...o," \
+    "children:(0," RT ".jsx)(\"div\",{className:\"MSCXBtns\",children:PB(c)})},k)," \
     "exe=X&&(npCx||ex)&&(0," RT ".jsxs)(" BARREL ".XY,{label:npL(\"Launch Executable\",\"Launch Executable\",\"Launch Executable\"),children:[" \
     "XF(\"target\",npL(\"Executable\",\"Executable\",\"Executable\"),ex||undefined,[" \
     "ex&&bt(SL(\"#Button_Remove\",\"Remove\"),()=>X.write(\"\",\"\"),\"remove\")," \
@@ -1996,8 +2065,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "pick=f=>\"1\"===f(\"DXMT_METALFX_SPATIAL_SWAPCHAIN\")?(U.find(u=>u.data&&+u.data===pf(f(\"DXMT_CONFIG\")||\"\"))" \
     "||{data:String(pf(f(\"DXMT_CONFIG\")||\"\"))}).data:\"\"," \
     "pickFps=f=>pfp(f(\"DXMT_CONFIG\")||\"\");" \
-    "const npRows=ours?MSCXFeat:!npLv?[]:MSCXFeat.filter(f=>((npLv.m||[]).indexOf(npTool)>=0||npCw(f).indexOf(npTool)>=0)&&!f.rn&&(f.ty" \
-    "?/^NOTPROTON_ENV_/.test(f.k):f.rq||(f.ev||[]).length))," \
+    "const npRows=ours?MSCXFeat:!npLv?[]:MSCXFeat.filter(f=>((npLv.m||[]).indexOf(npTool)>=0||npCw(f).indexOf(npTool)>=0)&&!f.rn&&(\"button\"===f.ty||(f.ty" \
+    "?/^NOTPROTON_ENV_/.test(f.k):f.rq||(f.ev||[]).length)))," \
     "npP=g=>g.split(\"/\").map(s=>s.trim().replace(/ +/g,\" \"))," \
     "npGr=f=>f.gr||f.dep&&(npRows.find(x=>x.k===f.dep)||{}).gr||\"\"," \
     "npG=f=>npP(npGr(f)).join(\" / \").toLowerCase()," \
@@ -2039,6 +2108,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     ":\"choice\"===f.ty?TC(kk,f.l,d,lv,f.ch,pe)" \
     ":\"slider\"===f.ty?(f.ch?TL(kk,f.l,d,lv,f.ch,f.df,pe)" \
     ":TS(kk,f.l,d,lv,f.mn,f.mx,f.st,f.df,f.sf,pe))" \
+    ":\"button\"===f.ty?TB(f,d,lv)" \
     ":TD(f.k,f.l,f.on,f.off,dn,lv,cn)}," \
     /* In Graphics an on/off row is a checkbox like its neighbours; choices and sliders stay as they are. */ \
     "npGR=f=>{if(f.ty)return npR(f);const rd=npRd(f.k),pt=!ours||npPt(f);" \
@@ -2644,7 +2714,7 @@ static const np_gate_t g_fixes[] = {
     { "function " NP_C1 "(" NP_C2 "){return(0," NP_C3 ".jsx)(" NP_C4 ".Provider,{value:{PagedSettings:" NP_C5
       ",Content:" NP_C6 ",DropDownControlButton:" NP_C7 ",DropDownField:" NP_C8 ",DropDownMenu:" NP_C9
       ",ToggleField:" NP_C10 ",",
-      NP_UI_REG("J1", NP_C1) ";" NP_UI_REG("y4", NP_C10) ";function  " NP_C1 "(" NP_C2 "){return(0," NP_C3
+      NP_UI_REG("J1", NP_C1) ";" NP_UI_REG("Si", NP_C4) ";" NP_UI_REG("y4", NP_C10) ";function  " NP_C1 "(" NP_C2 "){return(0," NP_C3
       ".jsx)(" NP_C4 ".Provider,{value:{PagedSettings:" NP_C5 ",Content:" NP_C6 ",DropDownControlButton:" NP_C7
       ",DropDownField:" NP_C8 ",DropDownMenu:" NP_C9 ",ToggleField:" NP_C10 ",", 1, 0 },
     { "function " NP_C1 "(" NP_C2 "){let{label:" NP_C3 ",description:" NP_C4 ",tabIndex:" NP_C5 ",className:" NP_C6
@@ -2675,6 +2745,11 @@ static const np_gate_t g_fixes[] = {
       ",icon:" NP_C7 ",children:" NP_C8 ",childrenLayout:",
       NP_UI_REG("D0", NP_C1) ";function  " NP_C1 "(" NP_C2 "," NP_C3 "){let{accessibilityId:" NP_C4
       ",label:" NP_C5 ",description:" NP_C6 ",icon:" NP_C7 ",children:" NP_C8 ",childrenLayout:", 1, 0 },
+    // Rows with three or four buttons use Steam's full-width button group. Panels work without it.
+    { "function " NP_C1 "(" NP_C2 "){let{children:" NP_C3 ",alignItems:" NP_C4 ",spacing:" NP_C5 ",itemMaxSize:" NP_C6
+      ",fullWidth:" NP_C7 ",..." NP_C8 "}=" NP_C2 ",",
+      NP_UI_REG("ct", NP_C1) ";function  " NP_C1 "(" NP_C2 "){let{children:" NP_C3 ",alignItems:" NP_C4 ",spacing:" NP_C5
+      ",itemMaxSize:" NP_C6 ",fullWidth:" NP_C7 ",..." NP_C8 "}=" NP_C2 ",", 1, 1 },
     { "var " NP_C1 "=class extends " NP_C2 "{render(){let " NP_C3 "=`DialogCheckbox`+",
       NP_UI_REG("Yh", NP_C1) ";var  " NP_C1 "=class extends " NP_C2 "{render(){let " NP_C3 "=`DialogCheckbox`+", 1, 0 },
     { "(`#AddNonSteam_Filter_Exe_MacOS`),rFilePatterns:[`*.app`]",
