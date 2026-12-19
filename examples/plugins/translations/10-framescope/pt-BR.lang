@@ -1,4 +1,10 @@
 # Only some rows and choices, so the rest stay in English.
+[NOTPROTON_FRAMESCOPE_TOOLS]
+label  = Arquivos do FrameScope
+button = Código-fonte
+button = Compilação
+button = Testar
+
 [NOTPROTON_ENV_FRAMESCOPE_POSITION]
 label  = Posição do HUD
 choice = tl = Superior esquerdo

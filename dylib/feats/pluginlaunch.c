@@ -3,6 +3,7 @@
 #include "compat.h"
 #include "conf.h"
 #include "usershortcuts.h"
+#include "webpatch.h"
 #include "../util/file.h"
 #include "../util/log.h"
 
@@ -14,6 +15,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 static const char *shortcut_exe(uint32_t appid) {
     return np_usershortcuts_exe(np_compat_user(np_compat_manager()), appid);
@@ -342,4 +344,62 @@ char *np_pluginlaunch_take(const char *cmd) {
     char *out = NULL;
     if (asprintf(&out, "%.*s %s%s", (int)head, cmd, doubled, cmd + head) < 0) return NULL;
     return out;
+}
+
+static int app_listed(const np_conf_rec_t *rec, uint32_t appid) {
+    const char *name, *v;
+    char want[16];
+    int named = 0;
+    snprintf(want, sizeof want, "%u", appid);
+    for (int it = 0; np_conf_next(rec, &it, &name, &v);) {
+        if (strcmp(name, "apps") != 0) continue;
+        named = 1;
+        if (strcmp(v, want) == 0) return 1;
+    }
+    return !named;
+}
+
+int np_pluginlaunch_script(uint32_t appid, const char *what, char *script, size_t size, char *target,
+                           size_t target_size) {
+    const char *home = np_home_dir(), *tool = np_compat_app_tool_dir(appid), *nl = what ? strchr(what, '\n') : NULL;
+    char id[NP_CONF_ID_MAX], dir[PATH_MAX], flag[PATH_MAX];
+    np_conf_rec_t *list;
+    int count = 0, found = 0;
+
+    if (target_size) *target = 0;
+    if (!home || !tool || !nl || nl == what || (size_t)(nl - what) >= sizeof id || nl[1] < '0' || nl[1] > '3' || nl[2])
+        return 0;
+    snprintf(id, sizeof id, "%.*s", (int)(nl - what), what);
+    int want = nl[1] - '0';
+    if (strrchr(tool, '/')) tool = strrchr(tool, '/') + 1;
+    const char *flavor = tool_flavor(tool);
+    np_support_path(flag, sizeof flag, home, NP_SHOW_ALL_PLUGINS_FILE);
+    int all = access(flag, F_OK) == 0;
+    if (!(list = read_recs(home, &count))) return 0;
+    for (int r = 0; r < count && !found; r++) {
+        const np_conf_rec_t *rec = &list[r];
+        const char *type = np_conf_get(rec, "type"), *name, *v;
+        struct stat st;
+        if (strcmp(rec->id, id) != 0 || !type || strcmp(type, "button") != 0) continue;
+        // same checks the UI uses when showing a row
+        if (!np_conf_for_tool(list, count, r, tool, flavor)) break;
+        if (!all && !app_listed(rec, appid)) break;
+        if (!all && np_conf_get(rec, "present") && !(shortcut_dir(appid, dir, sizeof dir) && present_ok(rec, dir))) break;
+        for (int it = 0, b = 0; np_conf_next(rec, &it, &name, &v);) {
+            if (strcmp(name, "open") != 0 && strcmp(name, "run") != 0) continue;
+            if (b++ != want) continue;
+            found = strcmp(name, "run") == 0 && np_conf_home_path(script, size, home, v)
+                && stat(script, &st) == 0 && S_ISREG(st.st_mode) && access(script, X_OK) == 0;
+            break;
+        }
+        break;
+    }
+    np_conf_recs_free(list, count);
+    const char *exe = found ? shortcut_exe(appid) : NULL;
+    if (exe) {
+        size_t n = strlen(exe);
+        if (n >= 2 && exe[0] == '"' && exe[n - 1] == '"') exe++, n -= 2;
+        snprintf(target, target_size, "%.*s", (int)n, exe);
+    }
+    return found;
 }

@@ -1,0 +1,12 @@
+[NOTPROTON_FOLDER]
+label  = Pasta de mods
+button = Mostrar
+
+[NOTPROTON_ROW]
+button = Mods
+button = Ajustes
+button = Guia
+
+# Only the first button is translated.
+[NOTPROTON_PAIR]
+button = Mods

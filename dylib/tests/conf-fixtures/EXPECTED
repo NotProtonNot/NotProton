@@ -614,6 +614,65 @@ NOTPROTON_AFTER_EMPTY	label	After
 !	NOTPROTON_EMPTY_CHOICE	missing-required:choice
 
 # One line over the limit drops the file: past it the parser cannot say what it read.
+== plugins/85-buttons.conf
+NOTPROTON_FOLDER	label	Mods folder
+NOTPROTON_FOLDER	description	Where the mods go.
+NOTPROTON_FOLDER	type	button
+NOTPROTON_FOLDER	open	Library/Application Support/Example/Mods
+NOTPROTON_FOLDER	button	Show
+NOTPROTON_FOLDER	depends	NOTPROTON_HUD
+NOTPROTON_PAGE	label	Guide
+NOTPROTON_PAGE	type	button
+NOTPROTON_PAGE	open	https://example.com/guide?page=1
+NOTPROTON_HOME_FOLDER	label	Home-relative folder
+NOTPROTON_HOME_FOLDER	type	button
+NOTPROTON_HOME_FOLDER	open	~/Documents
+!	NOTPROTON_NO_OPEN	missing-required:open
+!	NOTPROTON_BUTTON_ENV	not-for-type:env
+!	NOTPROTON_BUTTON_INJECT	not-for-type:inject
+!	NOTPROTON_OPEN_TOGGLE	not-for-type:open
+!	NOTPROTON_BUTTON_ON_CHOICE	not-for-type:button
+!	NOTPROTON_OPEN_UP	bad-value:open
+!	NOTPROTON_OPEN_SCHEME	bad-value:open
+!	NOTPROTON_OPEN_BARE_WEB	bad-value:open
+!	NOTPROTON_OPEN_SPACE	bad-value:open
+!	NOTPROTON_BUTTON_LONG	bad-value:button
+NOTPROTON_ROW	label	Tools
+NOTPROTON_ROW	type	button
+NOTPROTON_ROW	button	Mods
+NOTPROTON_ROW	open	Library/Application Support/Example/Mods
+NOTPROTON_ROW	button	Settings
+NOTPROTON_ROW	run	Library/Application Support/Example/settings.sh
+NOTPROTON_ROW	button	Guide
+NOTPROTON_ROW	open	https://example.com/guide
+NOTPROTON_PAIR	label	Two buttons
+NOTPROTON_PAIR	type	button
+NOTPROTON_PAIR	button	Mods
+NOTPROTON_PAIR	open	Library/Application Support/Example/Mods
+NOTPROTON_PAIR	button	Guide
+NOTPROTON_PAIR	open	https://example.com/guide
+NOTPROTON_FOUR	label	Four buttons
+NOTPROTON_FOUR	type	button
+NOTPROTON_FOUR	button	Mods
+NOTPROTON_FOUR	open	Library/Application Support/Example/Mods
+NOTPROTON_FOUR	button	Settings
+NOTPROTON_FOUR	run	Library/Application Support/Example/settings.sh
+NOTPROTON_FOUR	button	Reset
+NOTPROTON_FOUR	run	Library/Application Support/Example/reset.sh
+NOTPROTON_FOUR	button	Guide
+NOTPROTON_FOUR	open	https://example.com/guide
+!	NOTPROTON_RUN_WEB	bad-value:run
+!	NOTPROTON_RUN_UP	bad-value:run
+!	NOTPROTON_RUN_TOGGLE	not-for-type:run
+!	NOTPROTON_SHAPE_LABELS	button-shape
+!	NOTPROTON_SHAPE_MANY	button-shape
+NOTPROTON_RETRY	label	Download the tools
+NOTPROTON_RETRY	type	button
+NOTPROTON_RETRY	button	Try Again
+NOTPROTON_RETRY	run	Library/Application Support/Example/download.sh
+NOTPROTON_RETRY	missing	Library/Application Support/Example/tool.dll
+!	NOTPROTON_MISSING_TOGGLE	not-for-type:missing
+!	NOTPROTON_MISSING_WEB	bad-value:missing
 == plugins/90-line-too-long.conf
 !	plugins/90-line-too-long.conf	line-too-long
 

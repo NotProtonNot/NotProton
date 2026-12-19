@@ -257,6 +257,95 @@ for (const form of Object.keys(FORMS)) {
     t.ok(vwritten.at(-1).opts === '', 'and Remove there takes the wrapper out');
   }
 
+  const PBUTTONS = JSON.stringify([
+    { k: 'NOTPROTON_HUD', l: 'Hud', on: '1', off: '', dep: '', d: '', cw: ['*'],
+      rq: '/lib/libhud.dylib', ev: ['HUD=1'] },
+    { k: 'NOTPROTON_HUD_FOLDER', l: 'HUD presets', on: '1', off: '', dep: 'NOTPROTON_HUD', d: 'Saved layouts.',
+      ba: [{ op: '/Users/x/presets' }], bl: ['Show'], ty: 'button' },
+    { k: 'NOTPROTON_GUIDE', l: 'Guide', on: '1', off: '', dep: '', d: '', cw: ['*'],
+      ba: [{ op: 'https://example.com/guide', ow: 1 }], ty: 'button' },
+    { k: 'NOTPROTON_GONE', l: 'Gone', on: '1', off: '', dep: '', d: '', cw: ['*'],
+      ba: [{ op: '/Users/x/gone' }], ty: 'button' },
+    { k: 'NOTPROTON_PAIR', l: 'Pair', on: '1', off: '', dep: '', d: 'Two of them.', cw: ['*'],
+      ba: [{ op: '/Users/x/presets' }, { op: 'https://example.com/pair', ow: 1 }], bl: ['Show', 'Help'], ty: 'button',
+      tr: { fr: { bl: ['Montrer'] } } },
+    { k: 'NOTPROTON_TOOLS', l: 'Tools', on: '1', off: '', dep: '', d: 'Three of them.', cw: ['*'],
+      ba: [{ op: '/Users/x/presets' }, { r: 1 }, { r: 1 }], bl: ['Mods', 'Settings', 'Reset'], ty: 'button' },
+    { k: 'NOTPROTON_FOUR', l: 'Four', on: '1', off: '', dep: '', d: '', cw: ['*'],
+      ba: [{ r: 1 }, { r: 1 }, { r: 1 }, { r: 1 }], bl: ['A', 'B', 'C', 'D'], ty: 'button' },
+    { k: 'NOTPROTON_FIXED', l: 'Fixed', on: '1', off: '', dep: '', d: '', cw: ['*'],
+      ba: [{ r: 1 }], ty: 'button', ms: 1 },
+    { k: 'NOTPROTON_UNDER_GONE', l: 'Under gone', on: '1', off: '', dep: 'NOTPROTON_GONE', d: '' },
+    { k: 'NOTPROTON_UNDER_PRESETS', l: 'Under presets', on: '1', off: '', dep: 'NOTPROTON_HUD_FOLDER', d: '' },
+  ]).replace(/"(\w+)":/g, '$1:');
+  {
+    const live = liveList(PBUTTONS, ['fexmac']);
+    live.MSCXLive.r = { NOTPROTON_GONE: 0, NOTPROTON_TOOLS: 3 };
+    const ran = [];
+    live.MSCXSpecifyRoute = (r, a, x) => { ran.push(r + ' ' + a + ' ' + x); return Promise.resolve({ BSuccess: () => true }); };
+    const { render: PB, written: bwritten, opened } = panel(emit, form, live, { feats: PBUTTONS });
+    const on = 'NOTPROTON_HUD=1 %command%';
+    const ns = opts => walk(PB({ details: details(opts) }));
+    const field = (opts, label) => ns(opts).find(x => x.type === 'Field' && x.props.label === label);
+    const buttons = (opts, label) => walk(field(opts, label)).filter(x => x.type === 'Button');
+    const button = (opts, label) => buttons(opts, label)[0];
+    t.ok(!field('', 'HUD presets') && !!field(on, 'HUD presets'),
+         'a button under a toggle shows only while the toggle is on');
+    t.ok(field(on, 'HUD presets').props.description === 'Saved layouts.' &&
+         button(on, 'HUD presets').props.children === 'Show',
+         'with its description and its own text on the button');
+    t.ok(button('', 'Guide').props.children === 'Open', 'a button with no text of its own says Open');
+    bwritten.length = 0;
+    button(on, 'HUD presets').props.onClick();
+    button('', 'Guide').props.onClick();
+    t.ok(JSON.stringify(opened) === '["folder /Users/x/presets","page https://example.com/guide"]',
+         'clicking opens the folder in Finder and the page in the browser');
+    t.ok(bwritten.length === 0, 'and changes nothing in the launch options');
+    t.ok(button('', 'Gone').props.disabled === true && button('', 'Guide').props.disabled === false,
+         'a folder that is not there yet leaves its button greyed out');
+    t.ok(!field('', 'Fixed'), 'a row whose missing files are all there is hidden');
+    const row = (opts, label) => ns(opts).some(x => x.props && x.props.label === label);
+    t.ok(row('', 'Under gone'), 'a row under a button row shows, even with its buttons greyed out');
+    t.ok(!row('', 'Under presets') && row(on, 'Under presets'),
+         'and one further down follows the toggle above the button row');
+
+    const inline = (opts, label) => walk(field(opts, label)).some(x => x.type === 'div' && x.props.className === 'MSCXBtns');
+    t.ok(inline('', 'Guide') && field('', 'Guide').props.childrenLayout === undefined,
+         'one button sits beside the label');
+    t.ok(inline('', 'Pair') && field('', 'Pair').props.childrenLayout === undefined
+         && buttons('', 'Pair').map(b => b.props.children).join() === 'Show,Help',
+         'and so do two');
+    const tools = buttons('', 'Tools');
+    t.ok(tools.map(b => b.props.children).join() === 'Mods,Settings,Reset', 'a row can hold three buttons, in order');
+    t.ok(buttons('', 'Four').map(b => b.props.children).join() === 'A,B,C,D', 'or four');
+    for (const label of ['Tools', 'Four'])
+      t.ok(field('', label).props.childrenLayout === 'below' && field('', label).props.className === 'MSCXWide'
+           && field('', label).props.childrenContainerWidth === undefined && inline('', label),
+           label + ': more than two buttons go under the label and description, across the row');
+    t.ok(field('', 'Tools').props.description === 'Three of them.', 'with the description above them');
+    tools[0].props.onClick();
+    tools[1].props.onClick();
+    t.ok(opened[opened.length - 1] === 'folder /Users/x/presets'
+         && JSON.stringify(ran) === '["NotProton.PluginRun#1 287700 NOTPROTON_TOOLS\\n1"]',
+         'each opens its own folder, or asks NotProton to run its script for this game');
+    t.ok(tools[0].props.disabled === false && tools[1].props.disabled === false && tools[2].props.disabled === true,
+         'and each is greyed out on its own until it can be used');
+    buttons('', 'Four')[3].props.onClick();
+    t.ok(ran[ran.length - 1] === 'NotProton.PluginRun#1 287700 NOTPROTON_FOUR\n3', 'the fourth button says it is the fourth');
+    const provider = walk(field('', 'Guide')).find(x => x.type === 'SettingsProvider');
+    if (live.MSCXUI && live.MSCXUI.Si)
+      t.ok(provider && provider.props.value.strButtonClassName === undefined && !!button('', 'Guide'),
+           "inside Steam's settings section, the button keeps the modern button style");
+    else
+      t.ok(!provider && !!button('', 'Guide'), "without Steam's settings context, the button is drawn as it is");
+
+    const french = { ...live, document: { documentElement: { lang: 'french' } } };
+    const { render: PF } = panel(emit, form, french, { feats: PBUTTONS });
+    const fr = walk(walk(PF({ details: details('') })).find(x => x.type === 'Field' && x.props.label === 'Pair'))
+      .filter(x => x.type === 'Button').map(b => b.props.children).join();
+    t.ok(fr === 'Montrer,Help', 'a translation can name only some buttons, and the rest keep their own text');
+  }
+
   let r = nodes('');
   t.ok(toggles(r).length === 9 && sections(r).length === 6, 'automatic shows nine toggles in six sections');
   t.ok(r.filter(x => x.type === 'Dropdown').length === 3, 'three dropdowns');

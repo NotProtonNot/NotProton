@@ -60,18 +60,22 @@ function panel(emit, form, globals = { document: { documentElement: { lang: 'en'
   for (const n of drop) delete barrel[n];
   const f = FORMS[form];
   const body = expand(raw, f.ui ? { [f.react]: names[0] } : { [f.react]: names[0], [f.barrel]: names[1] });
-  if (f.ui && !('MSCXUI' in globals)) globals.MSCXUI = barrel;
+  // component and statement test the panel without Steam's settings context.
+  if (f.ui && !('MSCXUI' in globals))
+    globals.MSCXUI = { ...barrel, Si: { Consumer: 'SettingsConsumer', Provider: 'SettingsProvider' } };
   const src = form === 'component' ? 'var ' + body.replace(/,$/, '') : body.replace(/;$/, '');
   const written = [];
   // A file dialog answers synchronously with the next entry in `files`, and rejects like Steam's when there is none.
-  const dialogs = [], files = [];
+  const dialogs = [], files = [], opened = [];
   const SteamClient = {
     Apps: { SetAppLaunchOptions: (appid, opts) => written.push({ appid, opts }) },
     System: { OpenFileDialog: q => {
       dialogs.push(q);
       const p = files.shift();
       return { then: (f, r) => p === undefined ? r && r({ result: 2 }) : f(p) };
-    } },
+    },
+    OpenLocalDirectoryInSystemExplorer: p => opened.push('folder ' + p),
+    OpenInSystemBrowser: u => opened.push('page ' + u) },
   };
   const build = new Function(names[0], names[1], 'SteamClient', 'globalThis',
     src + '\nreturn { MSCXOpts, MSCXPick: typeof MSCXPick === "function" ? MSCXPick : null,' +
@@ -80,7 +84,7 @@ function panel(emit, form, globals = { document: { documentElement: { lang: 'en'
   const { MSCXOpts, MSCXPick, MSCXToolQuery, MSCXDefaultsPage } =
     build(react, barrel, SteamClient, globals);
   return { render: MSCXOpts, pick: MSCXPick, toolQuery: MSCXToolQuery,
-           defaultsPage: MSCXDefaultsPage, written, globals, dialogs, files };
+           defaultsPage: MSCXDefaultsPage, written, globals, dialogs, files, opened };
 }
 
 // Function components are resolved rather than recorded, so a check sees the nodes the
@@ -90,7 +94,9 @@ function walk(node, out = []) {
   if (Array.isArray(node)) { node.forEach(c => walk(c, out)); return out; }
   if (typeof node.type === 'function') return walk(node.type(node.props), out);
   if (node.type) out.push(node);
-  if (node.props && node.props.children) walk(node.props.children, out);
+  // A context consumer's child is a function. 'Big' is the old button style.
+  if (node.props && typeof node.props.children === 'function') walk(node.props.children({ strButtonClassName: 'Big' }), out);
+  else if (node.props && node.props.children) walk(node.props.children, out);
   return out;
 }
 

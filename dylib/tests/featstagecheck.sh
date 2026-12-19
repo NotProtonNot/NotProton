@@ -463,6 +463,32 @@ ok "nor does a child of a parent not installed" "$(line "$out" 1)|$(line "$out" 
 fat_dylib "$work/lib/feat.dylib"
 
 reset
+conf 10-toggle.conf <<EOF
+[NOTPROTON_TOP]
+label = Top
+overrides = top=n
+EOF
+conf 20-button.conf <<EOF
+[NOTPROTON_TOP_FILES]
+label = Files
+type = button
+open = Documents
+depends = NOTPROTON_TOP
+EOF
+conf 30-under.conf <<EOF
+[NOTPROTON_UNDER_BUTTON]
+label = Under
+depends = NOTPROTON_TOP_FILES
+overrides = under=n
+EOF
+out=$(run NOTPROTON_TOP=1 NOTPROTON_UNDER_BUTTON=1)
+ok "a row under a button row applies while the toggle above it is on" "$(line "$out" 1)" "steamclient=n;lsteamclient=b;top=n;under=n"
+out=$(run NOTPROTON_UNDER_BUTTON=1)
+ok "and not while it's off" "$(line "$out" 1)" "steamclient=n;lsteamclient=b"
+out=$(run NOTPROTON_TOP=1 NOTPROTON_TOP_FILES=1)
+ok "a button row does nothing set on its own" "$(line "$out" 1)" "steamclient=n;lsteamclient=b;top=n"
+
+reset
 # A value is as long as a line allows now; only the line and the caps still bind.
 conf 10-long.conf <<EOF
 [NOTPROTON_LONG]
