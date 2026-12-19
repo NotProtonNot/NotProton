@@ -134,6 +134,116 @@ static void check_files(void) {
        && strcmp(g_dlls[DLLS_MAX - 1].plugin, "P15") == 0);
 }
 
+static int path_is(int i, const char *want) {
+    uint16_t w[PATH_MAX + 32];
+    utf8_to_16(want, strlen(want), w, PATH_MAX + 32, 1);
+    return same16(g_dlls[i].path, w);
+}
+
+static void check_dos_paths(void) {
+    char pfx[PATH_MAX + 32], p[PATH_MAX + 64], want[PATH_MAX + 64];
+    snprintf(pfx, sizeof(pfx), "%s/pfx", g_dir);
+    snprintf(p, sizeof(p), "%s/dosdevices", pfx);
+    mkdir(pfx, 0755);
+    mkdir(p, 0755);
+    snprintf(p, sizeof(p), "%s/drive_c", pfx);
+    mkdir(p, 0755);
+    snprintf(p, sizeof(p), "%s/dosdevices/c:", pfx);
+    symlink("../drive_c", p);
+    snprintf(p, sizeof(p), "%s/dosdevices/z:", pfx);
+    symlink("/", p);
+    snprintf(p, sizeof(p), "%s/dosdevices/c::", pfx);
+    symlink("/dev/null", p);
+    write_pe("pfx/drive_c/in_c.dll", 0x8664);
+    setenv("WINEPREFIX", pfx, 1);
+
+    ok("a DLL outside the prefix gets a Z: path", parsed("P\tg.exe\t%s/x64.dll", g_dir) == 1
+       && (snprintf(want, sizeof(want), "Z:%s/x64.dll", g_dir), path_is(0, want)));
+    ok("one in drive_c gets C:, not Z:",
+       parsed("P\tg.exe\t%s/pfx/drive_c/in_c.dll", g_dir) == 1 && path_is(0, "C:/in_c.dll"));
+    ok("a path through a symlink gets the drive it points into",
+       parsed("P\tg.exe\t%s/pfx/dosdevices/c:/in_c.dll", g_dir) == 1 && path_is(0, "C:/in_c.dll"));
+    snprintf(p, sizeof(p), "%s/drive_c/games", pfx);
+    mkdir(p, 0755);
+    snprintf(p, sizeof(p), "%s/dosdevices/d:", pfx);
+    symlink("../drive_c/games", p);
+    write_pe("pfx/drive_c/games/in_d.dll", 0x8664);
+    ok("a drive inside another drive's folder wins, so D: beats C:",
+       parsed("P\tg.exe\t%s/pfx/drive_c/games/in_d.dll", g_dir) == 1 && path_is(0, "D:/in_d.dll"));
+
+    // too long once \\?\unix goes in front
+    unsetenv("WINEPREFIX");
+    char rel[PATH_MAX];
+    size_t base = strlen(g_dir) + 1, at = 0;
+    while (base + at + 200 < DLL_PATH_LEN - 5) {
+        memset(rel + at, 'a', 199);
+        rel[at + 199] = 0;
+        snprintf(p, sizeof(p), "%s/%s", g_dir, rel);
+        mkdir(p, 0755);
+        rel[at + 199] = '/';
+        at += 200;
+    }
+    memset(rel + at, 'b', DLL_PATH_LEN - 5 - base - at - 4);
+    snprintf(rel + DLL_PATH_LEN - 5 - base - 4, 5, ".dll");
+    write_pe(rel, 0x8664);
+    ok("a path with no room for \\\\?\\unix is skipped, not cut short",
+       strlen(g_dir) + 1 + strlen(rel) == DLL_PATH_LEN - 5 && parsed("P\tg.exe\t%s/%s", g_dir, rel) == 0);
+    setenv("WINEPREFIX", pfx, 1);
+
+    static const char *const odd[] = { "dot.", "space ", "colon:", "ask?", "back\\slash" };
+    for (size_t i = 0; i < sizeof(odd) / sizeof(*odd); i++) {
+        snprintf(p, sizeof(p), "%s/%s", g_dir, odd[i]);
+        mkdir(p, 0755);
+        snprintf(p, sizeof(p), "%s/x.dll", odd[i]);
+        write_pe(p, 0x8664);
+        snprintf(want, sizeof(want), "\\\\?\\unix%s/%s/x.dll", g_dir, odd[i]);
+        snprintf(p, sizeof(p), "a folder named \"%s\" keeps the \\\\?\\unix path", odd[i]);
+        ok(p, parsed("P\tg.exe\t%s/%s/x.dll", g_dir, odd[i]) == 1 && path_is(0, want));
+    }
+    static const char *const devices[] = { "nul.dll", "COM1.dll", "aux" };
+    for (size_t i = 0; i < sizeof(devices) / sizeof(*devices); i++) {
+        write_pe(devices[i], 0x8664);
+        snprintf(want, sizeof(want), "\\\\?\\unix%s/%s", g_dir, devices[i]);
+        snprintf(p, sizeof(p), "a DLL named %s keeps the \\\\?\\unix path", devices[i]);
+        ok(p, parsed("P\tg.exe\t%s/%s", g_dir, devices[i]) == 1 && path_is(0, want));
+    }
+    write_pe("com0.dll", 0x8664);
+    snprintf(want, sizeof(want), "Z:%s/com0.dll", g_dir);
+    ok("but com0.dll is a normal name", parsed("P\tg.exe\t%s/com0.dll", g_dir) == 1 && path_is(0, want));
+    write_pe("end.dll.", 0x8664);
+    snprintf(want, sizeof(want), "\\\\?\\unix%s/end.dll.", g_dir);
+    ok("and so does a file name ending in a dot", parsed("P\tg.exe\t%s/end.dll.", g_dir) == 1 && path_is(0, want));
+
+    // one short of MAX_PATH
+    char real[PATH_MAX], name[300];
+    if (!realpath(g_dir, real)) real[0] = 0;
+    size_t fill = 259 - 2 - strlen(real) - strlen("/x.dll") - 1;
+    memset(name, 'n', fill);
+    name[fill] = 0;
+    snprintf(p, sizeof(p), "%s/%s", g_dir, name);
+    mkdir(p, 0755);
+    snprintf(p, sizeof(p), "%s/x.dll", name);
+    write_pe(p, 0x8664);
+    snprintf(want, sizeof(want), "Z:%s/%s/x.dll", real, name);
+    ok("a path one short of MAX_PATH still gets its drive letter",
+       strlen(want) == 259 && parsed("P\tg.exe\t%s/%s/x.dll", g_dir, name) == 1 && path_is(0, want));
+    name[fill] = 'n';
+    name[fill + 1] = 0;
+    snprintf(p, sizeof(p), "%s/%s", g_dir, name);
+    mkdir(p, 0755);
+    snprintf(p, sizeof(p), "%s/x.dll", name);
+    write_pe(p, 0x8664);
+    snprintf(want, sizeof(want), "\\\\?\\unix%s/%s/x.dll", g_dir, name);
+    ok("and one at MAX_PATH keeps the \\\\?\\unix path",
+       parsed("P\tg.exe\t%s/%s/x.dll", g_dir, name) == 1 && path_is(0, want));
+
+    snprintf(p, sizeof(p), "%s/dosdevices/z:", pfx);
+    unlink(p);
+    ok("with no drive that fits, it keeps the \\\\?\\unix path", parsed("P\tg.exe\t%s/x64.dll", g_dir) == 1
+       && (snprintf(want, sizeof(want), "\\\\?\\unix%s/x64.dll", g_dir), path_is(0, want)));
+    unsetenv("WINEPREFIX");
+}
+
 static unsigned char *fake_image(uint16_t machine) {
     static union { unsigned char b[0x1000]; uint64_t align; } img;
     unsigned char *m = img.b;
@@ -223,7 +333,9 @@ int main(int argc, char **argv) {
     if (!freopen("/dev/null", "w", stderr)) return 2;
     check_utf8();
     check_procs();
+    unsetenv("WINEPREFIX");
     check_files();
+    check_dos_paths();
     check_exports();
     check_arch();
     return finish("dllcheck", "Windows DLL entries, names and exports read as plugin-host reads them");
