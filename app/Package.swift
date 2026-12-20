@@ -15,7 +15,7 @@ let hasPayload = FileManager.default.fileExists(
 let package = Package(
     name: "NotProtonApp",
     defaultLocalization: "en",
-    platforms: [.macOS("15.0")],
+    platforms: [.macOS("14.0")],
     dependencies: [
         .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0"),
     ],
