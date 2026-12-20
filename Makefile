@@ -1,6 +1,6 @@
 CC       := clang
 ARCH     := arm64
-MIN_VER  := 15.0
+MIN_VER  := 14.0
 GLASS_SDK := 26.0
 AVAIL    := -Werror=unguarded-availability-new
 
@@ -976,7 +976,7 @@ $(ICON_CAR): $(ICONGEN)
 	$(ICONGEN) "$(ICON_DOC)"
 	@mkdir -p "$(ICON_DIR)"
 	xcrun actool "$(ICON_DOC)" --compile "$(ICON_DIR)" --platform macosx \
-		--minimum-deployment-target 15.0 --app-icon NotProton \
+		--minimum-deployment-target $(MIN_VER) --app-icon NotProton \
 		--output-partial-info-plist "$(ICON_DIR)/partial.plist" >/dev/null
 	@echo "==> Built $@"
 
