@@ -131,8 +131,9 @@ async function showAllCases(form) {
   let { g, sent, r } = openPage(form, BUILDS);
   t.ok(row(r(), label) && row(r(), label).props.checked === false, 'off by default');
   const secs = r().filter(x => x.type === 'Section').map(x => x.props.label);
-  t.ok(secs.indexOf('NotProton') >= 0 && secs.indexOf('NotProton') < secs.indexOf('Default Compatibility Settings'),
-       `in its own section above the defaults (${secs.join(', ')})`);
+  t.ok(secs.indexOf('NotProton') >= 0 && secs.indexOf('NotProton') === secs.length - 1
+       && secs.indexOf('Miscellaneous') < secs.indexOf('NotProton'),
+       `in its own section after the default compatibility settings (${secs.join(', ')})`);
   row(r(), label).props.onChange(true);
   await settle(); await settle();
   t.ok(sent.length === 1 && sent[0].route === 'NotProton.SetShowAllPlugins#1' && sent[0].appid === 1,
@@ -175,8 +176,9 @@ async function pluginDefaultCases(form) {
   t.ok(rows(r(), WIN).join('|') === 'Windows|Both|All|Child', `rows the dylib marks for Windows games are offered there (${rows(r(), WIN).join('|')})`);
   t.ok(rows(r(), MAC).join('|') === 'Both|All|Mac kid', `and the ones it marks for macOS games there (${rows(r(), MAC).join('|')})`);
   const secs = r().filter(x => x.type === 'Section').map(x => x.props.label);
-  t.ok(secs.indexOf('Miscellaneous') >= 0 && secs.indexOf('Miscellaneous') < secs.indexOf(WIN) && secs.indexOf(WIN) < secs.indexOf(MAC),
-       `after the default compatibility settings (${secs.join(', ')})`);
+  t.ok(secs.indexOf('Miscellaneous') >= 0 && secs.indexOf('Miscellaneous') < secs.indexOf('NotProton')
+       && secs.indexOf('NotProton') + 1 === secs.indexOf(WIN) && secs.indexOf(WIN) < secs.indexOf(MAC),
+       `after the default compatibility settings, right under NotProton (${secs.join(', ')})`);
   const tog = (l, name) => [].concat(sec(r(), l).props.children).find(x => x.props.label === name);
   t.ok(tog(WIN, 'Windows').props.description === 'Group', 'a row is described by its group');
   t.ok(tog(WIN, 'Child').props.indentLevel === 1, 'a sub-option sits under its parent');

@@ -2410,7 +2410,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "children:rs.map(f=>{const g=gone.includes(f);return(0," RT ".jsx)(" BARREL ".y4,{label:g?f.l+" NP_WEB_EN(" (Not Installed)") ":f.l," \
     "description:f.gr||f.d||undefined,indentLevel:f.dep&&!g?1:undefined,disabled:g&&!(PD(f)&bit)," \
     "checked:!!(PD(f)&bit),onChange:v=>pdSet(f,bit,v)},f.k)})})},\"pd\"+bit):null});" \
-    "return MSCXPanel({fex,d3dm:!fex||!!(b?b.dm:BL.some(x=>\"fex\"===x.runner&&x.dm)),xa:fex&&!!(b?b.xa:BL.some(x=>\"fex\"===x.runner&&x.xa)),get:G,saved:G,set:s,foot:NPD.some(Boolean)&&(0," RT ".jsxs)(" RT ".Fragment,{children:NPD}),head:(0," RT ".jsxs)(" RT ".Fragment,{children:[NPS,(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
+    "return MSCXPanel({fex,d3dm:!fex||!!(b?b.dm:BL.some(x=>\"fex\"===x.runner&&x.dm)),xa:fex&&!!(b?b.xa:BL.some(x=>\"fex\"===x.runner&&x.xa)),get:G,saved:G,set:s,foot:(0," RT ".jsxs)(" RT ".Fragment,{children:[NPS,...NPD]}),head:(0," RT ".jsxs)(" RT ".Fragment,{children:[(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
     "BL.length?(0," RT ".jsx)(" BARREL ".Vb,{label:" NP_WEB_TEXT("CrossOver version", "CrossOver version", "Versione di CrossOver") "," \
     "bMatchWidth:!1,rgOptions:" NP_TABULAR_OPTIONS(RT, "BL.map(x=>({data:x.id,label:x.label}))") "," \
     "selectedOption:b?b.id:\"\",onChange:v=>{const p=BL.find(x=>x.id===v.data);if(!p)return;" \
