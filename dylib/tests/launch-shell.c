@@ -189,6 +189,48 @@ int main(void) {
     shell = NULL;
     compat_tool = 1;
 
+    printf("== with no tool, leading NotProton launch options are left out ==\n");
+    compat_tool = 0;
+    const char *drop[][2] = {
+        { "NOTPROTON_A=1 NOTPROTON_B=1 '/g/Game.app'", "'/g/Game.app'" },
+        { "/usr/bin/env NOTPROTON_X=0 '/g/Game.app' -w", "'/g/Game.app' -w" },
+        { "/usr/bin/env NOTPROTON_X='a b' FOO=1 '/g/Game'", "/usr/bin/env FOO=1 '/g/Game'" },
+        { "  NOTPROTON_X=0 /g/Game", "/g/Game" },
+        { "'/g/Game.app'", NULL },
+        { "FOO=1 NOTPROTON_X=0 /g/Game", NULL },
+        { "NOTPROTON_X=$HOME /g/Game", NULL },
+        { "NOTPROTON_=1 /g/Game", NULL },
+        { "notproton_x=1 /g/Game", NULL },
+    };
+    for (size_t i = 0; i < sizeof(drop) / sizeof(drop[0]); i++) {
+        char *got = np_drop_keys(drop[i][0], -1, NULL);
+        if (drop[i][1] ? !got || strcmp(got, drop[i][1]) != 0 : got != NULL) {
+            printf("FAIL %s\n  want: %s\n  got:  %s\n", drop[i][0], drop[i][1] ? drop[i][1] : "(unchanged)",
+                   got ? got : "(unchanged)");
+            failures++;
+        } else {
+            printf("  ok    %s\n", drop[i][0]);
+        }
+        free(got);
+    }
+    char *capped = np_drop_keys("NOTPROTON_X=0 /g/Game", 2, NULL);
+    if (capped) {
+        printf("FAIL a capped count must not drop anything, but it became: %s\n", capped);
+        failures++;
+    } else {
+        printf("  ok    a capped count drops nothing\n");
+    }
+    free(capped);
+    compat_tool = 1;
+    char *tooled = np_drop_keys("NOTPROTON_X=0 '/p/.'/run waitforexitandrun /g/game.exe", -1, NULL);
+    if (tooled) {
+        printf("FAIL a launch through a tool must keep its options, but it became: %s\n", tooled);
+        failures++;
+    } else {
+        printf("  ok    a launch through a tool keeps them\n");
+    }
+    free(tooled);
+
     printf("== a capped argument count keeps the caller on its own buffer ==\n");
     const char *rest = NULL;
     char       *got  = np_launch_shell("A=1 /g/game.exe", NULL, 2, NULL);

@@ -978,6 +978,28 @@ int main(void) {
         clear_descs();
     }
 
+    puts("== plugins on by default");
+    {
+        char path[2048];
+        FILE *f;
+        write_desc("63-pd.conf", "[NOTPROTON_PDW]\nlabel = W\n\n[NOTPROTON_PDB]\nlabel = B\n\n[NOTPROTON_PDN]\nlabel = N\n");
+        np_support_path(path, sizeof path, g_home, NP_PLUGIN_DEFAULTS_FILE);
+        if ((f = fopen(path, "w"))) {
+            fputs("windows NOTPROTON_PDW\nwindows NOTPROTON_PDB\nmacos NOTPROTON_PDB\nmacos NOTPROTON_PDWX\n", f);
+            fclose(f);
+        }
+        const char *j = feats_json();
+        const char *w = strstr(j, "{k:\"NOTPROTON_PDW\""), *b = strstr(j, "{k:\"NOTPROTON_PDB\""),
+                   *n = strstr(j, "{k:\"NOTPROTON_PDN\"");
+        ok(w && strstr(w, ",pd:1}") && strstr(w, ",pd:1}") < b, "a row on by default for Windows games says so");
+        ok(b && strstr(b, ",pd:3}") && strstr(b, ",pd:3}") < n, "and one on for both says both");
+        ok(n && !strstr(n, ",pd:"), "a row the file doesn't name has no bits");
+        remove(path);
+        j = feats_json();
+        ok(!strstr(j, ",pd:"), "without the file no row has any");
+        clear_descs();
+    }
+
     puts("== buttons");
     {
         char want[2400];

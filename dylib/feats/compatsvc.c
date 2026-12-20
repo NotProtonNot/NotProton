@@ -39,6 +39,7 @@
 #define ROUTE_SET_TOOL_DEFAULTS    "NotProton.SetToolDefaults#1"
 #define ROUTE_APPLY_TOOL_DEFAULTS  "NotProton.ApplyToolDefaults#1"
 #define ROUTE_SET_SHOW_ALL         "NotProton.SetShowAllPlugins#1"
+#define ROUTE_SET_PLUGIN_DEFAULT   "NotProton.SetPluginDefault#1"
 #define ROUTE_DISMISS_FIXES        "NotProton.DismissFixes#1"
 #define ROUTE_DISMISS_MARK         "NotProton.DismissMark#1"
 #define ROUTE_SET_FIX_NOTICES      "NotProton.SetFixNotices#1"
@@ -659,7 +660,19 @@ static int plugin_key_ok(const char *k, size_t n) {
     return 1;
 }
 
-// Settings reuses appid for this: 1 hides the Fixes for This Game alert, 2 hides the needed-fix highlight.
+// AppId 1 = Windows games 2 = macOS games 3 = both
+static int set_plugin_default(uintptr_t request, uintptr_t response) {
+    uint32_t has_bits = *(const uint32_t *)(request + REQ_HAS_BITS_OFF);
+    uint32_t on       = (has_bits & SPECIFY_HAS_APPID)
+                      ? *(const uint32_t *)(request + SPECIFY_APPID_OFF) : 0;
+    const char *id    = string_field(request + SPECIFY_TOOL_NAME_OFF);
+    (void)response;
+    if (!plugin_key_ok(id, strlen(id)) || on > (NP_PLUGIN_DEFAULT_WINDOWS | NP_PLUGIN_DEFAULT_MACOS))
+        return RESULT_FAIL;
+    return np_defaults_save_plugin(id, on) ? RESULT_OK : RESULT_FAIL;
+}
+
+// AppId 1 = hide the Fixes for This Game alert 2 = hide the needed-fix highlight 3 = both
 static int set_fix_notices(uintptr_t request, uintptr_t response) {
     uint32_t has_bits = *(const uint32_t *)(request + REQ_HAS_BITS_OFF);
     uint32_t hidden   = (has_bits & SPECIFY_HAS_APPID)
@@ -797,6 +810,9 @@ void np_compatsvc_register(const struct mach_header_64 *mh, intptr_t slide,
         || !np_webui_register_route(ROUTE_SET_SHOW_ALL, specify_request, specify_response,
                                     set_show_all))
         NP_WARN("compatsvc: the Settings page cannot save default compatibility settings");
+    if (!np_webui_register_route(ROUTE_SET_PLUGIN_DEFAULT, specify_request, specify_response,
+                                 set_plugin_default))
+        NP_WARN("compatsvc: plugin toggles in Settings won't save without %s", ROUTE_SET_PLUGIN_DEFAULT);
     if (!np_webui_register_route(ROUTE_DISMISS_FIXES, specify_request, specify_response,
                                  dismiss_fixes))
         NP_WARN("compatsvc: dismissing a game's fixes cannot be saved");

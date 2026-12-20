@@ -1491,6 +1491,13 @@ $np_feat_shv
 NP_FEAT_SHARED
   [ -n "$np_feat_sh" ]
 }
+np_feat_defaults=" $(LC_ALL=C sed -n 's/^windows \(NOTPROTON_[A-Z0-9_]*\)$/\1/p' "$np_support/plugin-defaults" 2>/dev/null | tr '\n' ' ')"
+np_feat_defaulted() {
+  case "$np_feat_defaults" in (*" $1 "*) ;; (*) return 1 ;; esac
+  [ -z "$(np_feat_first "$1" depends)" ] || return 1
+  np_feat_dapps=$(np_conf_values "$np_conf_feat_table" "$1" apps)
+  [ -z "$np_feat_dapps" ] || printf '%s\n' "$np_feat_dapps" | grep -qxF -- "${app_id:-}"
+}
 np_feat_switched() {
   eval "np_feat_sv=\${$1-}"
   np_feat_sty=$(np_feat_first "$1" type)
@@ -1508,6 +1515,7 @@ np_feat_switched() {
     return
   fi
   np_feat_son=$(np_feat_first "$1" on)
+  [ -n "$np_feat_sv" ] || ! np_feat_defaulted "$1" || return 0
   [ "$np_feat_sv" = "${np_feat_son:-1}" ] || np_feat_shared_on "$1"
 }
 np_tab=$(printf '\t')
@@ -4220,7 +4228,13 @@ while IFS= read -r np_feat_key; do
     np_feat_log "$np_feat_key is on but is skipped as it isn't for the $(np_feat_backend) graphics backend"
     continue
   fi
+  eval "np_feat_dv=\${$np_feat_key-}"
+  if [ -n "$np_feat_dv" ] && np_feat_defaulted "$np_feat_key" && np_feat_for_tool "$np_feat_key" \
+    && ! np_feat_switched "$np_feat_key"; then
+    np_feat_log "$np_feat_key is turned off for this game"
+  fi
   np_feat_active "$np_feat_key" 0 || continue
+  [ -n "$np_feat_dv" ] || ! np_feat_defaulted "$np_feat_key" || np_feat_log "$np_feat_key is on by default"
 
   if [ "$(np_feat_first "$np_feat_key" inject)" = 1 ]; then
     np_feat_lib=$(np_feat_requires "$np_feat_key")

@@ -185,6 +185,54 @@ for (const form of Object.keys(FORMS)) {
   }
 
   {
+    const DFLT = JSON.stringify([
+      { k: 'NOTPROTON_DW', l: 'Dw', on: '1', off: '', dep: '', d: '', rn: 1, pd: 1 },
+      { k: 'NOTPROTON_DP', l: 'Dp', on: '1', off: '', dep: '', d: '', cw: ['rosetta', 'fex', 'native', 'fexmac'],
+        rq: '/lib/d.dylib', ar: 3, ev: ['D=1'], pd: 3 },
+      { k: 'NOTPROTON_DRES', l: 'Dres', on: '1', off: '', dep: '', d: '', cw: ['native'],
+        rq: '/lib/d.dylib', ar: 3, ev: ['DYLD_FALLBACK_LIBRARY_PATH=/l'], pd: 2 },
+      { k: 'NOTPROTON_DOFF', l: 'Doff', on: '1', off: 'no', dep: '', d: '', rn: 1, pd: 1 },
+      { k: 'NOTPROTON_DAPP', l: 'Dapp', on: '1', off: '', dep: '', d: '', rn: 1, ap: ['1'], pd: 1 },
+      { k: 'NOTPROTON_DSUB', l: 'Dsub', on: '1', off: '', dep: 'NOTPROTON_DW', d: '', rn: 1, pd: 1 },
+    ]).replace(/"(\w+)":/g, '$1:');
+    const tools = ['notproton', 'notproton-26.3'];
+    const g = liveList(DFLT, ['np-native', 'fexmac']);
+    const { render: PD, written: dw } = panel(emit, form, g, { feats: DFLT, tools, showAll: true,
+      flavors: ['notproton=rosetta', 'notproton-26.3=rosetta', 'np-native=native', 'fexmac=macos'] });
+    const row = (l, opts, tool = 'notproton-26.3') =>
+      walk(PD({ details: details(opts, { strCompatToolName: tool }) })).find(x => x.props && x.props.label === l);
+    const wrote = f => { dw.length = 0; f(); return dw.length ? dw[0].opts : null; };
+
+    t.ok(row('Dw', '').props.checked, 'a row on by default for Windows games reads as on with no launch option');
+    t.ok(wrote(() => row('Dw', '').props.onChange(false)) === 'NOTPROTON_DW=0 %command%',
+         'switching it off writes 0 for its key');
+    t.ok(!row('Dw', 'NOTPROTON_DW=0 %command%').props.checked, 'which reads as off');
+    t.ok(wrote(() => row('Dw', 'NOTPROTON_DW=0 %command%').props.onChange(true)) === '',
+         'and switching it on again leaves no launch option');
+    t.ok(wrote(() => row('Doff', '').props.onChange(false)) === 'NOTPROTON_DOFF=no %command%',
+         'a row with an off value writes that instead');
+    t.ok(!row('Dapp', '').props.checked, 'a row for other games is not on by default for this one');
+    t.ok(!row('Dsub', '').props.checked,
+         'a sub-option is not on by default, even with the bit');
+    t.ok(row('Dp', '').props.checked, 'a row the launch options can carry reads as on too');
+    t.ok(wrote(() => row('Dp', '').props.onChange(false)) === 'NOTPROTON_DP=0 %command%',
+         'and switching it off writes only the key');
+    t.ok(wrote(() => row('Dp', 'NOTPROTON_DP=0 %command%').props.onChange(true)) === '',
+         'switching it back on clears that');
+    t.ok(row('Dp', '', 'np-native').props.checked, 'a game on Native (with plugins) follows the macOS bit');
+    t.ok(wrote(() => row('Dp', '', 'np-native').props.onChange(false)) === '/usr/bin/env NOTPROTON_DP=0 %command%',
+         'and is turned off the same way');
+    t.ok(row('Dp', 'NOTPROTON_DP=1 %command%', 'np-native').props.checked,
+         'as does one whose key holds its on value, which the native tool also runs with');
+    t.ok(!row('Dres', '', 'np-native').props.checked,
+         'a row setting a variable the native tool keeps for itself is not on by default there');
+    t.ok(!row('Dp', '', 'fexmac').props.checked, 'a macOS tool of someone else\'s has no defaults');
+    g.MSCXPluginDefaults = { NOTPROTON_DW: 0 };
+    t.ok(!row('Dw', '').props.checked, 'a default Settings has just turned off is off');
+    delete g.MSCXPluginDefaults;
+  }
+
+  {
     const ARCH = JSON.stringify([
       { k: 'NOTPROTON_ARM', l: 'Arm', on: '1', off: '', dep: '', d: '', cw: ['*'], rq: '/lib/arm.dylib', ar: 2 },
       { k: 'NOTPROTON_INTEL', l: 'Intel', on: '1', off: '', dep: '', d: '', cw: ['*'], rq: '/lib/x.dylib', ar: 1 },

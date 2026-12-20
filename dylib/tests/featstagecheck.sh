@@ -1104,6 +1104,58 @@ ok "but the processes the plugin names still get it" \
    "$(printf '%s\n' "$out" | grep '^NOTPROTON_PLUGIN_DLLS=' | cut -f2)" "Real Game.exe,other.exe"
 rm -f "$host"
 
+echo "== plugins on by default"
+reset
+pd="$work/Library/Application Support/notproton/plugin-defaults"
+conf 10-dflt.conf <<EOF
+[NOTPROTON_DFLT]
+label = Default
+requires = $work/lib/feat.dylib
+inject = 1
+env = DFLT_SET=1
+EOF
+conf 20-dflt-child.conf <<EOF
+[NOTPROTON_DFLT_CHILD]
+label = Child
+depends = NOTPROTON_DFLT
+overrides = dchild=n
+EOF
+conf 30-dflt-off.conf <<EOF
+[NOTPROTON_DFLT_OFF]
+label = Off value
+off = no
+overrides = doff=n
+EOF
+conf 40-dflt-app.conf <<EOF
+[NOTPROTON_DFLT_APP]
+label = For one game
+apps = 220
+overrides = dapp=n
+EOF
+printf 'windows NOTPROTON_DFLT\nwindows NOTPROTON_DFLT_CHILD\nwindows NOTPROTON_DFLT_APP\n' > "$pd"
+: > "$work/log"
+out=$(run app_id=10)
+ok "a row on by default for Windows games is on without a launch option" "$(line "$out" 2)|$(line "$out" 3)" \
+   "$work/lib/feat.dylib|DFLT_SET=1"
+ok "which the log says" "$(grep -c 'NOTPROTON_DFLT is on by default' "$work/log")" "1"
+ok "a row with a parent isn't, even when the file names it" "$(line "$out" 1)" "steamclient=n;lsteamclient=b"
+out=$(run app_id=220)
+ok "a row for some games is on by default for those" "$(line "$out" 1)" "steamclient=n;lsteamclient=b;dapp=n"
+out=$(run app_id=10 NOTPROTON_DFLT=0)
+ok "a game turns it off with the row's key set to 0" "$(line "$out" 2)|$(line "$out" 3)" "|"
+ok "which the log says" "$(grep -c 'NOTPROTON_DFLT is turned off for this game' "$work/log")" "1"
+out=$(run app_id=10 NOTPROTON_DFLT_CHILD=1)
+ok "a child of a row on by default applies" "$(line "$out" 1)" "steamclient=n;lsteamclient=b;dchild=n"
+printf 'windows NOTPROTON_DFLT_OFF\n' > "$pd"
+out=$(run app_id=10)
+ok "a row with an off value is on by default too" "$(line "$out" 1)" "steamclient=n;lsteamclient=b;doff=n"
+out=$(run app_id=10 NOTPROTON_DFLT_OFF=no)
+ok "and the off value turns it off" "$(line "$out" 1)" "steamclient=n;lsteamclient=b"
+printf 'macos NOTPROTON_DFLT_OFF\n' > "$pd"
+out=$(run app_id=10)
+ok "a macOS line doesn't turn a row on for Windows games" "$(line "$out" 1)" "steamclient=n;lsteamclient=b"
+rm -f "$pd"
+
 echo "== plugins in the config folder"
 cfg="$work/cfg/plugins"
 mkdir -p "$cfg" "$work/stage-mine"

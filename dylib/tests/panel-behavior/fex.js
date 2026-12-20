@@ -243,7 +243,7 @@ for (const form of Object.keys(FORMS)) {
   const run = fs.readFileSync(path.join(__dirname, '../../feats/compat_run.sh'), 'utf8');
   const web = fs.readFileSync(path.join(__dirname, '../../feats/webpatch.c'), 'utf8');
   const sh = /np_env_reserved\(\) \{\n  case "\$1" in\n([\s\S]*?\)\n)/.exec(run);
-  const js = /"npRes=n=>\/\^\(([\s\S]*?)\)\$\/\.test\(n\),"/.exec(web);
+  const js = /"\(n=>\/\^\(([\s\S]*?)\)\$\/\.test\(n\)\)"/.exec(web);
   const norm = l => [...new Set(l.split('|').map(x => x.replace(/\\\\w\*|\*/, '*').trim()))].sort().join(' ');
   t.ok(sh && js, 'both lists are found');
   if (sh && js)

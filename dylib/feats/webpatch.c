@@ -3,6 +3,7 @@
 #include "compatsvc.h"
 #include "../util/buildid.h"
 #include "conf.h"
+#include "defaults.h"
 #include "nativeplatform.h"
 #include "../util/file.h"
 #include "../util/log.h"
@@ -774,6 +775,10 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
     n = feat_load(home, list, why);
     int ntr;
     np_conf_tr_t *tr = feat_load_tr(home, &ntr);
+    char pd_path[1024];
+    size_t pd_len = 0;
+    np_support_path(pd_path, sizeof pd_path, home, NP_PLUGIN_DEFAULTS_FILE);
+    uint8_t *pd = np_read_file_max(pd_path, NP_PLUGIN_DEFAULTS_MAX, NP_FILE_NOFOLLOW, &pd_len);
     if (!out_put(&ready, "{", 1) || !out_put(&rows, "[", 1)) goto done;
     for (int i = 0; i < n; i++) {
         const np_conf_rec_t *rec = &list[i];
@@ -878,6 +883,8 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
             if (named && there && !out_put(&rows, ",ms:1", 5)) goto done;
         }
         if (np_conf_count(rec, "present") && !out_put(&rows, ",pr:1", 5)) goto done;
+        unsigned on_for = np_defaults_plugin_bits((const char *)pd, pd_len, rec->id, strlen(rec->id));
+        if (on_for && !out_put(&rows, on_for == 1 ? ",pd:1" : on_for == 2 ? ",pd:2" : ",pd:3", 5)) goto done;
         if (type) {
             if (!out_put(&rows, ",ty:", 4) || !out_jsstr(&rows, type)) goto done;
         }
@@ -920,6 +927,7 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
     *rows_out = out_take(&rows);
     ok_all = 1;
 done:
+    free(pd);
     free(ready.buf);
     free(rows.buf);
     np_conf_recs_free(list, n);
@@ -1850,13 +1858,21 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_CX_DEFAULTS "(globalThis.MSCXDefaultsData||(globalThis.MSCXDefaultsData=" NP_DEFAULTS "))"
 #define NP_CX_BUILDS "(globalThis.MSCXBuilds||(globalThis.MSCXBuilds=" NP_BUILDS "))"
 #define NP_CX_SHOW_ALL "(globalThis.MSCXShowAllPlugins?\?(globalThis.MSCXShowAllPlugins=!!" NP_SHOW_ALL "))"
+// Same list as np_env_reserved in compat_run.sh.
+#define NP_CX_RESERVED_ENV \
+    "(n=>/^(DYLD_\\w*|PATH|HOME|CX_ROOT|CX_HOME|CX_APPLEGPTK_LIBD3DSHARED_PATH|STEAM_COMPAT_\\w*" \
+    "|STEAM_DYLD_INSERT_LIBRARIES|WINEPREFIX|WINELOADER|WINESERVER|WINEDLLPATH|WINEDLLOVERRIDES|WINEMSYNC" \
+    "|NOTPROTON_\\w*|UID|EUID|PPID|SHELLOPTS|BASHOPTS)$/.test(n))"
+#define NP_CX_PLUGIN_DEFAULTS "(f=>{const m=globalThis.MSCXPluginDefaults;return m&&f.k in m?m[f.k]:f.pd||0})"
 #define NP_CX_FIX_NOTICES "(globalThis.MSCXFixNotices?\?(globalThis.MSCXFixNotices=" NP_FIX_NOTICES "))"
 
 #define NP_CX_PANEL(RT, BARREL) \
-    "({fex,d3dm=!fex,xa=0,get:G,saved:readSaved,set:s,clearUnused,head,foot,dflt,dev,tool,app,ours=1,target:X})=>{" \
+    "({fex,d3dm=!fex,xa=0,get:G,saved:readSaved,set:s,clearUnused,head,foot,dflt,dev,tool,app,ours=1,target:X,pd})=>{" \
     "const npZh=" NP_WEB_IS_ZH ",npIt=" NP_WEB_IS_IT ",npL=(en,zh,it)=>npZh?zh:npIt?it:en," \
     "npTool=tool||\"\",npArch=ours?(fex?2:1):3," \
     "npFlav=(" NP_TOOL_FLAVORS ".find(x=>x[0]===npTool)||[0,\"\"])[1]," \
+    /* pdb 1 = Windows games 2 = macOS games 0 = no defaults */ \
+    "pdb=!pd?0:\"native\"===npFlav?2:ours?1:0," \
     "npFor=p=>\"*\"===p.slice(-1)?npTool.startsWith(p.slice(0,-1))||!!npFlav&&npFlav.startsWith(p.slice(0,-1))" \
     ":p===npTool||p===npFlav," \
     "npTr=" NP_WEB_TR "," \
@@ -1879,7 +1895,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
        dropdown or a slider, by holding one at all rather than sitting on Default. */ \
     "on1=(k,n=0)=>{const p=MSCXFeat.find(x=>x.k===k);" \
     "return!!p&&n<32&&(\"button\"===p.ty||npRd(k)" \
-    "&&(p.ty?\"\"!==Gv(npK(p)):ours&&!npPt(p)?G(k)===p.on:npOn(p)))" \
+    "&&(p.ty?\"\"!==Gv(npK(p)):ours&&!npPt(p)?G(k)===p.on||npDOn(p):npOn(p)))" \
     "&&(!p.dep||on1(p.dep,n+1))}," \
     /* How deep the chain of parents runs, so a sub-option of a sub-option indents twice. */ \
     "dl=(k,n)=>{const p=MSCXFeat.find(x=>x.k===k);" \
@@ -1914,10 +1930,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     /* Without our run script a plugin's own launch option means nothing, so the row reads
        and writes what the script would have done: the insert list and the variables. */ \
     "npKey=f=>ours&&!f.ty?f.k:f.k.replace(/^NOTPROTON_ENV_/,\"\")," \
-    /* Same list as np_env_reserved in compat_run.sh. */ \
-    "npRes=n=>/^(DYLD_\\w*|PATH|HOME|CX_ROOT|CX_HOME|CX_APPLEGPTK_LIBD3DSHARED_PATH|STEAM_COMPAT_\\w*" \
-    "|STEAM_DYLD_INSERT_LIBRARIES|WINEPREFIX|WINELOADER|WINESERVER|WINEDLLPATH|WINEDLLOVERRIDES|WINEMSYNC" \
-    "|NOTPROTON_\\w*|UID|EUID|PPID|SHELLOPTS|BASHOPTS)$/.test(n)," \
+    "npRes=" NP_CX_RESERVED_ENV "," \
     "npEk=k=>\"NOTPROTON_ENV_\"+k,npOld=k=>ours&&!npRes(k)&&MSCXFeat.some(f=>f.ty&&f.k===npEk(k))," \
     "Gv=k=>G(k)||(npOld(k)?G(npEk(k)):\"\")," \
     "sv=(ps,pe)=>s(ps.concat(ps.filter(p=>npOld(p[0])).map(p=>[npEk(p[0]),\"\"])),pe)," \
@@ -1927,13 +1940,17 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npSp=v=>v.split(" NP_PATH_SPLIT "),npEq=(n,x)=>/_PATH$/.test(n)?npSp(G(n)).indexOf(x)>=0:G(n)===x," \
     "npHas=f=>(!f.rq||G(npLibs).split(\":\").indexOf(f.rq)>=0)" \
     "&&(f.ev||[]).every(e=>npEq(e.slice(0,e.indexOf(\"=\")),e.slice(e.indexOf(\"=\")+1)))," \
-    "npOn=f=>npHas(f)||ours&&G(f.k)===f.on," \
+    "npDO=f=>!!pdb&&!f.ty&&!f.dep&&!!(" NP_CX_PLUGIN_DEFAULTS "(f)&pdb)&&(f.off||\"0\")!==f.on" \
+    "&&(!f.ap||!app||f.ap.includes(String(app)))&&(1===pdb||npPt(f)&&!f.pr)," \
+    "npDOn=f=>npDO(f)&&\"\"===G(f.k),npDk=k=>MSCXFeat.find(x=>x.k===k)," \
+    "npOn=f=>npDOn(f)||npHas(f)||(ours||npDO(f))&&G(f.k)===f.on," \
     "npPairs=(fs,v)=>{const m=new Map,gt=k=>m.has(k)?m.get(k):G(k)," \
     "put=(n,x)=>{const c=npSp(gt(n)).filter(y=>y&&y!==x);v&&c.push(x);m.set(n,c.join(\":\"))};" \
     "fs.forEach(f=>{f.rq&&put(npLibs,f.rq);(f.ev||[]).forEach(e=>{const n=e.slice(0,e.indexOf(\"=\"))," \
     "x=e.slice(e.indexOf(\"=\")+1);/_PATH$/.test(n)?put(n,x):m.set(n,v?x:\"\")});ours&&m.set(f.k,\"\")});" \
     "return[...m]}," \
-    "npSet=(f,v)=>s(npPairs([f],v),ours?0:1)," \
+    "npSet=(f,v)=>s(!npDO(f)?npPairs([f],v):v?[[f.k,\"\"]]:npPairs([f],0).filter(p=>p[0]!==f.k).concat([[f.k,f.off||\"0\"]]),ours?0:1)," \
+    "npTog=(f,v)=>s([[f.k,npDO(f)?(v?\"\":f.off||\"0\"):v?f.on:(f.off||\"\")]])," \
     "TP=(f,d,lv,cn)=>{const rd=npRd(f.k);" \
     "return(0," RT ".jsx)(" BARREL ".y4," \
     "{className:cn,label:rd?f.l:f.l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
@@ -1943,9 +1960,9 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "TD=(k,l,on,off,d,lv,cn)=>{const rd=npRd(k);" \
     "return(0," RT ".jsx)(" BARREL ".y4," \
     "{className:cn,label:rd?l:l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
-    "description:d||undefined,checked:rd&&G(k)===on," \
+    "description:d||undefined,checked:rd&&(G(k)===on||!!npDk(k)&&npDOn(npDk(k)))," \
     "indentLevel:lv||undefined," \
-    "onChange:v=>s([[k,v?on:(off||\"\")]])},k)}," \
+    "onChange:v=>npDk(k)?npTog(npDk(k),v):s([[k,v?on:(off||\"\")]])},k)}," \
     /* A row that holds one of its declared values, with Default for none of them. */ \
     "TC=(k,l,d,lv,ch,pe)=>{const rd=npRd(k),v=Gv(k);" \
     "return(0," RT ".jsx)(" BARREL ".m," \
@@ -2109,8 +2126,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npGR=f=>{if(f.ty)return npR(f);const rd=npRd(f.k),pt=!ours||npPt(f);" \
     "return(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\"," \
     "label:rd?f.l:f.l+npL(\" (Not Installed)\",\" (未安装)\",\" (Not Installed)\"),disabled:!rd," \
-    "checked:rd&&(pt?npOn(f):G(f.k)===f.on)," \
-    "onChange:v=>pt?npSet(f,v):s([[f.k,v?f.on:(f.off||\"\")]])},f.k)}," \
+    "checked:rd&&(pt?npOn(f):G(f.k)===f.on||npDOn(f))," \
+    "onChange:v=>pt?npSet(f,v):npTog(f,v)},f.k)}," \
     "npX=npLv&&npLv.x&&app?npLv.x[String(app)]||[]:null," \
     "npY=npLv&&npLv.y&&app?npLv.y[String(app)]||[]:null,npHid=+" NP_CX_FIX_NOTICES "," \
     "npChain=(f,n=0)=>{const p=f.dep&&npRows.find(x=>x.k===f.dep);" \
@@ -2223,7 +2240,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "{label:npD.get(t),children:npGs.filter(g=>npTop(g)===t).flatMap((g,i,a)=>{const p=g.split(\" / \"),q=(a[i-1]||\"\").split(\" / \")," \
     "h=(c,x)=>(0," RT ".jsx)(\"div\",{className:c,children:x},c+g)," \
     "d=n=>npD.get(p.slice(0,n).join(\" / \"));" \
-    "return(p[1]&&p[1]!==q[1]?[h(\"MSCXSub\",d(2))]:[]).concat(p[2]?[h(\"MSCXSub MSCXSub2\",p.slice(2).map((x,j)=>d(j+3)).join(\" / \"))]:[],npIn(g).map(npR))})})},\"gr:\"+t)):null,npCx&&foot" \
+    "return(p[1]&&p[1]!==q[1]?[h(\"MSCXSub\",d(2))]:[]).concat(p[2]?[h(\"MSCXSub MSCXSub2\",p.slice(2).map((x,j)=>d(j+3)).join(\" / \"))]:[],npIn(g).map(npR))})})},\"gr:\"+t)):null,foot" \
     "].filter(Boolean);" \
     /* A tool of someone else's with nothing of ours to offer gets no page at all. */ \
     "if(!npBody.length)return null;" \
@@ -2249,7 +2266,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "if(!tc&&(t.unAppID<2147483648?(t.vecPlatforms||[]).indexOf(\"osx\")>=0" \
     ":!/\\.exe\"?$/i.test(t.strShortcutExe||\"\")))return null;" \
     "return MSCXPanel({fex,d3dm:!fex||!!bd.dm,xa:fex&&!!bd.xa,get:G,saved:g,set:L.s,clearUnused:1,dev:1,tool:tn,app:t.unAppID," \
-    "ours:tn===\"" NP_FALLBACK_TOOL "\"||!!ot," \
+    "ours:tn===\"" NP_FALLBACK_TOOL "\"||!!ot,pd:1," \
     "dflt:lost?null:k=>DF[k],target:(" NP_CX_TARGET ")(o,t.unAppID,t.strInstallFolder||\"\"),head:" \
     "typeof MSCXPrefixRow==\"function\"&&(0," RT ".jsx)(\"div\",{className:\"MSCXRow\",ref:e=>e&&MSCXPrefixRow(e,t.unAppID)},\"npstate\")" \
     "})}"
@@ -2298,7 +2315,19 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "checked:!!(+" NP_CX_FIX_NOTICES "&bit),onChange:v=>q(()=>{const h=v?+" NP_CX_FIX_NOTICES "|bit:+" NP_CX_FIX_NOTICES "&~bit;" \
     "return send(\"NotProton.SetFixNotices#1\",h,\"\").then(x=>done(x,()=>{globalThis.MSCXFixNotices=h}))})},k))," \
     NP_CX_REFUSED_ROW(RT, BARREL) "]})},\"plugins\");" \
-    "return MSCXPanel({fex,d3dm:!fex||!!(b?b.dm:BL.some(x=>\"fex\"===x.runner&&x.dm)),xa:fex&&!!(b?b.xa:BL.some(x=>\"fex\"===x.runner&&x.xa)),get:G,saved:G,set:s,head:(0," RT ".jsxs)(" RT ".Fragment,{children:[NPS,(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
+    "const LV=globalThis.MSCXLive,PR=LV?LV.r:" NP_READY ",PD=" NP_CX_PLUGIN_DEFAULTS ",PT=" NP_WEB_TR "," \
+    "PL=f=>{const t=PT(f.tr);return t?{...f,l:t.l??f.l,d:t.d??f.d,gr:t.gr??f.gr}:f}," \
+    "PF=(LV?LV.f:" NP_FEATS ").filter(f=>!f.ty&&!f.dep&&!f.ms&&(f.off||\"0\")!==f.on&&PR[f.k]!==0).map(PL)," \
+    "pm=(p,x)=>\"*\"===p.slice(-1)?x.startsWith(p.slice(0,-1)):p===x,pn=p=>pm(p,\"native\")||pm(p,\"np-native\")," \
+    "pc=f=>f.cw||[\"rosetta\",\"fex\"]," \
+    "pdSet=(f,bit,v)=>q(()=>{const m=globalThis.MSCXPluginDefaults||(globalThis.MSCXPluginDefaults={}),n=v?PD(f)|bit:PD(f)&~bit;" \
+    "return send(\"NotProton.SetPluginDefault#1\",n,f.k).then(x=>done(x,()=>{m[f.k]=n}))})," \
+    "NPD=[[1,f=>pc(f).some(p=>p!==\"native\"&&p!==\"np-native\")," NP_WEB_EN("Enable Plugins for All Windows Games") "]," \
+    "[2,f=>!f.rn&&!f.pr&&!!(f.rq||(f.ev||[]).length)&&(f.ev||[]).every(e=>!" NP_CX_RESERVED_ENV "(e.slice(0,e.indexOf(\"=\"))))&&pc(f).some(pn)," NP_WEB_EN("Enable Plugins for All macOS Games") "]]" \
+    ".map(([bit,ok,l])=>{const rs=PF.filter(ok);return rs.length?(0," RT ".jsx)(" BARREL ".J1,{children:(0," RT ".jsx)(" BARREL ".XY,{label:l," \
+    "children:rs.map(f=>(0," RT ".jsx)(" BARREL ".y4,{label:f.l,description:f.gr||f.d||undefined," \
+    "checked:!!(PD(f)&bit),onChange:v=>pdSet(f,bit,v)},f.k))})},\"pd\"+bit):null});" \
+    "return MSCXPanel({fex,d3dm:!fex||!!(b?b.dm:BL.some(x=>\"fex\"===x.runner&&x.dm)),xa:fex&&!!(b?b.xa:BL.some(x=>\"fex\"===x.runner&&x.xa)),get:G,saved:G,set:s,foot:NPD.some(Boolean)&&(0," RT ".jsxs)(" RT ".Fragment,{children:NPD}),head:(0," RT ".jsxs)(" RT ".Fragment,{children:[NPS,(0," RT ".jsxs)(" BARREL ".XY,{label:" NP_WEB_TEXT("Default Compatibility Settings", "Default Compatibility Settings", "Impostazioni di compatibilit\\u00e0 predefinite") ",children:[" \
     "BL.length?(0," RT ".jsx)(" BARREL ".Vb,{label:" NP_WEB_TEXT("CrossOver version", "CrossOver version", "Versione di CrossOver") "," \
     "bMatchWidth:!1,rgOptions:" NP_TABULAR_OPTIONS(RT, "BL.map(x=>({data:x.id,label:x.label}))") "," \
     "selectedOption:b?b.id:\"\",onChange:v=>{const p=BL.find(x=>x.id===v.data);if(!p)return;" \

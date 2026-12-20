@@ -189,6 +189,39 @@ static void save_cases(void) {
     check(t && t[0] == '\0', "an empty set leaves an empty file");
 }
 
+static void plugin_cases(void) {
+    drop_file(NP_PLUGIN_DEFAULTS_FILE);
+    check(np_defaults_save_plugin("NOTPROTON_A", NP_PLUGIN_DEFAULT_WINDOWS), "a plugin row saves as on for Windows games");
+    check(np_defaults_save_plugin("NOTPROTON_B", NP_PLUGIN_DEFAULT_WINDOWS | NP_PLUGIN_DEFAULT_MACOS),
+          "another row saves as on for both");
+    const char *t = file_text(NP_PLUGIN_DEFAULTS_FILE);
+    check(t && strcmp(t, "windows NOTPROTON_A\nwindows NOTPROTON_B\nmacos NOTPROTON_B\n") == 0,
+          "each platform a row is on for is its own line");
+    check(np_defaults_save_plugin("NOTPROTON_A", NP_PLUGIN_DEFAULT_MACOS), "a row's platforms can change");
+    t = file_text(NP_PLUGIN_DEFAULTS_FILE);
+    check(t && strcmp(t, "windows NOTPROTON_B\nmacos NOTPROTON_B\nmacos NOTPROTON_A\n") == 0,
+          "the row's old lines go and the other row's stay");
+    unsigned b = np_defaults_plugin_bits(t, strlen(t), "NOTPROTON_B", 11);
+    check(b == (NP_PLUGIN_DEFAULT_WINDOWS | NP_PLUGIN_DEFAULT_MACOS), "the bits read back for both platforms");
+    check(np_defaults_plugin_bits(t, strlen(t), "NOTPROTON_", 10) == 0, "an ID's prefix doesn't match it");
+    check(np_defaults_plugin_bits(t, strlen(t), "NOTPROTON_BB", 12) == 0, "a longer ID doesn't match it");
+
+    put_file(NP_PLUGIN_DEFAULTS_FILE, "windows NOTPROTON_B\nlinux NOTPROTON_C\nwindows notproton_d\nmacos NOTPROTON_B");
+    t = file_text(NP_PLUGIN_DEFAULTS_FILE);
+    check(np_defaults_plugin_bits(t, strlen(t), "NOTPROTON_C", 11) == 0, "a platform other than Windows or macOS is ignored");
+    check(np_defaults_plugin_bits(t, strlen(t), "NOTPROTON_B", 11) == 3, "a last line with no newline is read");
+    check(np_defaults_save_plugin("NOTPROTON_A", 0), "a row can be off for both");
+    t = file_text(NP_PLUGIN_DEFAULTS_FILE);
+    check(t && strcmp(t, "windows NOTPROTON_B\nmacos NOTPROTON_B\n") == 0, "a save drops lines it can't read");
+
+    check(!np_defaults_save_plugin("NOTPROTON_A", 4), "a platform past macOS is refused");
+    check(!np_defaults_save_plugin("FOO_A", 1), "an ID without NOTPROTON_ is refused");
+    check(!np_defaults_save_plugin("NOTPROTON_A B", 1), "an ID with a space is refused");
+    check(np_defaults_save_plugin("NOTPROTON_B", 0), "the last row off by default saves");
+    check(!exists(NP_PLUGIN_DEFAULTS_FILE), "an empty set removes the file");
+    check(np_defaults_save_plugin("NOTPROTON_B", 0), "turning off a row with no file saves");
+}
+
 static void read_cases(void) {
     char text[NP_DEFAULTS_TEXT_MAX + 1];
     drop_file("defaults-rosetta");
@@ -350,6 +383,7 @@ int main(int argc, char **argv) {
 
     valid_cases();
     save_cases();
+    plugin_cases();
     read_cases();
     build_cases();
     planted_cases();

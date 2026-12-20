@@ -444,9 +444,9 @@ FEATCHECK         := $(OUT_DIR)/featcheck
 WEBPATCH_FIXTURES := dylib/tests/webpatch-fixtures
 
 $(GATECHECK): FORCE dylib/tests/gatecheck.c dylib/feats/webpatch.c dylib/feats/webpatch.h \
-              dylib/feats/conf.c dylib/feats/conf.h dylib/util/file.c
+              dylib/feats/conf.c dylib/feats/conf.h dylib/feats/defaults.c dylib/util/file.c
 	@mkdir -p $(dir $@)
-	$(TEST_CC) -O1 -o $@ dylib/tests/gatecheck.c dylib/feats/conf.c dylib/util/file.c
+	$(TEST_CC) -O1 -o $@ dylib/tests/gatecheck.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c
 
 NATIVEPLATFORMCHECK := $(OUT_DIR)/nativeplatformcheck
 
@@ -455,10 +455,10 @@ $(NATIVEPLATFORMCHECK): FORCE dylib/tests/nativeplatformcheck.c dylib/feats/nati
 	$(TEST_CC) -O1 -DHELPER_TIMEOUT_MS=1000 -o $@ dylib/tests/nativeplatformcheck.c dylib/feats/nativeplatform.c dylib/util/file.c
 
 $(FEATCHECK): FORCE dylib/tests/featcheck.c dylib/feats/webpatch.c dylib/feats/webpatch.h \
-              dylib/feats/conf.c dylib/feats/conf.h \
+              dylib/feats/conf.c dylib/feats/conf.h dylib/feats/defaults.c \
               dylib/util/file.c
 	@mkdir -p $(dir $@)
-	$(TEST_CC) -O1 -o $@ dylib/tests/featcheck.c dylib/feats/conf.c dylib/util/file.c
+	$(TEST_CC) -O1 -o $@ dylib/tests/featcheck.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c
 
 featcheck:
 	@if [ ! -f dylib/tests/featcheck.c ]; then \
@@ -608,7 +608,7 @@ panel-behavior:
 		echo "==> panel-behavior: node not found, skipped"; exit 0; fi; \
 	mkdir -p $(OUT_DIR)/panel-logs && \
 	$(TEST_CC) -O1 -o $(OUT_DIR)/panel-emit \
-	  $(PANEL_TESTS)/emit.c dylib/feats/conf.c dylib/util/file.c && \
+	  $(PANEL_TESTS)/emit.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c && \
 	$(TEST_CC) -O1 -o $(OUT_DIR)/panel-probe $(PANEL_TESTS)/probe.c && \
 	pids=""; for t in $(PANEL_SCRIPTS); do \
 	  node $(PANEL_TESTS)/$$t.js $(OUT_DIR)/panel-emit $(CURDIR)/$(OUT_DIR)/panel-probe \

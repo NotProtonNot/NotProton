@@ -170,6 +170,14 @@ int np_defaults_save_build(const char *build, uint32_t runner, const char *text)
 }
 
 static int apply_result = 1;
+static char saved_plugin[256];
+static unsigned saved_plugin_on = 99;
+
+int np_defaults_save_plugin(const char *id, unsigned on) {
+    snprintf(saved_plugin, sizeof saved_plugin, "%s", id);
+    saved_plugin_on = on;
+    return save_ok;
+}
 
 int np_defaults_apply_build(const char *build, uint32_t runner) {
     saved_runner = runner;
@@ -788,6 +796,28 @@ static void set_defaults_cases(void) {
     save_ok = 1;
 }
 
+static void plugin_default_cases(void) {
+    reset();
+    int rc = set_plugin_default(build_specify_request(SPECIFY_HAS_APPID, 3, "NOTPROTON_MFX"),
+                                (uintptr_t)response_buf);
+    check(rc == RESULT_OK && saved_plugin_on == 3 && strcmp(saved_plugin, "NOTPROTON_MFX") == 0,
+          "a plugin row is saved as on by default for the platforms the appid names");
+    saved_plugin_on = 99;
+    rc = set_plugin_default(build_specify_request(SPECIFY_HAS_APPID, 4, "NOTPROTON_MFX"),
+                            (uintptr_t)response_buf);
+    check(rc == RESULT_FAIL && saved_plugin_on == 99, "a platform bit past macOS is refused");
+    rc = set_plugin_default(build_specify_request(SPECIFY_HAS_APPID, 1, "NOTPROTON_mfx"),
+                            (uintptr_t)response_buf);
+    check(rc == RESULT_FAIL && saved_plugin_on == 99, "a row ID with lowercase letters is refused");
+    rc = set_plugin_default(build_specify_request(0, 0, "NOTPROTON_MFX"), (uintptr_t)response_buf);
+    check(rc == RESULT_OK && saved_plugin_on == 0, "a request with no appid has-bit turns the row off by default");
+    save_ok = 0;
+    rc = set_plugin_default(build_specify_request(SPECIFY_HAS_APPID, 1, "NOTPROTON_MFX"),
+                            (uintptr_t)response_buf);
+    check(rc == RESULT_FAIL, "a refused plugin default fails the request");
+    save_ok = 1;
+}
+
 static void tool_defaults_cases(void) {
     reset();
     saved_runner = 99;
@@ -1284,6 +1314,7 @@ int main(void) {
     active_flag_cases();
     specify_cases();
     set_defaults_cases();
+    plugin_default_cases();
     tool_defaults_cases();
     no_manager_cases();
     routes_state_cases();

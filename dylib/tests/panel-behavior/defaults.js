@@ -149,6 +149,53 @@ async function showAllCases(form) {
   return t.failed;
 }
 
+async function pluginDefaultCases(form) {
+  const t = runner(form + ' plugin defaults');
+  if (form === 'component') return t.failed;
+  const WIN = 'Enable Plugins for All Windows Games';
+  const MAC = 'Enable Plugins for All macOS Games';
+  const sec = (ns, l) => ns.find(x => x.type === 'Section' && x.props.label === l);
+  const rows = (ns, l) => { const s = sec(ns, l); return s ? [].concat(s.props.children).map(x => x.props.label) : []; };
+  let { g, sent, r } = openPage(form, BUILDS);
+  t.ok(!sec(r(), WIN) && !sec(r(), MAC), 'no plugins, no sections');
+  const live = f => ({ s: 0, h: 0, r: { NOTPROTON_OFF: 0 }, f, v: [], x: {}, y: {}, m: [], e: [], en: 0 });
+  g.MSCXLive = live([
+    { k: 'NOTPROTON_W', l: 'Windows', on: '1', off: '', dep: '', d: 'For Windows', gr: 'Group' },
+    { k: 'NOTPROTON_BOTH', l: 'Both', on: '1', off: '', dep: '', d: '', cw: ['rosetta', 'native'], rq: '/x.dylib', pd: 2 },
+    { k: 'NOTPROTON_ALL', l: 'All', on: '1', off: '', dep: '', d: '', cw: ['*'], rq: '/x.dylib' },
+    { k: 'NOTPROTON_MACRES', l: 'Mac reserved', on: '1', off: '', dep: '', d: '', cw: ['native'], rq: '/x.dylib',
+      ev: ['DYLD_FALLBACK_LIBRARY_PATH=/l'] },
+    { k: 'NOTPROTON_MACRN', l: 'Mac staged', on: '1', off: '', dep: '', d: '', cw: ['native'], rq: '/x.dylib', rn: 1 },
+    { k: 'NOTPROTON_CHILD', l: 'Child', on: '1', off: '', dep: 'NOTPROTON_W', d: '' },
+    { k: 'NOTPROTON_PICK', l: 'Pick', on: '1', off: '', dep: '', d: '', ty: 'choice', ch: [] },
+    { k: 'NOTPROTON_ZERO', l: 'Zero', on: '0', off: '', dep: '', d: '' },
+    { k: 'NOTPROTON_OFF', l: 'Missing', on: '1', off: '', dep: '', d: '' },
+  ]);
+  t.ok(rows(r(), WIN).join('|') === 'Windows|Both|All', `plain rows for Windows tools are offered for Windows games (${rows(r(), WIN).join('|')})`);
+  t.ok(rows(r(), MAC).join('|') === 'Both|All', `only rows the native tool can load are offered for macOS games (${rows(r(), MAC).join('|')})`);
+  const secs = r().filter(x => x.type === 'Section').map(x => x.props.label);
+  t.ok(secs.indexOf('Miscellaneous') >= 0 && secs.indexOf('Miscellaneous') < secs.indexOf(WIN) && secs.indexOf(WIN) < secs.indexOf(MAC),
+       `after the default compatibility settings (${secs.join(', ')})`);
+  const tog = (l, name) => [].concat(sec(r(), l).props.children).find(x => x.props.label === name);
+  t.ok(tog(WIN, 'Windows').props.description === 'Group', 'a row is described by its group');
+  t.ok(tog(WIN, 'Both').props.checked === false && tog(MAC, 'Both').props.checked === true, 'each section shows its own bit');
+  tog(WIN, 'Both').props.onChange(true);
+  await settle(); await settle();
+  t.ok(sent.length === 1 && sent[0].route === 'NotProton.SetPluginDefault#1' && sent[0].appid === 3
+       && sent[0].text === 'NOTPROTON_BOTH', `turning it on for Windows keeps macOS (${JSON.stringify(sent)})`);
+  t.ok(tog(WIN, 'Both').props.checked === true, 'and shows as on');
+  tog(MAC, 'Both').props.onChange(false);
+  await settle(); await settle();
+  t.ok(sent[1] && sent[1].appid === 1, 'turning macOS off keeps Windows');
+
+  ({ g, sent, r } = openPage(form, BUILDS, { reply: () => REFUSED }));
+  g.MSCXLive = live([{ k: 'NOTPROTON_W', l: 'Windows', on: '1', off: '', dep: '', d: '' }]);
+  tog(WIN, 'Windows').props.onChange(true);
+  await settle(); await settle();
+  t.ok(sent.length === 1 && tog(WIN, 'Windows').props.checked === false, 'refused stays off');
+  return t.failed;
+}
+
 async function refusedCases(form) {
   const t = runner(form + ' refused plugins');
   if (form === 'component') return t.failed;
@@ -595,6 +642,7 @@ for (const form of Object.keys(FORMS)) {
   failed += await showAllCases(form);
   failed += await fixNoticeCases(form);
   failed += await refusedCases(form);
+  failed += await pluginDefaultCases(form);
 }
 return failed;
 }

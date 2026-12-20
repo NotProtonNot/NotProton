@@ -202,6 +202,86 @@ mkdir -p "${lsp%/*}"
   -c "Add :Architectures(arm64):com.test.uni:1 string x86_64" "$lsp" >/dev/null
 ok "and so is Open using Rosetta" "$(picked "$work/Uni.app")" "-x86_64"
 
+cat > "$work/envs.sh" <<'ENVS'
+#!/bin/bash
+[ -n "${DYLD_INSERT_LIBRARIES-}" ] || DYLD_INSERT_LIBRARIES=${STEAM_DYLD_INSERT_LIBRARIES-}
+printf '%s|%s|%s' "${DYLD_INSERT_LIBRARIES-}" "${DFLT_SET-}" "${DFLT_PATH-}" > "$NP_TEST_OUT"
+ENVS
+chmod +x "$work/envs.sh"
+pdf="$work/home/Library/Application Support/notproton/plugin-defaults"
+cp "$L/o.dylib" "$L/d.dylib"
+cat > "$plugins/70-dflt.conf" <<EOF
+[NOTPROTON_NDFLT]
+label = Default
+compatible_with = native
+inject = 1
+requires = $L/d.dylib
+env = DFLT_SET=~/x
+env = DFLT_PATH=\$HOME/y
+
+[NOTPROTON_NDFLT_WIN]
+label = Windows only
+inject = 1
+requires = $L/p2.dylib
+
+[NOTPROTON_NDFLT_APP]
+label = One game
+compatible_with = np-native
+apps = 220
+env = DFLT_SET=app
+
+[NOTPROTON_NDFLT_BAD]
+label = Reserved
+compatible_with = native
+env = DYLD_LIBRARY_PATH=/x
+EOF
+dflt() {
+  env -i PATH="$PATH" HOME="$work/home" NP_TEST_OUT="$work/got" STEAM_COMPAT_APP_ID=10 "$@" \
+    sh "$script" waitforexitandrun "$work/envs.sh"
+  cat "$work/got"
+}
+H=$(cd "$work/home" && pwd)
+printf 'macos NOTPROTON_NDFLT\nmacos NOTPROTON_NDFLT_WIN\nwindows NOTPROTON_P1\n' > "$pdf"
+ok "a row on by default for macOS games goes in with its variables" \
+   "$(dflt HOME="$H" NOTPROTON_PLUGIN_LIBS="$L/p.dylib")" "$L/p.dylib:$L/d.dylib|$H/x|$H/y"
+ok "once, when the game already has it" \
+   "$(dflt HOME="$H" NOTPROTON_PLUGIN_LIBS="$L/d.dylib" DFLT_PATH=/a)" "$L/d.dylib|$H/x|/a:$H/y"
+ok "a game turns it off with the row's key" \
+   "$(dflt HOME="$H" NOTPROTON_NDFLT=0)" "||"
+ok "but not with its on value" \
+   "$(dflt HOME="$H" NOTPROTON_NDFLT=1)" "$L/d.dylib|$H/x|$H/y"
+printf 'macos NOTPROTON_NDFLT_APP\nmacos NOTPROTON_NDFLT_BAD\n' > "$pdf"
+ok "a row for some games stays off for the others" "$(dflt)" "||"
+ok "and is on for those" "$(dflt STEAM_COMPAT_APP_ID=220)" "|app|"
+ok "a row setting a variable the tool keeps for itself is skipped" \
+   "$(grep -c "skipped NOTPROTON_NDFLT_BAD because plugins can't set DYLD_LIBRARY_PATH" "$work/home/Library/Application Support/notproton/notproton-native.log")" "2"
+printf 'MZ not a dylib\n' > "$L/pe.dylib"
+cat > "$plugins/71-dflt2.conf" <<EOF
+[NOTPROTON_NPE]
+label = Windows DLL
+compatible_with = native
+inject = 1
+requires = $L/pe.dylib
+
+[NOTPROTON_NP1]
+label = Path one
+compatible_with = native
+env = DFLT_PATH=/one
+
+[NOTPROTON_NP2]
+label = Path two
+compatible_with = native
+env = DFLT_PATH=/two
+EOF
+printf 'macos NOTPROTON_NPE\n' > "$pdf"
+ok "a row whose file isn't a macOS library is left out" "$(dflt HOME="$H")" "||"
+ok "and that is logged" \
+   "$(grep -c "skipped NOTPROTON_NPE because $L/pe.dylib isn't a macOS library" "$work/home/Library/Application Support/notproton/notproton-native.log")" "1"
+printf 'macos NOTPROTON_NP1\nmacos NOTPROTON_NP2\n' > "$pdf"
+ok "two rows adding to one _PATH both land" "$(dflt HOME="$H" DFLT_PATH=/a)" "||/a:/one:/two"
+rm -f "$pdf" "$plugins/71-dflt2.conf" "$plugins/70-dflt.conf" "$L/pe.dylib"
+
+
 own="$work/home/Library/Application Support/notproton/ownlaunch"
 cat > "$own" <<'OWN'
 #!/bin/sh
