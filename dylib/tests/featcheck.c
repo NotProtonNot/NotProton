@@ -985,7 +985,8 @@ int main(void) {
         write_desc("63-pd.conf", "[NOTPROTON_PDW]\nlabel = W\n\n[NOTPROTON_PDB]\nlabel = B\n\n[NOTPROTON_PDN]\nlabel = N\n");
         np_support_path(path, sizeof path, g_home, NP_PLUGIN_DEFAULTS_FILE);
         if ((f = fopen(path, "w"))) {
-            fputs("windows NOTPROTON_PDW\nwindows NOTPROTON_PDB\nmacos NOTPROTON_PDB\nmacos NOTPROTON_PDWX\n", f);
+            fputs("windows NOTPROTON_PDW\nwindows NOTPROTON_PDB\nmacos NOTPROTON_PDB\nmacos NOTPROTON_PDWX\n"
+                  "macos NOTPROTON_PDWX\n", f);
             fclose(f);
         }
         const char *j = feats_json();
@@ -994,9 +995,16 @@ int main(void) {
         ok(w && strstr(w, ",pd:1}") && strstr(w, ",pd:1}") < b, "a row on by default for Windows games says so");
         ok(b && strstr(b, ",pd:3}") && strstr(b, ",pd:3}") < n, "and one on for both says both");
         ok(n && !strstr(n, ",pd:"), "a row the file doesn't name has no bits");
+        char *lj = live_json();
+        ok(lj && strstr(lj, "\"o\":[[\"NOTPROTON_PDWX\",2]]"),
+           "an ID in the file that no installed plugin has is listed with its bits, once");
+        free(lj);
         remove(path);
         j = feats_json();
         ok(!strstr(j, ",pd:"), "without the file no row has any");
+        lj = live_json();
+        ok(lj && strstr(lj, "\"o\":[]"), "and nothing is listed as removed");
+        free(lj);
         clear_descs();
     }
 

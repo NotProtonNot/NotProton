@@ -138,11 +138,18 @@ np_env_reserved() {
 
 np_default_ok() {
   np_conf_has "$np_conf_feat_table" "$1" || return 1
-  for np_f in type depends present stage stage32 overrides patch variants launcher prelaunch postexit; do
+  for np_f in type present stage stage32 overrides patch variants launcher prelaunch postexit; do
     [ -z "$(np_conf_value "$np_conf_feat_table" "$1" "$np_f")" ] || return 1
   done
-  np_cw=$(np_conf_values "$np_conf_feat_table" "$1" compatible_with
-          np_conf_values "$np_conf_feat_table" "$1" tools)
+  np_cwid=$1
+  np_cwn=0
+  np_cw=""
+  while [ -z "$np_cw" ] && [ -n "$np_cwid" ] && [ "$np_cwn" -lt 32 ]; do
+    np_cw=$(np_conf_values "$np_conf_feat_table" "$np_cwid" compatible_with
+            np_conf_values "$np_conf_feat_table" "$np_cwid" tools)
+    np_cwid=$(np_conf_value "$np_conf_feat_table" "$np_cwid" depends)
+    np_cwn=$((np_cwn + 1))
+  done
   np_for=""
   while IFS= read -r np_pat; do
     [ -n "$np_pat" ] || continue
@@ -158,11 +165,8 @@ NP_CW
   [ -z "$np_apps" ] || printf '%s\n' "$np_apps" | grep -qxF -- "${STEAM_COMPAT_APP_ID:-}"
 }
 
-np_default_env() {
-  np_n=${1%%=*}
-  np_x=${1#*=}
-  case "$np_n" in ("" | [0-9]* | *[!A-Za-z0-9_]*) return 1 ;; esac
-  ! np_env_reserved "$np_n" || return 1
+np_expand() {
+  np_x=$1
   # shellcheck disable=SC2088 # a literal tilde is what is being matched
   case "$np_x" in ("~/"*) np_x="$HOME/${np_x#"~/"}" ;; esac
   np_o=""
@@ -173,6 +177,13 @@ np_default_env() {
       (*) np_o="$np_o$np_x"; break ;;
     esac
   done
+}
+
+np_default_env() {
+  np_n=${1%%=*}
+  case "$np_n" in ("" | [0-9]* | *[!A-Za-z0-9_]*) return 1 ;; esac
+  ! np_env_reserved "$np_n" || return 1
+  np_expand "${1#*=}"
   eval "np_c=\${$np_n-}"
   # shellcheck disable=SC2154 # eval assigns np_c above
   case "$np_n" in
@@ -182,10 +193,60 @@ np_default_env() {
 "
 }
 
+np_parent_on() {
+  [ "${2:-0}" -lt 32 ] || return 1
+  case " $np_applied " in (*" $1 "*) return 0 ;; esac
+  np_conf_has "$np_conf_feat_table" "$1" || return 1
+  np_pt=$(np_conf_value "$np_conf_feat_table" "$1" type)
+  case "$np_pt" in
+    (button) ;;
+    (?*)
+      case "$1" in (NOTPROTON_ENV_?*) ;; (*) return 1 ;; esac
+      eval "np_c=\${${1#NOTPROTON_ENV_}-}"
+      [ -n "$np_c" ] || return 1 ;;
+    (*)
+      np_pr=""
+      [ "$(np_conf_value "$np_conf_feat_table" "$1" inject)" != 1 ] ||
+        np_pr=$(np_conf_values "$np_conf_feat_table" "$1" requires | while IFS= read -r np_req; do
+          np_req=$(np_home_path "$np_req")
+          [ -f "$np_req" ] && { printf '%s' "$np_req"; break; }
+        done)
+      if [ -n "$np_pr" ]; then
+        case ":$np_plugins:" in (*":$np_pr:"*) ;; (*) return 1 ;; esac
+      fi
+      np_pe=$(np_conf_values "$np_conf_feat_table" "$1" env)
+      [ -n "$np_pe$np_pr" ] || return 1
+      while IFS= read -r np_e; do
+        [ -n "$np_e" ] || continue
+        np_expand "${np_e#*=}"
+        eval "np_c=\${${np_e%%=*}-}"
+        case "${np_e%%=*}" in
+          (*_PATH) case ":$np_c:" in (*":$np_o:"*) ;; (*) return 1 ;; esac ;;
+          (*) [ "$np_c" = "$np_o" ] || return 1 ;;
+        esac
+      done <<NP_ENV
+$np_pe
+NP_ENV
+      ;;
+  esac
+  np_pd=$(np_conf_value "$np_conf_feat_table" "$1" depends)
+  [ -z "$np_pd" ] || np_parent_on "$np_pd" $((${2:-0} + 1))
+}
+
+np_applied=""
 np_defaults=$(LC_ALL=C sed -n 's/^macos \(NOTPROTON_[A-Z0-9_]*\)$/\1/p' \
   "$HOME/Library/Application Support/notproton/plugin-defaults" 2>/dev/null) || np_defaults=""
+np_pass=0
+while [ -n "$np_defaults" ] && [ "$np_pass" -lt 32 ]; do
+np_pass=$((np_pass + 1))
+np_waiting=""
 for np_id in $np_defaults; do
   np_default_ok "$np_id" || continue
+  np_dep=$(np_conf_value "$np_conf_feat_table" "$np_id" depends)
+  if [ -n "$np_dep" ] && ! np_parent_on "$np_dep"; then
+    np_waiting="$np_waiting $np_id"
+    continue
+  fi
   eval "np_v=\${$np_id-}"
   np_on=$(np_conf_value "$np_conf_feat_table" "$np_id" on)
   # shellcheck disable=SC2154 # eval assigns np_v above
@@ -234,7 +295,12 @@ NP_ENV
   done <<NP_ENV
 $np_envs
 NP_ENV
+  np_applied="$np_applied $np_id"
   np_say "$np_id is on by default"
+done
+# shellcheck disable=SC2086 # counting the words
+[ "$(printf '%s ' $np_waiting | wc -w)" -lt "$(printf '%s ' $np_defaults | wc -w)" ] || break
+np_defaults=$np_waiting
 done
 
 np_inserts=${STEAM_DYLD_INSERT_LIBRARIES-}
@@ -257,13 +323,18 @@ if [ -n "$np_inserts" ]; then
   export STEAM_DYLD_INSERT_LIBRARIES="$np_inserts"
 fi
 
-# A bundle with no executable to find still goes through open, which only passes DYLD_* given with --env.
+# open only passes the environment given with --env.
 if [ -n "$np_open" ]; then
-  if [ -n "$np_inserts" ]; then
-    set -- -n -W --env "DYLD_INSERT_LIBRARIES=$np_inserts" -a "$np_open" --args "$@"
-  else
-    set -- -n -W -a "$np_open" --args "$@"
-  fi
+  set -- -a "$np_open" --args "$@"
+  for np_n in $(np_conf_ids "$np_conf_feat_table" | while IFS= read -r np_id; do
+      np_conf_values "$np_conf_feat_table" "$np_id" env | sed 's/=.*//'
+    done | LC_ALL=C sort -ru); do
+    ! np_env_reserved "$np_n" || continue
+    eval "np_v=\${$np_n+1}"
+    [ -z "$np_v" ] || eval "set -- --env \"$np_n=\${$np_n}\" \"\$@\""
+  done
+  [ -z "$np_inserts" ] || set -- --env "DYLD_INSERT_LIBRARIES=$np_inserts" "$@"
+  set -- -n -W "$@"
   unset np_log np_inserts np_open
   exec open "$@"
 fi

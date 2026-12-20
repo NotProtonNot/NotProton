@@ -167,17 +167,19 @@ async function pluginDefaultCases(form) {
       ev: ['DYLD_FALLBACK_LIBRARY_PATH=/l'] },
     { k: 'NOTPROTON_MACRN', l: 'Mac staged', on: '1', off: '', dep: '', d: '', cw: ['native'], rq: '/x.dylib', rn: 1 },
     { k: 'NOTPROTON_CHILD', l: 'Child', on: '1', off: '', dep: 'NOTPROTON_W', d: '' },
+    { k: 'NOTPROTON_MACKID', l: 'Mac kid', on: '1', off: '', dep: 'NOTPROTON_MACRES', d: '', ev: ['K=1'] },
     { k: 'NOTPROTON_PICK', l: 'Pick', on: '1', off: '', dep: '', d: '', ty: 'choice', ch: [] },
     { k: 'NOTPROTON_ZERO', l: 'Zero', on: '0', off: '', dep: '', d: '' },
     { k: 'NOTPROTON_OFF', l: 'Missing', on: '1', off: '', dep: '', d: '' },
   ]);
-  t.ok(rows(r(), WIN).join('|') === 'Windows|Both|All', `plain rows for Windows tools are offered for Windows games (${rows(r(), WIN).join('|')})`);
-  t.ok(rows(r(), MAC).join('|') === 'Both|All', `only rows the native tool can load are offered for macOS games (${rows(r(), MAC).join('|')})`);
+  t.ok(rows(r(), WIN).join('|') === 'Windows|Both|All|Child', `plain rows for Windows tools are offered for Windows games (${rows(r(), WIN).join('|')})`);
+  t.ok(rows(r(), MAC).join('|') === 'Both|All|Mac kid', `only rows the native tool can load are offered for macOS games (${rows(r(), MAC).join('|')})`);
   const secs = r().filter(x => x.type === 'Section').map(x => x.props.label);
   t.ok(secs.indexOf('Miscellaneous') >= 0 && secs.indexOf('Miscellaneous') < secs.indexOf(WIN) && secs.indexOf(WIN) < secs.indexOf(MAC),
        `after the default compatibility settings (${secs.join(', ')})`);
   const tog = (l, name) => [].concat(sec(r(), l).props.children).find(x => x.props.label === name);
   t.ok(tog(WIN, 'Windows').props.description === 'Group', 'a row is described by its group');
+  t.ok(tog(WIN, 'Child').props.indentLevel === 1, 'a sub-option sits under its parent');
   t.ok(tog(WIN, 'Both').props.checked === false && tog(MAC, 'Both').props.checked === true, 'each section shows its own bit');
   tog(WIN, 'Both').props.onChange(true);
   await settle(); await settle();
@@ -188,6 +190,17 @@ async function pluginDefaultCases(form) {
   await settle(); await settle();
   t.ok(sent[1] && sent[1].appid === 1, 'turning macOS off keeps Windows');
 
+  g.MSCXLive = Object.assign(live([{ k: 'NOTPROTON_OFF', l: 'Missing', on: '1', off: '', dep: '', d: '', pd: 1 }]),
+                              { o: [['NOTPROTON_GONE', 3]] });
+  delete g.MSCXPluginDefaults;
+  t.ok(rows(r(), WIN).join('|') === 'NOTPROTON_GONE (Not Installed)|Missing (Not Installed)',
+       `a removed plugin or one missing its files still shows while it is on (${rows(r(), WIN).join('|')})`);
+  t.ok(rows(r(), MAC).join('|') === 'NOTPROTON_GONE (Not Installed)', 'in the sections it is on for');
+  sent.length = 0;
+  tog(WIN, 'NOTPROTON_GONE (Not Installed)').props.onChange(false);
+  await settle(); await settle();
+  t.ok(sent[0] && sent[0].appid === 2 && sent[0].text === 'NOTPROTON_GONE', 'and can be turned off there');
+  t.ok(rows(r(), WIN).join('|') === 'Missing (Not Installed)', 'after which it goes');
   ({ g, sent, r } = openPage(form, BUILDS, { reply: () => REFUSED }));
   g.MSCXLive = live([{ k: 'NOTPROTON_W', l: 'Windows', on: '1', off: '', dep: '', d: '' }]);
   tog(WIN, 'Windows').props.onChange(true);

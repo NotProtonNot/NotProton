@@ -1138,14 +1138,16 @@ out=$(run app_id=10)
 ok "a row on by default for Windows games is on without a launch option" "$(line "$out" 2)|$(line "$out" 3)" \
    "$work/lib/feat.dylib|DFLT_SET=1"
 ok "which the log says" "$(grep -c 'NOTPROTON_DFLT is on by default' "$work/log")" "1"
-ok "a row with a parent isn't, even when the file names it" "$(line "$out" 1)" "steamclient=n;lsteamclient=b"
+ok "a sub-option on by default goes in with its parent" "$(line "$out" 1)" "steamclient=n;lsteamclient=b;dchild=n"
 out=$(run app_id=220)
-ok "a row for some games is on by default for those" "$(line "$out" 1)" "steamclient=n;lsteamclient=b;dapp=n"
+ok "a row for some games is on by default for those" "$(line "$out" 1)" "steamclient=n;lsteamclient=b;dchild=n;dapp=n"
 out=$(run app_id=10 NOTPROTON_DFLT=0)
 ok "a game turns it off with the row's key set to 0" "$(line "$out" 2)|$(line "$out" 3)" "|"
+ok "which keeps its sub-option out as well" "$(line "$out" 1)" "steamclient=n;lsteamclient=b"
 ok "which the log says" "$(grep -c 'NOTPROTON_DFLT is turned off for this game' "$work/log")" "1"
-out=$(run app_id=10 NOTPROTON_DFLT_CHILD=1)
-ok "a child of a row on by default applies" "$(line "$out" 1)" "steamclient=n;lsteamclient=b;dchild=n"
+out=$(run app_id=10 NOTPROTON_DFLT_CHILD=0)
+ok "a game can turn the sub-option off on its own" "$(line "$out" 1)|$(line "$out" 2)" \
+   "steamclient=n;lsteamclient=b|$work/lib/feat.dylib"
 printf 'windows NOTPROTON_DFLT_OFF\n' > "$pd"
 out=$(run app_id=10)
 ok "a row with an off value is on by default too" "$(line "$out" 1)" "steamclient=n;lsteamclient=b;doff=n"

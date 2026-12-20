@@ -105,6 +105,16 @@ ok "a bundle with no executable to find is opened, with the insert handed over a
    "-n -W --env DYLD_INSERT_LIBRARIES=$L/o.dylib:$L/p.dylib -a $work/Odd.app --args -novid"
 ok "and with nothing to insert no --env is passed at all" \
    "$(bundle Odd.app '' '' -novid)" "-n -W -a $work/Odd.app --args -novid"
+printf '[NOTPROTON_OENV]\nlabel = Env\ncompatible_with = native\nenv = OENV_B=1\nenv = OENV_A=1\nenv = HOME=/x\n' > "$plugins/72-oenv.conf"
+ok "a plugin's variables set for the game go to open as --env too" \
+   "$(env -i PATH="$work/bin:$PATH" HOME="$work/home" NP_TEST_OUT="$work/got" OENV_A='a b' OENV_B=2 \
+        sh "$script" waitforexitandrun "$work/Odd.app"; cat "$work/got")" \
+   "-n -W --env OENV_A=a b --env OENV_B=2 -a $work/Odd.app --args"
+ok "but not ones that aren't set, or that NotProton keeps for itself" \
+   "$(env -i PATH="$work/bin:$PATH" HOME="$work/home" NP_TEST_OUT="$work/got" OENV_B=2 \
+        sh "$script" waitforexitandrun "$work/Odd.app"; cat "$work/got")" \
+   "-n -W --env OENV_B=2 -a $work/Odd.app --args"
+rm -f "$plugins/72-oenv.conf"
 
 env -i PATH="$work/bin:$PATH" HOME="$work/home" NP_TEST_OUT="$work/got" \
   sh "$script" waitforexitandrun "$work/Game.app/Contents/MacOS/Game" -novid
@@ -280,6 +290,101 @@ ok "and that is logged" \
 printf 'macos NOTPROTON_NP1\nmacos NOTPROTON_NP2\n' > "$pdf"
 ok "two rows adding to one _PATH both land" "$(dflt HOME="$H" DFLT_PATH=/a)" "||/a:/one:/two"
 rm -f "$pdf" "$plugins/71-dflt2.conf" "$plugins/70-dflt.conf" "$L/pe.dylib"
+
+
+cat > "$plugins/73-sub.conf" <<EOF
+[NOTPROTON_NSUB]
+label = Sub
+compatible_with = native
+depends = NOTPROTON_NPARENT
+env = SUB_SET=1
+
+[NOTPROTON_NPARENT]
+label = Parent
+compatible_with = native
+env = DFLT_SET=parent
+EOF
+sub() {
+  env -i PATH="$PATH" HOME="$work/home" NP_TEST_OUT="$work/got" STEAM_COMPAT_APP_ID=10 "$@" \
+    sh "$script" waitforexitandrun "$work/sub.sh"
+  cat "$work/got"
+}
+cat > "$work/sub.sh" <<'SUB'
+#!/bin/bash
+printf '%s|%s' "${DFLT_SET-}" "${SUB_SET-}" > "$NP_TEST_OUT"
+SUB
+chmod +x "$work/sub.sh"
+printf 'macos NOTPROTON_NSUB\nmacos NOTPROTON_NPARENT\n' > "$pdf"
+ok "a sub-option on by default goes in with its parent, named first or not" "$(sub)" "parent|1"
+printf 'macos NOTPROTON_NSUB\n' > "$pdf"
+ok "and stays out while the parent is off" "$(sub)" "|"
+ok "but goes in when the game turns the parent on itself" "$(sub DFLT_SET=parent)" "parent|1"
+printf 'macos NOTPROTON_NSUB\nmacos NOTPROTON_NPARENT\n' > "$pdf"
+ok "a game turning the parent off keeps it out too" "$(sub NOTPROTON_NPARENT=0)" "|"
+rm -f "$pdf" "$plugins/73-sub.conf"
+
+cat > "$plugins/74-sub2.conf" <<EOF
+[NOTPROTON_NHP]
+label = Home parent
+compatible_with = native
+env = DFLT_SET=~/p
+
+[NOTPROTON_NHC]
+label = Home child
+depends = NOTPROTON_NHP
+env = SUB_SET=home
+
+[NOTPROTON_NDP]
+label = Data parent
+compatible_with = native
+requires = $L/o.dylib
+env = DFLT_SET=data
+
+[NOTPROTON_NDC]
+label = Data child
+depends = NOTPROTON_NDP
+env = SUB_SET=data
+
+[NOTPROTON_ENV_NSLIDE]
+label = Slider parent
+type = slider
+min = 0
+max = 10
+compatible_with = native
+
+[NOTPROTON_NSC]
+label = Slider child
+depends = NOTPROTON_ENV_NSLIDE
+env = SUB_SET=slide
+
+[NOTPROTON_NGP]
+label = Grandparent
+compatible_with = native
+env = DFLT_SET=gp
+
+[NOTPROTON_NGM]
+label = Middle
+depends = NOTPROTON_NGP
+env = MID=1
+
+[NOTPROTON_NGC]
+label = Grandchild
+depends = NOTPROTON_NGM
+env = SUB_SET=gc
+EOF
+printf 'macos NOTPROTON_NHC\n' > "$pdf"
+ok "a parent the game turned on with a home path counts as on" "$(sub HOME="$H" DFLT_SET="$H/p")" "$H/p|home"
+printf 'macos NOTPROTON_NDC\n' > "$pdf"
+ok "a parent whose requires isn't injected is on by its variables" "$(sub DFLT_SET=data)" "data|data"
+printf 'macos NOTPROTON_NSC\n' > "$pdf"
+ok "a parent holding a value counts as on" "$(sub NSLIDE=3)" "|slide"
+ok "and one on Default doesn't" "$(sub)" "|"
+printf 'macos NOTPROTON_NGC\n' > "$pdf"
+ok "a sub-option of a sub-option needs both above it" "$(sub MID=1)" "|"
+ok "and goes in once both are on" "$(sub MID=1 DFLT_SET=gp)" "gp|gc"
+ok "a sub-option takes the tools its parent names" \
+   "$(grep -c 'NOTPROTON_NGC is on by default' "$work/home/Library/Application Support/notproton/notproton-native.log")" "1"
+rm -f "$pdf" "$plugins/74-sub2.conf"
 
 
 own="$work/home/Library/Application Support/notproton/ownlaunch"

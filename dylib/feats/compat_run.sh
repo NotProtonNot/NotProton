@@ -1494,7 +1494,6 @@ NP_FEAT_SHARED
 np_feat_defaults=" $(LC_ALL=C sed -n 's/^windows \(NOTPROTON_[A-Z0-9_]*\)$/\1/p' "$np_support/plugin-defaults" 2>/dev/null | tr '\n' ' ')"
 np_feat_defaulted() {
   case "$np_feat_defaults" in (*" $1 "*) ;; (*) return 1 ;; esac
-  [ -z "$(np_feat_first "$1" depends)" ] || return 1
   np_feat_dapps=$(np_conf_values "$np_conf_feat_table" "$1" apps)
   [ -z "$np_feat_dapps" ] || printf '%s\n' "$np_feat_dapps" | grep -qxF -- "${app_id:-}"
 }

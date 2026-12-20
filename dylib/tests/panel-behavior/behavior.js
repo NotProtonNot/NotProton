@@ -212,8 +212,10 @@ for (const form of Object.keys(FORMS)) {
     t.ok(wrote(() => row('Doff', '').props.onChange(false)) === 'NOTPROTON_DOFF=no %command%',
          'a row with an off value writes that instead');
     t.ok(!row('Dapp', '').props.checked, 'a row for other games is not on by default for this one');
-    t.ok(!row('Dsub', '').props.checked,
-         'a sub-option is not on by default, even with the bit');
+    t.ok(row('Dsub', '').props.checked, 'a sub-option on by default is on while its parent is');
+    t.ok(!row('Dsub', 'NOTPROTON_DW=0 %command%'), 'and goes with the parent when the game turns that off');
+    t.ok(wrote(() => row('Dsub', '').props.onChange(false)) === 'NOTPROTON_DSUB=0 %command%',
+         'it can be turned off on its own');
     t.ok(row('Dp', '').props.checked, 'a row the launch options can carry reads as on too');
     t.ok(wrote(() => row('Dp', '').props.onChange(false)) === 'NOTPROTON_DP=0 %command%',
          'and switching it off writes only the key');
