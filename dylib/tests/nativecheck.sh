@@ -263,9 +263,9 @@ ok "but not with its on value" \
 printf 'macos NOTPROTON_NDFLT_APP\nmacos NOTPROTON_NDFLT_BAD\n' > "$pdf"
 ok "a row for some games stays off for the others" "$(dflt)" "||"
 ok "and is on for those" "$(dflt STEAM_COMPAT_APP_ID=220)" "|app|"
-ok "a row setting a variable the tool keeps for itself is skipped" \
-   "$(grep -c "skipped NOTPROTON_NDFLT_BAD because plugins can't set DYLD_LIBRARY_PATH" "$work/home/Library/Application Support/notproton/notproton-native.log")" "2"
-printf 'MZ not a dylib\n' > "$L/pe.dylib"
+ok "a row setting a variable the tool keeps for itself can't be on by default" \
+   "$(grep -c "NOTPROTON_NDFLT_BAD" "$work/home/Library/Application Support/notproton/notproton-native.log")" "0"
+printf 'not a dylib\n' > "$L/pe.dylib"
 cat > "$plugins/71-dflt2.conf" <<EOF
 [NOTPROTON_NPE]
 label = Windows DLL
@@ -385,6 +385,24 @@ ok "and goes in once both are on" "$(sub MID=1 DFLT_SET=gp)" "gp|gc"
 ok "a sub-option takes the tools its parent names" \
    "$(grep -c 'NOTPROTON_NGC is on by default' "$work/home/Library/Application Support/notproton/notproton-native.log")" "1"
 rm -f "$pdf" "$plugins/74-sub2.conf"
+
+cat > "$plugins/75-typed.conf" <<EOF
+[NOTPROTON_NPICK]
+label = Picker
+type = choice
+choice = a
+choice = b
+compatible_with = native
+
+[NOTPROTON_NPC]
+label = Picker child
+depends = NOTPROTON_NPICK
+env = SUB_SET=pick
+EOF
+printf 'macos NOTPROTON_NPC\n' > "$pdf"
+ok "a parent holding a value under its own key counts as on" "$(sub NOTPROTON_NPICK=a)" "|pick"
+rm -f "$pdf" "$plugins/75-typed.conf"
+
 
 
 own="$work/home/Library/Application Support/notproton/ownlaunch"

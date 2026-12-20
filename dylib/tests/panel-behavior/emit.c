@@ -78,6 +78,13 @@ int main(int argc, char **argv) {
                                                            : NP_CX_OPTIONS_STATEMENT);
         return 0;
     }
+    if (argc == 2 && strcmp(argv[1], "live") == 0) {
+        char *j = np_webpatch_live_json(NULL, NULL, NULL, 0, NULL, 0);
+        if (!j) return 1;
+        puts(j);
+        free(j);
+        return 0;
+    }
     if (argc == 2 && strcmp(argv[1], "barrel-names") == 0) {
         static const char *const names[] = NP_CX_BARREL_NAMES;
         for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) puts(names[i]);

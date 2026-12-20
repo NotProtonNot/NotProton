@@ -9,7 +9,7 @@ conf=$(awk '/^np_conf_normalise\(\) \(/ { f = 1 }
             f { print }
             /^np_conf_log\(\) \{/ { g = 1 }
             g && /^}$/ { exit }' "$SRC")
-block=$(sed -n '/^shortcut_game_id() {/,/^}$/p; /^np_feat_dir=/,/^np_feat_list=/p; /^np_env_reserved() {/,/^}$/p
+block=$(sed -n '/^shortcut_game_id() {/,/^}$/p; /^np_env_reserved() {/,/^np_feat_list=/p
                 /^np_clone() {/,/^# A variant can bring/p
                 /^stage_step="plugins"$/,/^game_cwd=/p' "$SRC")
 case "$conf$block" in
@@ -1156,6 +1156,24 @@ ok "and the off value turns it off" "$(line "$out" 1)" "steamclient=n;lsteamclie
 printf 'macos NOTPROTON_DFLT_OFF\n' > "$pd"
 out=$(run app_id=10)
 ok "a macOS line doesn't turn a row on for Windows games" "$(line "$out" 1)" "steamclient=n;lsteamclient=b"
+conf 50-dflt-gone.conf <<EOF
+[NOTPROTON_DFLT_GONE]
+label = Missing for another tool
+compatible_with = fex
+requires = $work/lib/gone.dylib
+inject = 1
+EOF
+conf 60-dflt-launch.conf <<EOF
+[NOTPROTON_DFLT_LAUNCH]
+label = Launch choices
+launch = Launcher = launcher.exe =
+overrides = dlaunch=n
+EOF
+printf 'windows NOTPROTON_DFLT_GONE\nwindows NOTPROTON_DFLT_LAUNCH\n' > "$pd"
+: > "$work/log"
+out=$(run app_id=10)
+ok "a row with launch choices isn't on by default" "$(line "$out" 1)" "steamclient=n;lsteamclient=b"
+ok "a row for another tool says nothing about its missing files" "$(grep -c 'NOTPROTON_DFLT_GONE' "$work/log")" "0"
 rm -f "$pd"
 
 echo "== plugins in the config folder"

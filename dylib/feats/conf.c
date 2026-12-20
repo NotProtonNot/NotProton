@@ -133,21 +133,28 @@ static int conf_tool_match(const char *pat, const char *name) {
     return strcmp(name, pat) == 0;
 }
 
-int np_conf_for_tool(const np_conf_rec_t *list, int count, int r, const char *tool, const char *flavor) {
+int np_conf_tools_rec(const np_conf_rec_t *list, int count, int r) {
     for (int depth = 0; r >= 0 && r < count && depth <= 32; depth++) {
-        const char *n, *v, *dep;
-        int named = 0;
-        for (int it = 0; np_conf_next(&list[r], &it, &n, &v);) {
-            if (strcmp(n, "compatible_with") != 0 && strcmp(n, "tools") != 0) continue;
-            named = 1;
-            if (conf_tool_match(v, tool) || conf_tool_match(v, flavor)) return 1;
-        }
-        if (named) return 0;
-        if (!(dep = np_conf_get(&list[r], "depends"))) break;
+        if (np_conf_get(&list[r], "compatible_with") || np_conf_get(&list[r], "tools")) return r;
+        const char *dep = np_conf_get(&list[r], "depends");
+        if (!dep) break;
         int next = -1;
         for (int i = 0; i < count && next < 0; i++)
             if (strcmp(list[i].id, dep) == 0) next = i;
         r = next;
+    }
+    return -1;
+}
+
+int np_conf_for_tool(const np_conf_rec_t *list, int count, int r, const char *tool, const char *flavor) {
+    int t = np_conf_tools_rec(list, count, r);
+    if (t >= 0) {
+        const char *n, *v;
+        for (int it = 0; np_conf_next(&list[t], &it, &n, &v);) {
+            if (strcmp(n, "compatible_with") != 0 && strcmp(n, "tools") != 0) continue;
+            if (conf_tool_match(v, tool) || conf_tool_match(v, flavor)) return 1;
+        }
+        return 0;
     }
     static const char *const fallback[] = { "rosetta", "fex" };
     for (int i = 0; i < 2; i++)

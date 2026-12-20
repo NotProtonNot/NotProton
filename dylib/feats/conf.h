@@ -62,6 +62,7 @@ typedef struct {
 int np_conf_launch(const char *v, np_conf_launch_t *out);
 
 // Keep in sync with np_feat_for_tool in compat_run.sh.
+int np_conf_tools_rec(const np_conf_rec_t *list, int count, int r);
 int np_conf_for_tool(const np_conf_rec_t *list, int count, int r, const char *tool, const char *flavor);
 
 typedef struct {

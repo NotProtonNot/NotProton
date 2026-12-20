@@ -674,6 +674,52 @@ static int feat_put_tr(np_out_t *o, const np_conf_rec_t *rec, const np_conf_tr_t
     return !langs || out_put(o, "}", 1);
 }
 
+// Same list as np_env_reserved in compat_run.sh.
+#define NP_RESERVED_ENV "DYLD_*|PATH|HOME|CX_ROOT|CX_HOME|CX_APPLEGPTK_LIBD3DSHARED_PATH|STEAM_COMPAT_*" \
+    "|STEAM_DYLD_INSERT_LIBRARIES|WINEPREFIX|WINELOADER|WINESERVER|WINEDLLPATH|WINEDLLOVERRIDES|WINEMSYNC" \
+    "|NOTPROTON_*|UID|EUID|PPID|SHELLOPTS|BASHOPTS"
+
+static int feat_reserved_env(const char *name, size_t len) {
+    for (const char *p = NP_RESERVED_ENV; *p;) {
+        const char *bar = strchr(p, '|');
+        size_t n = bar ? (size_t)(bar - p) : strlen(p);
+        if (n && p[n - 1] == '*' ? len >= n - 1 && memcmp(name, p, n - 1) == 0
+                                 : len == n && memcmp(name, p, n) == 0) return 1;
+        p += n + (bar ? 1 : 0);
+    }
+    return 0;
+}
+
+// 1 = can be on by default for Windows games 2 = for macOS games
+static unsigned feat_default_bits(const np_conf_rec_t *list, int count, int r, int windll) {
+    static const char *const runner[] = { "stage", "stage32", "overrides", "patch", "variants",
+                                          "launcher", "prelaunch", "postexit", "present" };
+    const np_conf_rec_t *rec = &list[r];
+    const char *on = np_conf_get(rec, "on"), *off = np_conf_get(rec, "off"), *inj = np_conf_get(rec, "inject");
+    const char *n, *v;
+    unsigned bits = 0;
+    int envs = 0;
+
+    if (np_conf_get(rec, "type") || np_conf_get(rec, "launch")
+        || strcmp(on && *on ? on : "1", off && *off ? off : "0") == 0) return 0;
+    int t = np_conf_tools_rec(list, count, r);
+    if (t < 0) bits = 1;
+    for (int it = 0; t >= 0 && np_conf_next(&list[t], &it, &n, &v);)
+        if ((strcmp(n, "compatible_with") == 0 || strcmp(n, "tools") == 0)
+            && strcmp(v, "native") != 0 && strcmp(v, "np-native") != 0) bits = 1;
+    if (windll || !np_conf_for_tool(list, count, r, "np-native", "native")) return bits;
+    for (size_t i = 0; i < sizeof runner / sizeof *runner; i++)
+        if (np_conf_get(rec, runner[i])) return bits;
+    for (int it = 0; np_conf_next(rec, &it, &n, &v);) {
+        const char *eq = strchr(v, '=');
+        if (strcmp(n, "env") != 0 || !eq) continue;
+        if (feat_reserved_env(v, (size_t)(eq - v))) return bits;
+        envs++;
+    }
+    if (!envs && !(inj && strcmp(inj, "1") == 0 && np_conf_get(rec, "requires"))) return bits;
+    return bits | 2;
+}
+
 static int feat_put_env(np_out_t *o, const np_conf_rec_t *rec, const char *home) {
     const char *n, *v;
     int it = 0, wrote = 0, ok = 1;
@@ -885,6 +931,8 @@ static int feat_rows(const char *home, char **ready_out, char **rows_out, np_ref
         if (np_conf_count(rec, "present") && !out_put(&rows, ",pr:1", 5)) goto done;
         unsigned on_for = np_defaults_plugin_bits((const char *)pd, pd_len, rec->id, strlen(rec->id));
         if (on_for && !out_put(&rows, on_for == 1 ? ",pd:1" : on_for == 2 ? ",pd:2" : ",pd:3", 5)) goto done;
+        unsigned can = feat_default_bits(list, n, i, windll);
+        if (can && !out_put(&rows, can == 1 ? ",de:1" : can == 2 ? ",de:2" : ",de:3", 5)) goto done;
         if (type) {
             if (!out_put(&rows, ",ty:", 4) || !out_jsstr(&rows, type)) goto done;
         }
@@ -1663,6 +1711,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_PATH_SPLIT "/:(?!(?<=(?:^|[:;\\\\])[A-Za-z]:)[\\\\/])/"
 
 #define NP_CX_PLUGIN_DEFAULTS "(f=>{const m=globalThis.MSCXPluginDefaults;return m&&f.k in m?m[f.k]:f.pd||0})"
+#define NP_CX_DEFAULT_ON \
+    "((f,bit,app)=>!!(f.de&bit)&&!!(" NP_CX_PLUGIN_DEFAULTS "(f)&bit)&&(!f.ap||!app||f.ap.includes(String(app))))"
 
 #define NP_CX_PICK \
     "(t,n)=>{const o=t.strLaunchOptions||\"\",mac=(globalThis.MSCXLive?.m||[]).indexOf(n)>=0;" \
@@ -1681,7 +1731,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "/_PATH$/.test(k)?put(k,x):M.set(k,x)})});" \
     "const ks=L.k.filter(k=>mac?/^(NOTPROTON_(?!PLUGIN_LIBS$)\\w+|CX_GRAPHICS_BACKEND|MTL_HUD_ENABLED|D3DM_ENABLE_METALFX" \
     "|DXMT_ENABLE_NVEXT|ROSETTA_ADVERTISE_AVX|WINEMSYNC|DXMT_METALFX_SPATIAL_SWAPCHAIN|DXMT_CONFIG" \
-    "|FEX_X87REDUCEDPRECISION|CX_X86_EMULATOR)$/.test(k)&&!F.some(f=>f.k===k&&!f.ty&&!!(" NP_CX_PLUGIN_DEFAULTS "(f)&2)&&(f.off||\"0\")!==f.on&&L.g(k)===(f.off||\"0\"))" \
+    "|FEX_X87REDUCEDPRECISION|CX_X86_EMULATOR)$/.test(k)&&!F.some(f=>f.k===k&&" NP_CX_DEFAULT_ON "(f,2,t.unAppID)&&L.g(k)===(f.off||\"0\"))" \
     ":k===\"ROSETTA_ADVERTISE_AVX\"||!dm&&(/^D3DM_[A-Z0-9_]*$/.test(k)" \
     "||k===\"CX_GRAPHICS_BACKEND\"&&L.g(k)===\"d3dmetal\"));" \
     "(ks.length||M.size)&&L.s(ks.map(k=>[k,\"\"]).concat([...M]),mac?1:0)}"
@@ -1893,11 +1943,8 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_CX_DEFAULTS "(globalThis.MSCXDefaultsData||(globalThis.MSCXDefaultsData=" NP_DEFAULTS "))"
 #define NP_CX_BUILDS "(globalThis.MSCXBuilds||(globalThis.MSCXBuilds=" NP_BUILDS "))"
 #define NP_CX_SHOW_ALL "(globalThis.MSCXShowAllPlugins?\?(globalThis.MSCXShowAllPlugins=!!" NP_SHOW_ALL "))"
-// Same list as np_env_reserved in compat_run.sh.
 #define NP_CX_RESERVED_ENV \
-    "(n=>/^(DYLD_\\w*|PATH|HOME|CX_ROOT|CX_HOME|CX_APPLEGPTK_LIBD3DSHARED_PATH|STEAM_COMPAT_\\w*" \
-    "|STEAM_DYLD_INSERT_LIBRARIES|WINEPREFIX|WINELOADER|WINESERVER|WINEDLLPATH|WINEDLLOVERRIDES|WINEMSYNC" \
-    "|NOTPROTON_\\w*|UID|EUID|PPID|SHELLOPTS|BASHOPTS)$/.test(n))"
+    "(n=>\"" NP_RESERVED_ENV "\".split(\"|\").some(p=>\"*\"===p.slice(-1)?n.startsWith(p.slice(0,-1)):p===n))"
 #define NP_CX_FIX_NOTICES "(globalThis.MSCXFixNotices?\?(globalThis.MSCXFixNotices=" NP_FIX_NOTICES "))"
 
 #define NP_CX_PANEL(RT, BARREL) \
@@ -1974,8 +2021,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "npSp=v=>v.split(" NP_PATH_SPLIT "),npEq=(n,x)=>/_PATH$/.test(n)?npSp(G(n)).indexOf(x)>=0:G(n)===x," \
     "npHas=f=>(!f.rq||G(npLibs).split(\":\").indexOf(f.rq)>=0)" \
     "&&(f.ev||[]).every(e=>npEq(e.slice(0,e.indexOf(\"=\")),e.slice(e.indexOf(\"=\")+1)))," \
-    "npDO=f=>!!pdb&&!f.ty&&!!(" NP_CX_PLUGIN_DEFAULTS "(f)&pdb)&&(f.off||\"0\")!==f.on" \
-    "&&(!f.ap||!app||f.ap.includes(String(app)))&&(1===pdb||npPt(f)&&!f.pr)," \
+    "npDO=f=>!!pdb&&" NP_CX_DEFAULT_ON "(f,pdb,app)," \
     "npDOn=f=>npDO(f)&&\"\"===G(f.k),npDk=k=>MSCXFeat.find(x=>x.k===k)," \
     "npOn=f=>npDOn(f)||npHas(f)||(ours||npDO(f))&&G(f.k)===f.on," \
     "npPairs=(fs,v)=>{const m=new Map,gt=k=>m.has(k)?m.get(k):G(k)," \
@@ -2351,15 +2397,13 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     NP_CX_REFUSED_ROW(RT, BARREL) "]})},\"plugins\");" \
     "const LV=globalThis.MSCXLive,PR=LV?LV.r:" NP_READY ",PD=" NP_CX_PLUGIN_DEFAULTS ",PT=" NP_WEB_TR "," \
     "PL=f=>{const t=PT(f.tr);return t?{...f,l:t.l??f.l,d:t.d??f.d,gr:t.gr??f.gr}:f}," \
-    "PF=(LV?LV.f:" NP_FEATS ").filter(f=>!f.ty&&!f.ms&&(f.off||\"0\")!==f.on&&PR[f.k]!==0).map(PL)," \
-    "pm=(p,x)=>\"*\"===p.slice(-1)?x.startsWith(p.slice(0,-1)):p===x,pn=p=>pm(p,\"native\")||pm(p,\"np-native\")," \
-    "pc=(f,d=0)=>f&&f.cw||f&&f.dep&&d<32&&pc((LV?LV.f:" NP_FEATS ").find(x=>x.k===f.dep),d+1)||[\"rosetta\",\"fex\"]," \
+    "PF=(LV?LV.f:" NP_FEATS ").filter(f=>f.de&&PR[f.k]!==0).map(PL)," \
     "pdSet=(f,bit,v)=>q(()=>{const m=globalThis.MSCXPluginDefaults||(globalThis.MSCXPluginDefaults={}),n=v?PD(f)|bit:PD(f)&~bit;" \
     "return send(\"NotProton.SetPluginDefault#1\",n,f.k).then(x=>done(x,()=>{m[f.k]=n}))})," \
-    "NPD=[[1,f=>pc(f).some(p=>p!==\"native\"&&p!==\"np-native\")," NP_WEB_EN("Enable Plugins for All Windows Games") "]," \
-    "[2,f=>!f.rn&&!f.pr&&!!(f.rq||(f.ev||[]).length)&&(f.ev||[]).every(e=>!" NP_CX_RESERVED_ENV "(e.slice(0,e.indexOf(\"=\"))))&&pc(f).some(pn)," NP_WEB_EN("Enable Plugins for All macOS Games") "]]" \
-    ".map(([bit,ok,l])=>{const gone=(LV&&LV.o||[]).map(([k,b])=>({k,l:k,pd:b})).concat((LV?LV.f:" NP_FEATS ").filter(f=>PR[f.k]===0).map(PL))" \
-    ".filter(f=>PD(f)&bit),rs=PF.filter(ok).concat(gone);return rs.length?(0," RT ".jsx)(" BARREL ".J1,{children:(0," RT ".jsx)(" BARREL ".XY,{label:l," \
+    "NPD=[[1," NP_WEB_EN("Enable Plugins for All Windows Games") "]," \
+    "[2," NP_WEB_EN("Enable Plugins for All macOS Games") "]]" \
+    ".map(([bit,l])=>{const gone=(LV&&LV.o||[]).map(([k,b])=>({k,l:k,pd:b})).concat((LV?LV.f:" NP_FEATS ").filter(f=>PR[f.k]===0).map(PL))" \
+    ".filter(f=>PD(f)&bit),rs=PF.filter(f=>f.de&bit).concat(gone);return rs.length?(0," RT ".jsx)(" BARREL ".J1,{children:(0," RT ".jsx)(" BARREL ".XY,{label:l," \
     "children:rs.map(f=>{const g=gone.includes(f);return(0," RT ".jsx)(" BARREL ".y4,{label:g?f.l+" NP_WEB_EN(" (Not Installed)") ":f.l," \
     "description:f.gr||f.d||undefined,indentLevel:f.dep&&!g?1:undefined,disabled:g&&!(PD(f)&bit)," \
     "checked:!!(PD(f)&bit),onChange:v=>pdSet(f,bit,v)},f.k)})})},\"pd\"+bit):null});" \
@@ -2392,7 +2436,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 #define NP_CX_LIVE_FETCH \
     "(()=>{const g=globalThis;if(g.MSCXLiveBusy||typeof g.MSCXRoute!==\"function\")return;g.MSCXLiveBusy=1;" \
     "g.MSCXRoute(\"NotProton.GetPlugins#1\",0).then(j=>{if(!j||j===g.MSCXLiveRaw)return;const d=JSON.parse(j);" \
-    "g.MSCXLiveRaw=j;g.MSCXLive=d;g.MSCXShowAllPlugins=!!d.s;g.MSCXFixNotices=+d.h||0;g.dispatchEvent?.(new CustomEvent(\"mscxplugins\"))})" \
+    "g.MSCXLiveRaw=j;g.MSCXLive=d;g.MSCXShowAllPlugins=!!d.s;g.MSCXFixNotices=+d.h||0;delete g.MSCXPluginDefaults;g.dispatchEvent?.(new CustomEvent(\"mscxplugins\"))})" \
     ".catch(e=>console.error(\"NotProton: the plugin list was not refreshed\",e)).finally(()=>{g.MSCXLiveBusy=0})})"
 
 #define NP_CX_LIVE_WRAP(RT, C) \

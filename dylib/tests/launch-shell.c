@@ -196,6 +196,7 @@ int main(void) {
         { "/usr/bin/env NOTPROTON_X=0 '/g/Game.app' -w", "'/g/Game.app' -w" },
         { "/usr/bin/env NOTPROTON_X='a b' FOO=1 '/g/Game'", "/usr/bin/env FOO=1 '/g/Game'" },
         { "  NOTPROTON_X=0 /g/Game", "/g/Game" },
+        { "/usr/bin/env NOTPROTON_A=1 -i /g/Game", "/usr/bin/env -i /g/Game" },
         { "'/g/Game.app'", NULL },
         { "FOO=1 NOTPROTON_X=0 /g/Game", NULL },
         { "NOTPROTON_X=$HOME /g/Game", NULL },

@@ -169,6 +169,7 @@ jobs:
           make -s defaults-check
           make -s compatpage-check
           make -s defaults-drift
+          make -s plugin-defaults-parity
           make -s shortcutcheck
           make -s launch-shell
           make -s pluginlaunch-check

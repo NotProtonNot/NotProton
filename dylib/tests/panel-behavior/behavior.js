@@ -186,14 +186,14 @@ for (const form of Object.keys(FORMS)) {
 
   {
     const DFLT = JSON.stringify([
-      { k: 'NOTPROTON_DW', l: 'Dw', on: '1', off: '', dep: '', d: '', rn: 1, pd: 1 },
+      { k: 'NOTPROTON_DW', l: 'Dw', on: '1', off: '', dep: '', d: '', rn: 1, pd: 1, de: 1 },
       { k: 'NOTPROTON_DP', l: 'Dp', on: '1', off: '', dep: '', d: '', cw: ['rosetta', 'fex', 'native', 'fexmac'],
-        rq: '/lib/d.dylib', ar: 3, ev: ['D=1'], pd: 3 },
+        rq: '/lib/d.dylib', ar: 3, ev: ['D=1'], pd: 3, de: 3 },
       { k: 'NOTPROTON_DRES', l: 'Dres', on: '1', off: '', dep: '', d: '', cw: ['native'],
         rq: '/lib/d.dylib', ar: 3, ev: ['DYLD_FALLBACK_LIBRARY_PATH=/l'], pd: 2 },
-      { k: 'NOTPROTON_DOFF', l: 'Doff', on: '1', off: 'no', dep: '', d: '', rn: 1, pd: 1 },
-      { k: 'NOTPROTON_DAPP', l: 'Dapp', on: '1', off: '', dep: '', d: '', rn: 1, ap: ['1'], pd: 1 },
-      { k: 'NOTPROTON_DSUB', l: 'Dsub', on: '1', off: '', dep: 'NOTPROTON_DW', d: '', rn: 1, pd: 1 },
+      { k: 'NOTPROTON_DOFF', l: 'Doff', on: '1', off: 'no', dep: '', d: '', rn: 1, pd: 1, de: 1 },
+      { k: 'NOTPROTON_DAPP', l: 'Dapp', on: '1', off: '', dep: '', d: '', rn: 1, ap: ['1'], pd: 1, de: 1 },
+      { k: 'NOTPROTON_DSUB', l: 'Dsub', on: '1', off: '', dep: 'NOTPROTON_DW', d: '', rn: 1, pd: 1, de: 1 },
     ]).replace(/"(\w+)":/g, '$1:');
     const tools = ['notproton', 'notproton-26.3'];
     const g = liveList(DFLT, ['np-native', 'fexmac']);
@@ -227,7 +227,7 @@ for (const form of Object.keys(FORMS)) {
     t.ok(row('Dp', 'NOTPROTON_DP=1 %command%', 'np-native').props.checked,
          'as does one whose key holds its on value, which the native tool also runs with');
     t.ok(!row('Dres', '', 'np-native').props.checked,
-         'a row setting a variable the native tool keeps for itself is not on by default there');
+         'a row the dylib doesn\'t mark for macOS games is not on by default there');
     t.ok(!row('Dp', '', 'fexmac').props.checked, 'a macOS tool of someone else\'s has no defaults');
     g.MSCXPluginDefaults = { NOTPROTON_DW: 0 };
     t.ok(!row('Dw', '').props.checked, 'a default Settings has just turned off is off');

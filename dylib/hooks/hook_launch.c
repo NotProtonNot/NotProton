@@ -111,7 +111,7 @@ static char *np_drop_keys(const char *cmd, int max, const char **rest) {
     const char *sp = strchr(p, ' ');
     size_t      w  = sp ? (size_t)(sp - p) : strlen(p);
     const char *eq = memchr(p, '=', w);
-    int keep_env = env && eq && eq > p && !memchr(p, '/', (size_t)(eq - p)) && *p != '\'' && *p != '"';
+    int keep_env = env && (*p == '-' || (eq && eq > p && !memchr(p, '/', (size_t)(eq - p)) && *p != '\'' && *p != '"'));
     size_t len = strlen(p);
     char  *out = malloc(len + 14);
 

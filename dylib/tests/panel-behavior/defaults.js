@@ -160,20 +160,20 @@ async function pluginDefaultCases(form) {
   t.ok(!sec(r(), WIN) && !sec(r(), MAC), 'no plugins, no sections');
   const live = f => ({ s: 0, h: 0, r: { NOTPROTON_OFF: 0 }, f, v: [], x: {}, y: {}, m: [], e: [], en: 0 });
   g.MSCXLive = live([
-    { k: 'NOTPROTON_W', l: 'Windows', on: '1', off: '', dep: '', d: 'For Windows', gr: 'Group' },
-    { k: 'NOTPROTON_BOTH', l: 'Both', on: '1', off: '', dep: '', d: '', cw: ['rosetta', 'native'], rq: '/x.dylib', pd: 2 },
-    { k: 'NOTPROTON_ALL', l: 'All', on: '1', off: '', dep: '', d: '', cw: ['*'], rq: '/x.dylib' },
+    { k: 'NOTPROTON_W', l: 'Windows', on: '1', off: '', dep: '', d: 'For Windows', gr: 'Group', de: 1 },
+    { k: 'NOTPROTON_BOTH', l: 'Both', on: '1', off: '', dep: '', d: '', cw: ['rosetta', 'native'], rq: '/x.dylib', pd: 2, de: 3 },
+    { k: 'NOTPROTON_ALL', l: 'All', on: '1', off: '', dep: '', d: '', cw: ['*'], rq: '/x.dylib', de: 3 },
     { k: 'NOTPROTON_MACRES', l: 'Mac reserved', on: '1', off: '', dep: '', d: '', cw: ['native'], rq: '/x.dylib',
       ev: ['DYLD_FALLBACK_LIBRARY_PATH=/l'] },
     { k: 'NOTPROTON_MACRN', l: 'Mac staged', on: '1', off: '', dep: '', d: '', cw: ['native'], rq: '/x.dylib', rn: 1 },
-    { k: 'NOTPROTON_CHILD', l: 'Child', on: '1', off: '', dep: 'NOTPROTON_W', d: '' },
-    { k: 'NOTPROTON_MACKID', l: 'Mac kid', on: '1', off: '', dep: 'NOTPROTON_MACRES', d: '', ev: ['K=1'] },
+    { k: 'NOTPROTON_CHILD', l: 'Child', on: '1', off: '', dep: 'NOTPROTON_W', d: '', de: 1 },
+    { k: 'NOTPROTON_MACKID', l: 'Mac kid', on: '1', off: '', dep: 'NOTPROTON_MACRES', d: '', ev: ['K=1'], de: 2 },
     { k: 'NOTPROTON_PICK', l: 'Pick', on: '1', off: '', dep: '', d: '', ty: 'choice', ch: [] },
     { k: 'NOTPROTON_ZERO', l: 'Zero', on: '0', off: '', dep: '', d: '' },
-    { k: 'NOTPROTON_OFF', l: 'Missing', on: '1', off: '', dep: '', d: '' },
+    { k: 'NOTPROTON_OFF', l: 'Missing', on: '1', off: '', dep: '', d: '', de: 1 },
   ]);
-  t.ok(rows(r(), WIN).join('|') === 'Windows|Both|All|Child', `plain rows for Windows tools are offered for Windows games (${rows(r(), WIN).join('|')})`);
-  t.ok(rows(r(), MAC).join('|') === 'Both|All|Mac kid', `only rows the native tool can load are offered for macOS games (${rows(r(), MAC).join('|')})`);
+  t.ok(rows(r(), WIN).join('|') === 'Windows|Both|All|Child', `rows the dylib marks for Windows games are offered there (${rows(r(), WIN).join('|')})`);
+  t.ok(rows(r(), MAC).join('|') === 'Both|All|Mac kid', `and the ones it marks for macOS games there (${rows(r(), MAC).join('|')})`);
   const secs = r().filter(x => x.type === 'Section').map(x => x.props.label);
   t.ok(secs.indexOf('Miscellaneous') >= 0 && secs.indexOf('Miscellaneous') < secs.indexOf(WIN) && secs.indexOf(WIN) < secs.indexOf(MAC),
        `after the default compatibility settings (${secs.join(', ')})`);
@@ -202,7 +202,7 @@ async function pluginDefaultCases(form) {
   t.ok(sent[0] && sent[0].appid === 2 && sent[0].text === 'NOTPROTON_GONE', 'and can be turned off there');
   t.ok(rows(r(), WIN).join('|') === 'Missing (Not Installed)', 'after which it goes');
   ({ g, sent, r } = openPage(form, BUILDS, { reply: () => REFUSED }));
-  g.MSCXLive = live([{ k: 'NOTPROTON_W', l: 'Windows', on: '1', off: '', dep: '', d: '' }]);
+  g.MSCXLive = live([{ k: 'NOTPROTON_W', l: 'Windows', on: '1', off: '', dep: '', d: '', de: 1 }]);
   tog(WIN, 'Windows').props.onChange(true);
   await settle(); await settle();
   t.ok(sent.length === 1 && tog(WIN, 'Windows').props.checked === false, 'refused stays off');

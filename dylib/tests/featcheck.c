@@ -145,7 +145,7 @@ int main(void) {
                "[NOTPROTON_A]\nlabel = Feature A\nsection = dev\n"
                "on = 1\noff = 0\nrequires = assets/a.dylib\n");
     ok(strstr(feats_json(),
-              "{k:\"NOTPROTON_A\",l:\"Feature A\",on:\"1\",off:\"0\",dep:\"\",d:\"\"}") != NULL,
+              "{k:\"NOTPROTON_A\",l:\"Feature A\",on:\"1\",off:\"0\",dep:\"\",d:\"\",de:1}") != NULL,
        "renders with its label and values");
     ok(strcmp(ready_json(), "{\"NOTPROTON_A\":0}") == 0, "is not ready");
 
@@ -909,7 +909,7 @@ int main(void) {
         ok(strstr(j, "Loose file") == NULL, "so is a file outside a plugin's folder");
         ok(strstr(j, "No plugin") == NULL, "and a folder for a plugin that isn't there translates nothing");
         ok(strstr(j, "Second file") == NULL, "a second file of the same language loses to the first, as in the app");
-        ok(strstr(j, "{k:\"NOTPROTON_PLAIN\",l:\"Plain\",on:\"1\",off:\"\",dep:\"\",d:\"\"}") != NULL,
+        ok(strstr(j, "{k:\"NOTPROTON_PLAIN\",l:\"Plain\",on:\"1\",off:\"\",dep:\"\",d:\"\",de:1}") != NULL,
            "a row nobody translated has no tr");
         snprintf(cmd, sizeof(cmd), "rm -rf '%s/translations'", g_featdir);
         ok(system(cmd) == 0, "removed the translations folder");
@@ -992,8 +992,8 @@ int main(void) {
         const char *j = feats_json();
         const char *w = strstr(j, "{k:\"NOTPROTON_PDW\""), *b = strstr(j, "{k:\"NOTPROTON_PDB\""),
                    *n = strstr(j, "{k:\"NOTPROTON_PDN\"");
-        ok(w && strstr(w, ",pd:1}") && strstr(w, ",pd:1}") < b, "a row on by default for Windows games says so");
-        ok(b && strstr(b, ",pd:3}") && strstr(b, ",pd:3}") < n, "and one on for both says both");
+        ok(w && strstr(w, ",pd:1,") && strstr(w, ",pd:1,") < b, "a row on by default for Windows games says so");
+        ok(b && strstr(b, ",pd:3,") && strstr(b, ",pd:3,") < n, "and one on for both says both");
         ok(n && !strstr(n, ",pd:"), "a row the file doesn't name has no bits");
         char *lj = live_json();
         ok(lj && strstr(lj, "\"o\":[[\"NOTPROTON_PDWX\",2]]"),

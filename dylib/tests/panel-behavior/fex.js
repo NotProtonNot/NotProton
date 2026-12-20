@@ -196,11 +196,13 @@ for (const form of Object.keys(FORMS)) {
        'a plugin saved for CrossOver is carried over in the shared form');
   t.ok(choose('NOTPROTON_CXONLY=1 %command%') === '', 'one that is not for the tool is dropped');
   f[0].pd = 2;
+  f[0].de = 2;
   t.ok(choose('NOTPROTON_HUD=0 WINEMSYNC=1 %command%') === 'NOTPROTON_HUD=0 %command%',
        'a row on by default that the game turned off stays off');
   t.ok(choose('NOTPROTON_ENV_HUD_POS=0 %command%') === '/usr/bin/env HUD_POS=0 %command%',
        'which a row holding a value doesn\'t count as');
   delete f[0].pd;
+  delete f[0].de;
   t.ok(choose('NOTPROTON_BAD=1 %command%') === '', 'and so is one whose dylib is not a Mach-O');
   t.ok(choose('NOTPROTON_STAGED=1 %command%') === '', 'and one only our runner can deliver');
   t.ok(choose('/usr/bin/env HUD_PATH=/b NOTPROTON_HUD=1 %command%')
@@ -249,12 +251,12 @@ for (const form of Object.keys(FORMS)) {
   const run = fs.readFileSync(path.join(__dirname, '../../feats/compat_run.sh'), 'utf8');
   const web = fs.readFileSync(path.join(__dirname, '../../feats/webpatch.c'), 'utf8');
   const sh = /np_env_reserved\(\) \{\n  case "\$1" in\n([\s\S]*?\)\n)/.exec(run);
-  const js = /"\(n=>\/\^\(([\s\S]*?)\)\$\/\.test\(n\)\)"/.exec(web);
+  const js = /#define NP_RESERVED_ENV ((?:"[^"\n]*"[ \\\n]*)+)/.exec(web);
   const norm = l => [...new Set(l.split('|').map(x => x.replace(/\\\\w\*|\*/, '*').trim()))].sort().join(' ');
   t.ok(sh && js, 'both lists are found');
   if (sh && js)
     t.ok(norm(sh[1].replace(/[()\\\n]/g, ' ').replace(/\s+/g, ' ').replace(/ \| /g, '|').replace(/\|\s*$/, ''))
-         === norm(js[1].replace(/"\s*\\\s*"/g, '')),
+         === norm(js[1].replace(/["\\\s]/g, '')),
          'the panel refuses the same names the run script does');
   failed += t.failed;
 }

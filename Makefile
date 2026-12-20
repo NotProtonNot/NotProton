@@ -85,7 +85,7 @@ DEPS := $(OBJS:.o=.d)
         plugin-host plugin-host-install plugin-host-tests patchcheck npload \
         overlay-shim-bench iconmaker icon \
         appinfo ownlaunch ownlaunch-check helpers-install ntdll-resolve bridge runcheck compatcheck envpasscheck \
-        compatsvc-check prefixstate-check defaults-check compatpage-check defaults-drift shortcutcheck scriptcheck envcheck buildcheck settingscheck routecheck bridgecheck gamedrivecheck extdrivecheck launchercheck bundlecheck launch-shell pluginlaunch-check activatecheck access-check nativecheck FORCE
+        compatsvc-check prefixstate-check defaults-check compatpage-check defaults-drift plugin-defaults-parity shortcutcheck scriptcheck envcheck buildcheck settingscheck routecheck bridgecheck gamedrivecheck extdrivecheck launchercheck bundlecheck launch-shell pluginlaunch-check activatecheck access-check nativecheck FORCE
 
 APP_PAYLOAD := app/Sources/NotProtonApp/Resources/payload
 
@@ -240,6 +240,12 @@ compatpage-check:
 
 defaults-drift: $(DEFAULTS_CHECK)
 	@sh dylib/tests/defaults-drift.sh $(DEFAULTS_CHECK)
+
+plugin-defaults-parity:
+	@mkdir -p $(OUT_DIR) && \
+	$(TEST_CC) -O1 -o $(OUT_DIR)/panel-emit \
+	  dylib/tests/panel-behavior/emit.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c && \
+	sh dylib/tests/plugin-defaults-parity.sh $(OUT_DIR)/panel-emit
 
 SHORTCUT_BUNDLE_CHECK := $(OUT_DIR)/shortcut-bundle-check
 SHORTCUTCHECK         := $(OUT_DIR)/shortcutcheck
@@ -444,7 +450,7 @@ FEATCHECK         := $(OUT_DIR)/featcheck
 WEBPATCH_FIXTURES := dylib/tests/webpatch-fixtures
 
 $(GATECHECK): FORCE dylib/tests/gatecheck.c dylib/feats/webpatch.c dylib/feats/webpatch.h \
-              dylib/feats/conf.c dylib/feats/conf.h dylib/feats/defaults.c dylib/util/file.c
+              dylib/feats/conf.c dylib/feats/conf.h dylib/feats/defaults.c dylib/feats/defaults.h dylib/util/file.c
 	@mkdir -p $(dir $@)
 	$(TEST_CC) -O1 -o $@ dylib/tests/gatecheck.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c
 
@@ -455,7 +461,7 @@ $(NATIVEPLATFORMCHECK): FORCE dylib/tests/nativeplatformcheck.c dylib/feats/nati
 	$(TEST_CC) -O1 -DHELPER_TIMEOUT_MS=1000 -o $@ dylib/tests/nativeplatformcheck.c dylib/feats/nativeplatform.c dylib/util/file.c
 
 $(FEATCHECK): FORCE dylib/tests/featcheck.c dylib/feats/webpatch.c dylib/feats/webpatch.h \
-              dylib/feats/conf.c dylib/feats/conf.h dylib/feats/defaults.c \
+              dylib/feats/conf.c dylib/feats/conf.h dylib/feats/defaults.c dylib/feats/defaults.h \
               dylib/util/file.c
 	@mkdir -p $(dir $@)
 	$(TEST_CC) -O1 -o $@ dylib/tests/featcheck.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c
@@ -659,9 +665,12 @@ $(NATIVE_RUN_SH): dylib/feats/native_run.sh dylib/feats/compat_run.sh
 	@awk 'FNR == NR { if (/^np_config="[$$][{]XDG_CONFIG_HOME-[}]"$$/) c = 1; if (c) config = config $$0 "\n"; \
 		if (c && /^np_config="[$$]np_config\/notproton"$$/) { c = 0; ended = 1 } \
 		if (/^np_conf_normalise\(\) \(/) r = 1; if (r) reader = reader $$0 "\n"; \
-		if (r && /^np_home_path\(\) \{/) h = 1; if (h && /^}/) r = h = 0; next } \
-		/^# np-conf-reader$$/ { printf "%s%s", config, reader; done = 1; next } { print } \
-		END { if (!done || reader == "" || !ended) exit 1 }' dylib/feats/compat_run.sh dylib/feats/native_run.sh > $@.tmp
+		if (r && /^np_home_path\(\) \{/) h = 1; if (h && /^}/) r = h = 0; \
+		if (/^np_env_reserved\(\) \{/) u = 1; if (u) rules = rules $$0 "\n"; \
+		if (u && /^np_feat_for_tool\(\) \{/) t = 1; if (t && /^}/) { u = t = 0; tooled = 1 } next } \
+		/^# np-conf-reader$$/ { printf "%s%s", config, reader; done = 1; next } \
+		/^# np-plugin-rules$$/ { printf "%s", rules; spliced = 1; next } { print } \
+		END { if (!done || reader == "" || !ended || !spliced || !tooled) exit 1 }' dylib/feats/compat_run.sh dylib/feats/native_run.sh > $@.tmp
 	@mv $@.tmp $@
 
 $(NATIVE_RUN_H): $(NATIVE_RUN_SH) dylib/embed_script.py

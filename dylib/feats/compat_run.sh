@@ -1389,15 +1389,6 @@ np_env_reserved() {
   esac
   return 1
 }
-
-np_feat_dir="$np_support/plugins"
-np_saved_libs=${NOTPROTON_PLUGIN_LIBS-}
-np_feat_log() {
-  echo "=== $* ===" >> "$log" 2>&1 || true
-}
-np_conf_feat_table=$(np_conf_normalise "$np_feat_dir" "" plugin "${np_config:+$np_config/plugins}") || np_conf_feat_table=""
-np_conf_log "$np_conf_feat_table" plugins
-
 np_feat_first() {
   np_conf_value "$np_conf_feat_table" "$1" "$2"
 }
@@ -1406,32 +1397,6 @@ np_feat_requires() {
     np_feat_req=$(np_home_path "$np_feat_req")
     [ -f "$np_feat_req" ] && { printf '%s' "$np_feat_req"; break; }
   done
-}
-np_feat_vgood=" "
-np_feat_vbad=" "
-np_feat_bad_variant() {
-  for np_feat_bv in $(np_conf_values "$np_conf_feat_table" "$1" variants); do
-    case "$np_feat_vgood" in (*" $np_feat_bv "*) continue ;; esac
-    case "$np_feat_vbad" in (*" $np_feat_bv "*) return 0 ;; esac
-    np_v_quiet=1
-    if ! np_variant_for_tool "$np_feat_bv"; then
-      np_v_quiet=""
-      continue
-    fi
-    if np_variant_read "$np_feat_bv"; then
-      np_feat_vgood="$np_feat_vgood$np_feat_bv "
-    else
-      np_feat_vbad="$np_feat_vbad$np_feat_bv "
-      np_v_quiet=""
-      return 0
-    fi
-    np_v_quiet=""
-  done
-  return 1
-}
-np_feat_installed() {
-  { [ -z "$(np_feat_first "$1" requires)" ] || [ -n "$(np_feat_requires "$1")" ]; } &&
-    ! np_feat_bad_variant "$1"
 }
 np_feat_env_expand() {
   np_feat_xr=${1#*=}
@@ -1452,7 +1417,7 @@ np_feat_env_expand() {
   printf '%s' "$np_feat_xo"
 }
 np_feat_portable() {
-  for np_feat_pf in stage overrides patch variants launcher prelaunch postexit; do
+  for np_feat_pf in stage stage32 overrides patch variants launcher prelaunch postexit; do
     [ -z "$(np_feat_first "$1" "$np_feat_pf")" ] || return 1
   done
 }
@@ -1491,9 +1456,33 @@ $np_feat_shv
 NP_FEAT_SHARED
   [ -n "$np_feat_sh" ]
 }
-np_feat_defaults=" $(LC_ALL=C sed -n 's/^windows \(NOTPROTON_[A-Z0-9_]*\)$/\1/p' "$np_support/plugin-defaults" 2>/dev/null | tr '\n' ' ')"
+np_feat_defaults_read() {
+  printf ' %s ' "$(LC_ALL=C sed -n "s/^$np_feat_os \\(NOTPROTON_[A-Z0-9_]*\\)\$/\\1/p" \
+    "$np_support/plugin-defaults" 2>/dev/null | tr '\n' ' ')"
+}
+np_feat_default_ok() {
+  [ -z "$(np_feat_first "$1" type)" ] && [ -z "$(np_feat_first "$1" launch)" ] || return 1
+  np_feat_don=$(np_feat_first "$1" on)
+  np_feat_doff=$(np_feat_first "$1" off)
+  [ "${np_feat_don:-1}" != "${np_feat_doff:-0}" ] || return 1
+  [ "$2" = macos ] || return 0
+  np_feat_portable "$1" && [ -z "$(np_feat_first "$1" present)" ] || return 1
+  np_feat_denv=$(np_conf_values "$np_conf_feat_table" "$1" env)
+  if [ "$(np_feat_first "$1" inject)" = 1 ] && [ -n "$(np_feat_first "$1" requires)" ]; then
+    np_feat_dlib=$(np_feat_requires "$1")
+    [ -z "$np_feat_dlib" ] || ! np_pe_file "$np_feat_dlib" || return 1
+  else
+    [ -n "$np_feat_denv" ] || return 1
+  fi
+  while IFS= read -r np_feat_de; do
+    [ -z "$np_feat_de" ] || ! np_env_reserved "${np_feat_de%%=*}" || return 1
+  done <<NP_FEAT_DENV
+$np_feat_denv
+NP_FEAT_DENV
+}
 np_feat_defaulted() {
   case "$np_feat_defaults" in (*" $1 "*) ;; (*) return 1 ;; esac
+  np_feat_default_ok "$1" "$np_feat_os" || return 1
   np_feat_dapps=$(np_conf_values "$np_conf_feat_table" "$1" apps)
   [ -z "$np_feat_dapps" ] || printf '%s\n' "$np_feat_dapps" | grep -qxF -- "${app_id:-}"
 }
@@ -1517,18 +1506,8 @@ np_feat_switched() {
   [ -n "$np_feat_sv" ] || ! np_feat_defaulted "$1" || return 0
   [ "$np_feat_sv" = "${np_feat_son:-1}" ] || np_feat_shared_on "$1"
 }
-np_tab=$(printf '\t')
 np_pe_file() {
   [ "$(od -An -v -tx1 -N2 "$1" 2>/dev/null | tr -d ' \n')" = 4d5a ]
-}
-# PE32+ x86_64 (64 86, then 0b 02) or PE32 i386 (4c 01, then 0b 01), after the "PE\0\0" at e_lfanew.
-np_pe_loadable() {
-  np_pe_at=$(od -An -v -tu4 -j60 -N4 "$1" 2>/dev/null | tr -d ' \n')
-  case "$np_pe_at" in ("" | *[!0-9]*) return 1 ;; esac
-  [ "$np_pe_at" -le 4096 ] || return 1
-  np_pe_m=$(od -An -v -tx1 -j"$np_pe_at" -N6 "$1" 2>/dev/null | tr -d ' \n')
-  np_pe_o=$(od -An -v -tx1 -j$((np_pe_at + 24)) -N2 "$1" 2>/dev/null | tr -d ' \n')
-  [ "$np_pe_m$np_pe_o" = 5045000064860b02 ] || [ "$np_pe_m$np_pe_o" = 504500004c010b01 ]
 }
 np_macho_has_arch() {
   case "$2" in
@@ -1582,6 +1561,53 @@ fex"
 $np_feat_cw
 NP_FEAT_TOOLS
   return 1
+}
+
+np_feat_dir="$np_support/plugins"
+np_saved_libs=${NOTPROTON_PLUGIN_LIBS-}
+np_feat_log() {
+  echo "=== $* ===" >> "$log" 2>&1 || true
+}
+np_conf_feat_table=$(np_conf_normalise "$np_feat_dir" "" plugin "${np_config:+$np_config/plugins}") || np_conf_feat_table=""
+np_conf_log "$np_conf_feat_table" plugins
+
+np_feat_vgood=" "
+np_feat_vbad=" "
+np_feat_bad_variant() {
+  for np_feat_bv in $(np_conf_values "$np_conf_feat_table" "$1" variants); do
+    case "$np_feat_vgood" in (*" $np_feat_bv "*) continue ;; esac
+    case "$np_feat_vbad" in (*" $np_feat_bv "*) return 0 ;; esac
+    np_v_quiet=1
+    if ! np_variant_for_tool "$np_feat_bv"; then
+      np_v_quiet=""
+      continue
+    fi
+    if np_variant_read "$np_feat_bv"; then
+      np_feat_vgood="$np_feat_vgood$np_feat_bv "
+    else
+      np_feat_vbad="$np_feat_vbad$np_feat_bv "
+      np_v_quiet=""
+      return 0
+    fi
+    np_v_quiet=""
+  done
+  return 1
+}
+np_feat_installed() {
+  { [ -z "$(np_feat_first "$1" requires)" ] || [ -n "$(np_feat_requires "$1")" ]; } &&
+    ! np_feat_bad_variant "$1"
+}
+np_feat_os=windows
+np_feat_defaults=$(np_feat_defaults_read)
+np_tab=$(printf '\t')
+# PE32+ x86_64 (64 86, then 0b 02) or PE32 i386 (4c 01, then 0b 01), after the "PE\0\0" at e_lfanew.
+np_pe_loadable() {
+  np_pe_at=$(od -An -v -tu4 -j60 -N4 "$1" 2>/dev/null | tr -d ' \n')
+  case "$np_pe_at" in ("" | *[!0-9]*) return 1 ;; esac
+  [ "$np_pe_at" -le 4096 ] || return 1
+  np_pe_m=$(od -An -v -tx1 -j"$np_pe_at" -N6 "$1" 2>/dev/null | tr -d ' \n')
+  np_pe_o=$(od -An -v -tx1 -j$((np_pe_at + 24)) -N2 "$1" 2>/dev/null | tr -d ' \n')
+  [ "$np_pe_m$np_pe_o" = 5045000064860b02 ] || [ "$np_pe_m$np_pe_o" = 504500004c010b01 ]
 }
 
 np_d3dmetal_ok() {
@@ -4213,7 +4239,7 @@ np_postexit_run() {
 while IFS= read -r np_feat_key; do
   [ -n "$np_feat_key" ] || continue
   if ! np_feat_installed "$np_feat_key"; then
-    if np_feat_switched "$np_feat_key"; then
+    if np_feat_for_tool "$np_feat_key" && np_feat_switched "$np_feat_key"; then
       if np_feat_bad_variant "$np_feat_key"; then
         np_variant_read "$np_feat_bv" || true
         np_feat_log "$np_feat_key skipped, variant $np_feat_bv can't be used"
@@ -4223,7 +4249,7 @@ while IFS= read -r np_feat_key; do
     fi
     continue
   fi
-  if np_feat_switched "$np_feat_key" && ! np_feat_for_backend "$np_feat_key"; then
+  if np_feat_for_tool "$np_feat_key" && np_feat_switched "$np_feat_key" && ! np_feat_for_backend "$np_feat_key"; then
     np_feat_log "$np_feat_key is on but is skipped as it isn't for the $(np_feat_backend) graphics backend"
     continue
   fi

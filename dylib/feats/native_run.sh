@@ -8,29 +8,7 @@ np_say() {
   echo "$*" >> "$np_log" 2>&1 || true
 }
 
-# Same check as np_macho_has_arch in compat_run.sh.
-np_macho_has_arch() {
-  case "$2" in
-    (x86_64) np_mh_le=07000001 np_mh_be=01000007 ;;
-    (*) np_mh_le=0c000001 np_mh_be=0100000c ;;
-  esac
-  np_mh=$(od -An -v -tx1 -N8 "$1" 2>/dev/null | tr -d ' \n')
-  case "$np_mh" in
-    (cffaedfe"$np_mh_le") return 0 ;;
-    (cafebabe*) np_mh_size=20 ;;
-    (cafebabf*) np_mh_size=32 ;;
-    (*) return 1 ;;
-  esac
-  np_mh_n=$((0x${np_mh#cafebab?}))
-  [ "$np_mh_n" -le 16 ] || np_mh_n=16
-  np_mh_i=0
-  while [ "$np_mh_i" -lt "$np_mh_n" ]; do
-    [ "$(od -An -v -tx1 -j $((8 + np_mh_i * np_mh_size)) -N4 "$1" 2>/dev/null | tr -d ' \n')" \
-      != "$np_mh_be" ] || return 0
-    np_mh_i=$((np_mh_i + 1))
-  done
-  return 1
-}
+# np-plugin-rules
 
 [ "${1-}" != getcompatpath ] || { printf '%s\n' "${2-}"; exit 0; }
 
@@ -125,65 +103,58 @@ while [ -n "$np_rest" ]; do
   fi
 done
 
-# Same list as np_env_reserved in compat_run.sh.
-np_env_reserved() {
-  case "$1" in
-    (DYLD_* | PATH | HOME | CX_ROOT | CX_HOME | CX_APPLEGPTK_LIBD3DSHARED_PATH | STEAM_COMPAT_* | \
-     STEAM_DYLD_INSERT_LIBRARIES | WINEPREFIX | WINELOADER | WINESERVER | WINEDLLPATH | \
-     WINEDLLOVERRIDES | WINEMSYNC | NOTPROTON_* | UID | EUID | PPID | SHELLOPTS | BASHOPTS)
-      return 0 ;;
-  esac
-  return 1
-}
+np_tool_name=np-native
+np_flavor=native
+np_feat_os=macos
+np_support="$HOME/Library/Application Support/notproton"
+np_saved_libs=$np_plugins
+app_id=${STEAM_COMPAT_APP_ID-}
+np_feat_defaults=$(np_feat_defaults_read)
 
-np_default_ok() {
+np_native_on() {
+  [ "$2" -le 32 ] || return 1
   np_conf_has "$np_conf_feat_table" "$1" || return 1
-  for np_f in type present stage stage32 overrides patch variants launcher prelaunch postexit; do
-    [ -z "$(np_conf_value "$np_conf_feat_table" "$1" "$np_f")" ] || return 1
-  done
-  np_cwid=$1
-  np_cwn=0
-  np_cw=""
-  while [ -z "$np_cw" ] && [ -n "$np_cwid" ] && [ "$np_cwn" -lt 32 ]; do
-    np_cw=$(np_conf_values "$np_conf_feat_table" "$np_cwid" compatible_with
-            np_conf_values "$np_conf_feat_table" "$np_cwid" tools)
-    np_cwid=$(np_conf_value "$np_conf_feat_table" "$np_cwid" depends)
-    np_cwn=$((np_cwn + 1))
-  done
-  np_for=""
-  while IFS= read -r np_pat; do
-    [ -n "$np_pat" ] || continue
-    for np_t in np-native native; do
-      # shellcheck disable=SC2254 # the pattern is a glob, as in compat_run.sh
-      case "$np_t" in ($np_pat) np_for=1 ;; esac
-    done
-  done <<NP_CW
-$np_cw
-NP_CW
-  [ -n "$np_for" ] || return 1
-  np_apps=$(np_conf_values "$np_conf_feat_table" "$1" apps)
-  [ -z "$np_apps" ] || printf '%s\n' "$np_apps" | grep -qxF -- "${STEAM_COMPAT_APP_ID:-}"
+  case " $np_skipped " in (*" $1 "*) return 1 ;; esac
+  np_feat_for_tool "$1" || return 1
+  if [ "$2" -eq 0 ] || [ "$(np_feat_first "$1" type)" != button ]; then
+    np_feat_switched "$1" || return 1
+  fi
+  np_feat_adep=$(np_feat_first "$1" depends)
+  [ -z "$np_feat_adep" ] || np_native_on "$np_feat_adep" $(($2 + 1))
 }
 
-np_expand() {
-  np_x=$1
-  # shellcheck disable=SC2088 # a literal tilde is what is being matched
-  case "$np_x" in ("~/"*) np_x="$HOME/${np_x#"~/"}" ;; esac
-  np_o=""
-  # shellcheck disable=SC2016 # the literal text $HOME is what is being replaced
-  while :; do
-    case "$np_x" in
-      (*'$HOME'*) np_o="$np_o${np_x%%'$HOME'*}$HOME"; np_x=${np_x#*'$HOME'} ;;
-      (*) np_o="$np_o$np_x"; break ;;
-    esac
-  done
+np_default_load() {
+  np_lib=""
+  if [ "$(np_feat_first "$1" inject)" = 1 ]; then
+    np_lib=$(np_feat_requires "$1")
+    if [ -z "$np_lib" ]; then
+      np_why="a file it requires is missing"
+    elif [ "${np_lib#*:}" != "$np_lib" ]; then
+      np_why="$np_lib has a colon in its path"
+    elif ! np_macho_has_arch "$np_lib" x86_64 && ! np_macho_has_arch "$np_lib" arm64; then
+      np_why="$np_lib isn't a macOS library"
+    elif [ -n "$np_arch" ] && ! np_macho_has_arch "$np_lib" "$np_arch"; then
+      np_why="$np_lib has no $np_arch code"
+    else
+      np_why=""
+    fi
+    if [ -n "$np_why" ]; then
+      [ -n "${np_quiet-}" ] || np_say "skipped $1 because $np_why"
+      return 1
+    fi
+  fi
+  np_envs=""
+  while IFS= read -r np_e; do
+    [ -z "$np_e" ] || np_default_env "$np_e"
+  done <<NP_ENV
+$(np_conf_values "$np_conf_feat_table" "$1" env)
+NP_ENV
 }
 
 np_default_env() {
   np_n=${1%%=*}
-  case "$np_n" in ("" | [0-9]* | *[!A-Za-z0-9_]*) return 1 ;; esac
-  ! np_env_reserved "$np_n" || return 1
-  np_expand "${1#*=}"
+  np_o=$(np_feat_env_expand "$1")
+  np_o=${np_o#*=}
   eval "np_c=\${$np_n-}"
   # shellcheck disable=SC2154 # eval assigns np_c above
   case "$np_n" in
@@ -193,99 +164,22 @@ np_default_env() {
 "
 }
 
-np_parent_on() {
-  [ "${2:-0}" -lt 32 ] || return 1
-  case " $np_applied " in (*" $1 "*) return 0 ;; esac
-  np_conf_has "$np_conf_feat_table" "$1" || return 1
-  np_pt=$(np_conf_value "$np_conf_feat_table" "$1" type)
-  case "$np_pt" in
-    (button) ;;
-    (?*)
-      case "$1" in (NOTPROTON_ENV_?*) ;; (*) return 1 ;; esac
-      eval "np_c=\${${1#NOTPROTON_ENV_}-}"
-      [ -n "$np_c" ] || return 1 ;;
-    (*)
-      np_pr=""
-      [ "$(np_conf_value "$np_conf_feat_table" "$1" inject)" != 1 ] ||
-        np_pr=$(np_conf_values "$np_conf_feat_table" "$1" requires | while IFS= read -r np_req; do
-          np_req=$(np_home_path "$np_req")
-          [ -f "$np_req" ] && { printf '%s' "$np_req"; break; }
-        done)
-      if [ -n "$np_pr" ]; then
-        case ":$np_plugins:" in (*":$np_pr:"*) ;; (*) return 1 ;; esac
-      fi
-      np_pe=$(np_conf_values "$np_conf_feat_table" "$1" env)
-      [ -n "$np_pe$np_pr" ] || return 1
-      while IFS= read -r np_e; do
-        [ -n "$np_e" ] || continue
-        np_expand "${np_e#*=}"
-        eval "np_c=\${${np_e%%=*}-}"
-        case "${np_e%%=*}" in
-          (*_PATH) case ":$np_c:" in (*":$np_o:"*) ;; (*) return 1 ;; esac ;;
-          (*) [ "$np_c" = "$np_o" ] || return 1 ;;
-        esac
-      done <<NP_ENV
-$np_pe
-NP_ENV
-      ;;
-  esac
-  np_pd=$(np_conf_value "$np_conf_feat_table" "$1" depends)
-  [ -z "$np_pd" ] || np_parent_on "$np_pd" $((${2:-0} + 1))
-}
-
-np_applied=""
-np_defaults=$(LC_ALL=C sed -n 's/^macos \(NOTPROTON_[A-Z0-9_]*\)$/\1/p' \
-  "$HOME/Library/Application Support/notproton/plugin-defaults" 2>/dev/null) || np_defaults=""
-np_pass=0
-while [ -n "$np_defaults" ] && [ "$np_pass" -lt 32 ]; do
-np_pass=$((np_pass + 1))
-np_waiting=""
-for np_id in $np_defaults; do
-  np_default_ok "$np_id" || continue
-  np_dep=$(np_conf_value "$np_conf_feat_table" "$np_id" depends)
-  if [ -n "$np_dep" ] && ! np_parent_on "$np_dep"; then
-    np_waiting="$np_waiting $np_id"
+np_skipped=""
+for np_id in $np_feat_defaults; do
+  np_feat_defaulted "$np_id" || continue
+  if ! np_native_on "$np_id" 0; then
+    eval "np_v=\${$np_id-}"
+    # shellcheck disable=SC2154 # eval assigns np_v above
+    [ -z "$np_v" ] || np_feat_switched "$np_id" || np_say "$np_id is turned off for this game"
     continue
   fi
-  eval "np_v=\${$np_id-}"
-  np_on=$(np_conf_value "$np_conf_feat_table" "$np_id" on)
-  # shellcheck disable=SC2154 # eval assigns np_v above
-  if [ -n "$np_v" ] && [ "$np_v" != "${np_on:-1}" ]; then
-    np_say "$np_id is turned off for this game"
-    continue
-  fi
-  np_lib=""
-  if [ "$(np_conf_value "$np_conf_feat_table" "$np_id" inject)" = 1 ]; then
-    np_lib=$(np_conf_values "$np_conf_feat_table" "$np_id" requires | while IFS= read -r np_req; do
-      np_req=$(np_home_path "$np_req")
-      [ -f "$np_req" ] && { printf '%s' "$np_req"; break; }
-    done)
-    if [ -z "$np_lib" ]; then
-      np_say "skipped $np_id because a file it requires is missing"
-      continue
-    elif [ "${np_lib#*:}" != "$np_lib" ]; then
-      np_say "skipped $np_id because $np_lib has a colon in its path"
-      continue
-    elif ! np_macho_has_arch "$np_lib" x86_64 && ! np_macho_has_arch "$np_lib" arm64; then
-      np_say "skipped $np_id because $np_lib isn't a macOS library"
-      continue
-    elif [ -n "$np_arch" ] && ! np_macho_has_arch "$np_lib" "$np_arch"; then
-      np_say "skipped $np_id because $np_lib has no $np_arch code"
-      continue
-    fi
-  fi
-  np_envs=""
-  np_bad=""
-  while IFS= read -r np_e; do
-    [ -z "$np_e" ] || np_default_env "$np_e" || np_bad=${np_bad:-${np_e%%=*}}
-  done <<NP_ENV
-$(np_conf_values "$np_conf_feat_table" "$np_id" env)
-NP_ENV
-  if [ -n "$np_bad" ]; then
-    np_say "skipped $np_id because plugins can't set $np_bad"
-    continue
-  fi
-  [ -n "$np_lib$np_envs" ] || continue
+  np_default_load "$np_id" || np_skipped="$np_skipped $np_id"
+done
+np_quiet=1
+for np_id in $np_feat_defaults; do
+  np_feat_defaulted "$np_id" || continue
+  np_native_on "$np_id" 0 || continue
+  np_default_load "$np_id" || continue
   case ":$np_plugins:" in
     (*":$np_lib:"*) ;;
     (*) [ -z "$np_lib" ] || np_plugins="${np_plugins:+$np_plugins:}$np_lib" ;;
@@ -295,12 +189,7 @@ NP_ENV
   done <<NP_ENV
 $np_envs
 NP_ENV
-  np_applied="$np_applied $np_id"
   np_say "$np_id is on by default"
-done
-# shellcheck disable=SC2086 # counting the words
-[ "$(printf '%s ' $np_waiting | wc -w)" -lt "$(printf '%s ' $np_defaults | wc -w)" ] || break
-np_defaults=$np_waiting
 done
 
 np_inserts=${STEAM_DYLD_INSERT_LIBRARIES-}
