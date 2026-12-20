@@ -337,7 +337,9 @@ for (const form of Object.keys(FORMS)) {
     const on = 'NOTPROTON_HUD=1 %command%';
     const ns = opts => walk(PB({ details: details(opts) }));
     const field = (opts, label) => ns(opts).find(x => x.type === 'Field' && x.props.label === label);
-    const buttons = (opts, label) => walk(field(opts, label)).filter(x => x.type === 'Button');
+    const pair = (opts, label) => ns(opts).find(x => x.type === 'Fragment' && Array.isArray(x.props.children)
+                                                && x.props.children[0].props.label === label);
+    const buttons = (opts, label) => walk(pair(opts, label) || field(opts, label)).filter(x => x.type === 'Button');
     const button = (opts, label) => buttons(opts, label)[0];
     t.ok(!field('', 'HUD presets') && !!field(on, 'HUD presets'),
          'a button under a toggle shows only while the toggle is on');
@@ -360,19 +362,29 @@ for (const form of Object.keys(FORMS)) {
          'and one further down follows the toggle above the button row');
 
     const inline = (opts, label) => walk(field(opts, label)).some(x => x.type === 'div' && x.props.className === 'MSCXBtns');
-    t.ok(inline('', 'Guide') && field('', 'Guide').props.childrenLayout === undefined,
+    t.ok(inline('', 'Guide') && field('', 'Guide').props.inlineWrap === undefined,
          'one button sits beside the label');
-    t.ok(inline('', 'Pair') && field('', 'Pair').props.childrenLayout === undefined
+    t.ok(inline('', 'Pair') && field('', 'Pair').props.inlineWrap === undefined
          && buttons('', 'Pair').map(b => b.props.children).join() === 'Show,Help',
          'and so do two');
     const tools = buttons('', 'Tools');
     t.ok(tools.map(b => b.props.children).join() === 'Mods,Settings,Reset', 'a row can hold three buttons, in order');
     t.ok(buttons('', 'Four').map(b => b.props.children).join() === 'A,B,C,D', 'or four');
-    for (const label of ['Tools', 'Four'])
-      t.ok(field('', label).props.childrenLayout === 'below' && field('', label).props.className === 'MSCXWide'
-           && field('', label).props.childrenContainerWidth === undefined && inline('', label),
-           label + ': more than two buttons go under the label and description, across the row');
-    t.ok(field('', 'Tools').props.description === 'Three of them.', 'with the description above them');
+    if (live.MSCXUI && live.MSCXUI.ct) {
+      for (const label of ['Tools', 'Four']) {
+        const [top, under] = pair('', label).props.children;
+        const group = walk(under).find(x => x.type === 'ButtonGroup');
+        t.ok(top.type === 'Field' && !walk(top).some(x => x.type === 'Button') && !!group && group.props.fullWidth === true
+             && walk(group).filter(x => x.type === 'Button').length === buttons('', label).length,
+             label + ': more than two buttons get a full-width row under the label, the way Steam shows presets');
+      }
+      t.ok(pair('', 'Tools').props.children[0].props.description === 'Three of them.',
+           'with the description staying under the label, above the buttons');
+    } else {
+      for (const label of ['Tools', 'Four'])
+        t.ok(field('', label).props.inlineWrap === 'shift-children-below' && !pair('', label),
+             label + ": without Steam's full-width row, more than two buttons wrap under the label");
+    }
     tools[0].props.onClick();
     tools[1].props.onClick();
     t.ok(opened[opened.length - 1] === 'folder /Users/x/presets'

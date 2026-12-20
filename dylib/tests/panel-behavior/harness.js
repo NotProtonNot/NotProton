@@ -62,7 +62,7 @@ function panel(emit, form, globals = { document: { documentElement: { lang: 'en'
   const body = expand(raw, f.ui ? { [f.react]: names[0] } : { [f.react]: names[0], [f.barrel]: names[1] });
   // component and statement test the panel without Steam's settings context.
   if (f.ui && !('MSCXUI' in globals))
-    globals.MSCXUI = { ...barrel, Si: { Consumer: 'SettingsConsumer', Provider: 'SettingsProvider' } };
+    globals.MSCXUI = { ...barrel, Si: { Consumer: 'SettingsConsumer', Provider: 'SettingsProvider' }, ct: 'ButtonGroup' };
   const src = form === 'component' ? 'var ' + body.replace(/,$/, '') : body.replace(/;$/, '');
   const written = [];
   // A file dialog answers synchronously with the next entry in `files`, and rejects like Steam's when there is none.

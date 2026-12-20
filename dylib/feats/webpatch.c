@@ -1911,7 +1911,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "@media(prefers-contrast: more){.DesktopUI .MSCXSetBtn,.MSCXSetBtn.DesktopUI{background:#000;color:#fff}}" \
     ".DesktopUI .MSCXPanel button[role=combobox].DialogButton{padding:8px 14px;" \
     "font-size:13px!important;line-height:18px!important}" \
-    ".MSCXBtns{display:flex;gap:8px;white-space:nowrap}.MSCXWide .MSCXBtns{width:100%}.MSCXWide .MSCXBtns>*{flex:1}" \
+    ".MSCXBtns{display:flex;gap:8px;white-space:nowrap}" \
     ".MSCXRecDesc{display:flex;flex-direction:column;gap:4px}.MSCXRecList{color:#dfe3e6}.MSCXRecGap{margin-top:10px}.MSCXRecWhy{padding-left:12px}" \
     ".MSCXPanel .MSCXNeedRow{box-shadow:inset 3px 0 0 #1a9fff;padding-left:12px}" \
     ".MSCXNeedHide{margin-left:8px;color:#1a9fff;cursor:pointer;white-space:nowrap}.MSCXNeedHide:hover{text-decoration:underline}" \
@@ -2080,14 +2080,17 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "onChangeComplete:x=>sv([[k,x===df?\"\":x]],pe)},k)}," \
     /* Run buttons pass the row ID and index to NotProton, NotProton runs that button's script. */ \
     /* If a row defines more than two buttons, those buttons are presented on their own line underneath the label and description. */ \
-    "TB=(f,d,lv)=>{const m=MSCXReady[f.k],P=globalThis.MSCXSpecifyRoute,run=i=>P(\"NotProton.PluginRun#1\",app,f.k+\"\\n\"+i)" \
+    "TB=(f,d,lv)=>{const m=MSCXReady[f.k],G=globalThis.MSCXUI?.ct,P=globalThis.MSCXSpecifyRoute,run=i=>P(\"NotProton.PluginRun#1\",app,f.k+\"\\n\"+i)" \
     ".then(y=>y.BSuccess()||Promise.reject(y.GetEResult())).catch(e=>console.error(\"NotProton: \"+f.k+\" didn't start\",e));" \
     "const c=(f.ba||[]).map((a,i)=>bt((f.bl||[])[i]||npL(\"Open\",\"打开\",\"Apri\")," \
     "()=>a.r?run(i):a.ow?SteamClient.System.OpenInSystemBrowser(a.op)" \
     ":SteamClient.System.OpenLocalDirectoryInSystemExplorer(a.op),\"b\"+i," \
     "{disabled:m!==undefined&&!(m>>i&1)||!!a.r&&(typeof P!==\"function\"||!app)}));" \
-    "return XF(f.k,f.l,d||undefined,c,c.length>2?{indentLevel:lv||undefined,childrenLayout:\"below\"," \
-    "childrenContainerWidth:undefined,className:\"MSCXWide\"}:{indentLevel:lv||undefined})}," \
+    /* To avoid Steam shoving a 6px gap between the label and the button */ \
+    "return c.length>2&&G?(0," RT ".jsxs)(" RT ".Fragment,{children:[(0," RT ".jsx)(" BARREL ".D0," \
+    "{label:f.l,description:d||undefined,indentLevel:lv||undefined}),(0," RT ".jsx)(\"div\"," \
+    "{children:PB((0," RT ".jsx)(G,{indentLevel:lv||undefined,fullWidth:!0,children:c}))})]},f.k)" \
+    ":XF(f.k,f.l,d||undefined,c,{indentLevel:lv||undefined,inlineWrap:c.length>2?\"shift-children-below\":undefined})}," \
     "w=(k,v,none)=>dflt&&v===(dflt(k)||none)?\"\":v," \
     "T=(k,l)=>(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:l," \
     "checked:\"1\"===G(k),onChange:v=>s([[k,w(k,v?\"1\":\"0\",\"0\")]])},k)," \
@@ -2849,6 +2852,10 @@ static const np_gate_t g_fixes[] = {
       ",icon:" NP_C7 ",children:" NP_C8 ",childrenLayout:",
       NP_UI_REG("D0", NP_C1) ";function  " NP_C1 "(" NP_C2 "," NP_C3 "){let{accessibilityId:" NP_C4
       ",label:" NP_C5 ",description:" NP_C6 ",icon:" NP_C7 ",children:" NP_C8 ",childrenLayout:", 1, 0 },
+    { "function " NP_C1 "(" NP_C2 "){let{children:" NP_C3 ",alignItems:" NP_C4 ",spacing:" NP_C5 ",itemMaxSize:" NP_C6
+      ",fullWidth:" NP_C7 ",..." NP_C8 "}=" NP_C2 ",",
+      NP_UI_REG("ct", NP_C1) ";function  " NP_C1 "(" NP_C2 "){let{children:" NP_C3 ",alignItems:" NP_C4 ",spacing:" NP_C5
+      ",itemMaxSize:" NP_C6 ",fullWidth:" NP_C7 ",..." NP_C8 "}=" NP_C2 ",", 1, 1 },
     { "var " NP_C1 "=class extends " NP_C2 "{render(){let " NP_C3 "=`DialogCheckbox`+",
       NP_UI_REG("Yh", NP_C1) ";var  " NP_C1 "=class extends " NP_C2 "{render(){let " NP_C3 "=`DialogCheckbox`+", 1, 0 },
     { "(`#AddNonSteam_Filter_Exe_MacOS`),rFilePatterns:[`*.app`]",
