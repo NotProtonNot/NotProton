@@ -49,6 +49,8 @@ for a in arm64 x86_64; do
   step "$d/hostcheck" "$host" "$d" "$d"
   step "$d/apicheck" "$host" "$d/sample.dylib" "$d" "$d"
   step "$d/dllcheck" "$d"
+  # Some paths in this folder can be too long for Finder to move to the Trash.
+  rm -rf "$d/dllcheck-files"
   step "$d/writecheck"
   step sh plugin-host/tests/patchcheck.sh "$tool" "$d"
   step "$d/nploadcheck" "$d/npload.so" "$d"
