@@ -89,5 +89,7 @@ for f in steamtypes.h steamclientpublic.h steamnetworkingtypes.h steamuniverse.h
 done
 cp "$here/steamworks_sdk_165x/isteamnetworkingsocketsserialized.h" "$TREE/steamworks_sdk_165x/"
 patch -p1 -d "$TREE" --forward -s < "$here/serialized005.patch"
+cp "$here/steamclient_lock.c" "$TREE/"
+patch -p1 -d "$TREE" --forward -s < "$here/lock.patch"
 
 echo "==> assembled $TREE with $(echo "$authored" | LC_ALL=C grep -c .) authored files over it"

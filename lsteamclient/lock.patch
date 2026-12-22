@@ -1,0 +1,108 @@
+diff --git a/Makefile.in b/Makefile.in
+index a3239f52..12a1c495 100644
+--- a/Makefile.in
++++ b/Makefile.in
+@@ -9,6 +9,7 @@ SOURCES = \
+ 	steam_networking_manual.c \
+ 	steam_matchmaking_manual.c \
+ 	steamclient_generated.c \
++	steamclient_lock.c \
+ 	steamclient_main.c \
+ 	winISteamAppList.c \
+ 	winISteamApps.c \
+diff --git a/gen_wrapper.py b/gen_wrapper.py
+index e1b528f9..252ee6c5 100755
+--- a/gen_wrapper.py
++++ b/gen_wrapper.py
+@@ -246,6 +246,7 @@ UNIX_FUNCS = [
+     'steamclient_init_registry',
+     'steamclient_next_callback',
+     'steamclient_get_unix_buffer',
++    'steamclient_protect_code',
+     'steamclient_CreateInterface',
+     'steamclient_Steam_GetAPICallResult',
+     'steamclient_Steam_BGetCallback',
+diff --git a/steamclient_private.h b/steamclient_private.h
+index cf8cef15..a108ed2f 100644
+--- a/steamclient_private.h
++++ b/steamclient_private.h
+@@ -44,6 +44,7 @@ void *alloc_vtable(void *vtable, unsigned int method_count, const char *iface_ve
+ void *get_unix_buffer( struct u_buffer buf );
+ 
+ void init_rtti( char *base );
++void lock_steamclient(void);
+ 
+ #include "steamclient_generated.h"
+ 
+diff --git a/unix_private.h b/unix_private.h
+index 78e128bc..db3846bc 100644
+--- a/unix_private.h
++++ b/unix_private.h
+@@ -83,6 +83,8 @@ extern NTSTATUS steamclient_next_callback( void * );
+ extern NTSTATUS wow64_steamclient_next_callback( void * );
+ extern NTSTATUS steamclient_get_unix_buffer( void * );
+ extern NTSTATUS wow64_steamclient_get_unix_buffer( void * );
++extern NTSTATUS steamclient_protect_code( void * );
++extern NTSTATUS wow64_steamclient_protect_code( void * );
+ extern NTSTATUS steamclient_CreateInterface( void * );
+ extern NTSTATUS wow64_steamclient_CreateInterface( void * );
+ extern NTSTATUS steamclient_Steam_GetAPICallResult( void * );
+diff --git a/unixlib.h b/unixlib.h
+index b96e3e6f..0663f7b7 100644
+--- a/unixlib.h
++++ b/unixlib.h
+@@ -53,6 +53,22 @@ struct wow64_steamclient_get_unix_buffer_params
+     W32_PTR(void *ptr, ptr, void *); /* client-side ptr */
+ };
+ 
++struct steamclient_protect_code_params
++{
++    void *addr;
++    uint32_t size;
++    int8_t writable;
++    int8_t _ret;
++};
++
++struct wow64_steamclient_protect_code_params
++{
++    W32_PTR(void *addr, addr, void *);
++    uint32_t size;
++    int8_t writable;
++    int8_t _ret;
++};
++
+ enum callback_type
+ {
+     SOCKETS_DEBUG_OUTPUT = 1,
+diff --git a/unixlib_generated.cpp b/unixlib_generated.cpp
+index e9ccb0e3..47109252 100644
+--- a/unixlib_generated.cpp
++++ b/unixlib_generated.cpp
+@@ -12,6 +12,7 @@ extern "C" const unixlib_entry_t __wine_unix_call_funcs[] =
+     steamclient_init_registry,
+     steamclient_next_callback,
+     steamclient_get_unix_buffer,
++    steamclient_protect_code,
+     steamclient_CreateInterface,
+     steamclient_Steam_GetAPICallResult,
+     steamclient_Steam_BGetCallback,
+@@ -6573,6 +6574,7 @@ extern "C" const unixlib_entry_t __wine_unix_call_wow64_funcs[] =
+     wow64_steamclient_init_registry,
+     wow64_steamclient_next_callback,
+     wow64_steamclient_get_unix_buffer,
++    wow64_steamclient_protect_code,
+     wow64_steamclient_CreateInterface,
+     wow64_steamclient_Steam_GetAPICallResult,
+     wow64_steamclient_Steam_BGetCallback,
+diff --git a/unixlib_generated.h b/unixlib_generated.h
+index 9c5cdb5e..fdf46df6 100644
+--- a/unixlib_generated.h
++++ b/unixlib_generated.h
+@@ -102005,6 +102005,7 @@ enum unix_funcs
+     unix_steamclient_init_registry,
+     unix_steamclient_next_callback,
+     unix_steamclient_get_unix_buffer,
++    unix_steamclient_protect_code,
+     unix_steamclient_CreateInterface,
+     unix_steamclient_Steam_GetAPICallResult,
+     unix_steamclient_Steam_BGetCallback,

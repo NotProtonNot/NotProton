@@ -9,6 +9,8 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <dlfcn.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #include <unordered_map>
 #include <vector>
 
@@ -903,6 +905,21 @@ static NTSTATUS steamclient_get_unix_buffer( Params *params, bool wow64 )
 }
 
 template< typename Params >
+static NTSTATUS steamclient_protect_code( Params *params, bool wow64 )
+{
+#ifdef __aarch64__
+    params->_ret = 0;
+#else
+    uintptr_t mask = getpagesize() - 1, start = (uintptr_t)(void *)params->addr;
+    uintptr_t end = (start + params->size + mask) & ~mask;
+
+    start &= ~mask;
+    params->_ret = !mprotect( (void *)start, end - start, PROT_READ | (params->writable ? PROT_WRITE : 0) );
+#endif
+    return 0;
+}
+
+template< typename Params >
 static NTSTATUS steamclient_CreateInterface( Params *params, bool wow64 )
 {
     params->_ret = p_CreateInterface( params->name, params->return_code );
@@ -1371,6 +1388,7 @@ STEAMCLIENT_UNIX_FUNC( steamclient_init )
 STEAMCLIENT_UNIX_FUNC( steamclient_init_registry )
 STEAMCLIENT_UNIX_FUNC( steamclient_next_callback )
 STEAMCLIENT_UNIX_FUNC( steamclient_get_unix_buffer )
+STEAMCLIENT_UNIX_FUNC( steamclient_protect_code )
 STEAMCLIENT_UNIX_FUNC( steamclient_CreateInterface )
 STEAMCLIENT_UNIX_FUNC( steamclient_Steam_GetAPICallResult )
 STEAMCLIENT_UNIX_FUNC( steamclient_Steam_BGetCallback )

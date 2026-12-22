@@ -398,6 +398,9 @@ void *CDECL CreateInterface(const char *name, int *return_code)
 
     TRACE("name: %s, return_code: %p\n", name, return_code);
     if (!load_steamclient()) return NULL;
+    EnterCriticalSection( &steamclient_cs );
+    lock_steamclient();
+    LeaveCriticalSection( &steamclient_cs );
     if (STEAMCLIENT_CALL( steamclient_CreateInterface, &params )) return NULL;
     return create_win_interface( name, params._ret );
 }
