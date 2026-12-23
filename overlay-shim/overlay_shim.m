@@ -1040,6 +1040,34 @@ static void hook_send_event(id app, SEL selector, id event)
 	next_send_event(app, selector, event);
 }
 
+typedef void (^mouse_moved)(id, float, float);
+static void (*next_set_mouse_moved)(id, SEL, mouse_moved);
+
+static void hook_set_mouse_moved(id input, SEL selector, mouse_moved handler)
+{
+	next_set_mouse_moved(input, selector, handler == nil ? nil : ^(id source, float x, float y) {
+		if (!__atomic_load_n(&overlay_active, __ATOMIC_RELAXED))
+			handler(source, x, y);
+	});
+}
+
+static void hook_raw_mouse(void)
+{
+	typedef id (*get_fn)(id, SEL);
+
+	int hooked = interpose(objc_getClass("GCMouseInput"), "setMouseMovedHandler:",
+	                       (IMP)hook_set_mouse_moved, (IMP *)&next_set_mouse_moved);
+	shim_log("overlay_shim hook_raw_mouse: %s\n", hooked ? "hooked" : "missed");
+	if (!hooked)
+		return;
+
+	for (id mouse in ((get_fn)objc_msgSend)(objc_getClass("GCMouse"), sel_registerName("mice"))) {
+		id input = ((get_fn)objc_msgSend)(mouse, sel_registerName("mouseInput"));
+		id handler = ((get_fn)objc_msgSend)(input, sel_registerName("mouseMovedHandler"));
+		((void (*)(id, SEL, id))objc_msgSend)(input, sel_registerName("setMouseMovedHandler:"), handler);
+	}
+}
+
 // Called by lsteamclient on GameOverlayActivated_t,
 __attribute__((visibility("default"))) void np_overlay_shim_set_active(int active)
 {
@@ -1050,6 +1078,7 @@ __attribute__((visibility("default"))) void np_overlay_shim_set_active(int activ
 		                       (IMP)hook_send_event, (IMP *)&next_send_event);
 		shim_log("overlay_shim np_overlay_shim_set_active: sendEvent=%s\n",
 		        hooked ? "hooked" : "missed");
+		dispatch_async(dispatch_get_main_queue(), ^{ hook_raw_mouse(); });
 	});
 
 	__atomic_store_n(&overlay_active, active != 0, __ATOMIC_RELAXED);

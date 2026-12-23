@@ -1280,6 +1280,8 @@ static void shortcut_exe_cases(void) {
     int32_t empty = NODE_NONE;
     memcpy(other + TEST_SHORTCUTS_OFF + 0x38, &empty, sizeof(empty));
     check(!np_usershortcuts_runs_exe(other, world_appid[0]), "an empty tree has no shortcuts");
+    memset(other + TEST_SHORTCUTS_OFF + g_layout.nodes, 0, sizeof(uintptr_t));
+    check(!np_usershortcuts_runs_exe(other, world_appid[0]), "a list that is not loaded yet has no shortcuts");
     free(other);
 
     free_world(&w);

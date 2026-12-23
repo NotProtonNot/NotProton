@@ -165,8 +165,8 @@ static const uint8_t *user_shortcuts(const void *user) {
         off = find_shortcuts_off((uintptr_t)user);
         if (!off) {
             atomic_store(&g_scan_missed, (uintptr_t)user);
-            NP_ERR("np_usershortcuts_runs_exe: no CUserShortcuts within 0x%x of CUser %p; "
-                   "Windows shortcuts keep no default tool", USER_SCAN_SPAN, user);
+            NP_ERR("np_usershortcuts_runs_exe: no CUserShortcuts within 0x%x of CUser %p",
+                   USER_SCAN_SPAN, user);
             return NULL;
         }
         atomic_store(&g_shortcuts_off, off);
@@ -178,33 +178,18 @@ static const uint8_t *user_shortcuts(const void *user) {
     return shortcuts;
 }
 
-static void bad_table(const char *what, uint64_t v) {
-    static const char once = 0;
-    if (np_log_first_hit(&once, 0))
-        NP_ERR("np_usershortcuts_runs_exe: %s 0x%llx is not one this reads; "
-               "Windows shortcuts keep no default tool", what, (unsigned long long)v);
-}
-
 static const uint8_t *find_shortcut(const uint8_t *shortcuts, uint32_t appid) {
     const uint8_t *nodes = *(const uint8_t *const *)(shortcuts + g_layout.nodes);
-    if (!np_plausible_ptr((uint64_t)(uintptr_t)nodes)) {
-        bad_table("node array", (uint64_t)(uintptr_t)nodes);
-        return NULL;
-    }
+    if (!np_plausible_ptr((uint64_t)(uintptr_t)nodes)) return NULL;
 
     int32_t i = *(const int32_t *)(shortcuts + g_layout.root);
     for (int depth = 0; i != NODE_NONE; depth++) {
-        if (i < 0 || depth == TREE_DEPTH_MAX) {
-            bad_table("node index", (uint32_t)i);
-            return NULL;
-        }
+        if (i < 0 || depth == TREE_DEPTH_MAX) return NULL;
         const uint8_t *node = nodes + (size_t)i * g_layout.stride;
         uint32_t key = *(const uint32_t *)(node + g_layout.key);
         if (key == appid) {
             uint64_t shortcut = *(const uint64_t *)(node + g_layout.value);
-            if (np_plausible_ptr(shortcut)) return (const uint8_t *)(uintptr_t)shortcut;
-            bad_table("shortcut", shortcut);
-            return NULL;
+            return np_plausible_ptr(shortcut) ? (const uint8_t *)(uintptr_t)shortcut : NULL;
         }
         i = *(const int32_t *)(node + (key > appid ? NODE_LEFT_OFF : NODE_RIGHT_OFF));
     }
@@ -225,10 +210,7 @@ const char *np_usershortcuts_exe(const void *user, uint32_t appid) {
 
     const char *exe = *(const char *const *)(shortcut + g_layout.exe);
     if (!exe) return NULL;
-    if (!np_plausible_addr((uint64_t)(uintptr_t)exe)) {
-        bad_table("exe string", (uint64_t)(uintptr_t)exe);
-        return NULL;
-    }
+    if (!np_plausible_addr((uint64_t)(uintptr_t)exe)) return NULL;
     return *exe ? exe : NULL;
 }
 
