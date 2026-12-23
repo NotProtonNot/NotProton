@@ -78,6 +78,18 @@ FEX41428_PATCHED_X86_64=fb2b3634a945717d02e2eaad5836ba956f9217c27378879dfe0e1469
 FEX41428_PATCHED_I386=6c9b3e4f15238ba7d27e9829b39762f1f9e444058728dadcf4365b14dbd0b525
 FEX41428_PATCHED_AARCH64=76c234e0100321ef59907db42b0dc3eae9c2dc440144d42222d888c1bdc05481
 
+ROSETTA41531_CLEAN_X86_64=653958c986f8e7202880504a263899614a22f2443d17ee420370ff15247fe272
+ROSETTA41531_CLEAN_I386=12d6ef023fa109fba6fa7ee3c484ed0f1dead6d0512f0bc05e5ca7cf45570939
+ROSETTA41531_PATCHED_X86_64=65d9f054e3b913bfb5b4da2dc685ee4d4f32d62be3166e45b142e64fb3089d41
+ROSETTA41531_PATCHED_I386=023cf9de484a004467e87436ccd4925e1210cbfcb4801e922b355635a243d9cf
+
+FEX41531_CLEAN_X86_64=653958c986f8e7202880504a263899614a22f2443d17ee420370ff15247fe272
+FEX41531_CLEAN_I386=583a73b3d3b03feb2b1a6eaf408f3bd17f49a6b0203102ce00e472a6c1bb057d
+FEX41531_CLEAN_AARCH64=3768ab76a2296f2eb62ce857c2ec6251e3bee06829078733fecb7b297b91e23f
+FEX41531_PATCHED_X86_64=65d9f054e3b913bfb5b4da2dc685ee4d4f32d62be3166e45b142e64fb3089d41
+FEX41531_PATCHED_I386=3b4f4deb6d46e3ac484dcd93ec0711b37f9717c0cefde4455650aab6fc60ac05
+FEX41531_PATCHED_AARCH64=0494535d26c877175f92e3b671a06a0b817a32d08b4b2b67d9db4dc53f7f3db0
+
 install=0
 [ "${1:-}" = "--install" ] && install=1
 
@@ -98,6 +110,7 @@ flavor_of() {
             "$FEX41073_CLEAN_AARCH64") echo fex-41073; return 0 ;;
             "$FEX41303_CLEAN_AARCH64") echo fex-41303; return 0 ;;
             "$FEX41428_CLEAN_AARCH64") echo fex-41428; return 0 ;;
+            "$FEX41531_CLEAN_AARCH64") echo fex-41531; return 0 ;;
         esac
     done
     for cand in "$CX_ROOT/lib/wine/x86_64-windows/ntdll.dll.notproton-orig" \
@@ -109,11 +122,12 @@ flavor_of() {
             "$ROSETTA41073_CLEAN_X86_64") echo rosetta-41073; return 0 ;;
             "$ROSETTA41303_CLEAN_X86_64") echo rosetta-41303; return 0 ;;
             "$ROSETTA41428_CLEAN_X86_64") echo rosetta-41428; return 0 ;;
+            "$ROSETTA41531_CLEAN_X86_64") echo rosetta-41531; return 0 ;;
             "$CX26_CLEAN_X86_64")         echo cx26; return 0 ;;
         esac
     done
     die "no ntdll under $CX_ROOT/lib/wine matches a pinned build
-       pass FLAVOR=rosetta, rosetta-41069, rosetta-41073, rosetta-41303, rosetta-41428, cx26, fex, fex-41069, fex-41073, fex-41303 or fex-41428 to choose the pins anyway"
+       pass FLAVOR=rosetta, rosetta-41069, rosetta-41073, rosetta-41303, rosetta-41428, rosetta-41531, cx26, fex, fex-41069, fex-41073, fex-41303, fex-41428 or fex-41531 to choose the pins anyway"
 }
 
 if [ -z "${FLAVOR:-}" ]; then
@@ -126,6 +140,7 @@ case "$FLAVOR" in
     rosetta-41073) tools="x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc"; BUILD=27.0.0.41073 ;;
     rosetta-41303) tools="x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc"; BUILD=27.0.0.41303 ;;
     rosetta-41428) tools="x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc"; BUILD=27.0.0.41428 ;;
+    rosetta-41531) tools="x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc"; BUILD=27.0.0.41531 ;;
     cx26)          tools="x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc"; BUILD=26.3.0.39832 ;;
     fex)           tools="x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc clang ld.lld"
                    BUILD=27.0.0.40921-fex ;;
@@ -137,7 +152,9 @@ case "$FLAVOR" in
                    BUILD=27.0.0.41303-fex ;;
     fex-41428)     tools="x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc clang ld.lld"
                    BUILD=27.0.0.41428-fex ;;
-    *)             die "unknown flavor $FLAVOR, expected rosetta, rosetta-41069, rosetta-41073, rosetta-41303, rosetta-41428, cx26, fex, fex-41069, fex-41073, fex-41303 or fex-41428" ;;
+    fex-41531)     tools="x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc clang ld.lld"
+                   BUILD=27.0.0.41531-fex ;;
+    *)             die "unknown flavor $FLAVOR, expected rosetta, rosetta-41069, rosetta-41073, rosetta-41303, rosetta-41428, rosetta-41531, cx26, fex, fex-41069, fex-41073, fex-41303, fex-41428 or fex-41531" ;;
 esac
 
 for t in $tools; do
@@ -244,6 +261,13 @@ case "$FLAVOR" in
         patch_one i386-windows   build32.sh 41428 detour32-41428.bin \
             "$ROSETTA41428_CLEAN_I386"   "$ROSETTA41428_PATCHED_I386"
         ;;
+    rosetta-41531)
+        ARCHES="x86_64-windows i386-windows"
+        patch_one x86_64-windows build.sh   fex-41428 detour2-fex-41428.bin \
+            "$ROSETTA41531_CLEAN_X86_64" "$ROSETTA41531_PATCHED_X86_64"
+        patch_one i386-windows   build32.sh 41428 detour32-41428.bin \
+            "$ROSETTA41531_CLEAN_I386"   "$ROSETTA41531_PATCHED_I386"
+        ;;
     fex-41073)
         ARCHES="x86_64-windows i386-windows aarch64-windows"
         patch_one x86_64-windows  build.sh   fex-41073 detour2-fex-41073.bin \
@@ -270,6 +294,15 @@ case "$FLAVOR" in
             "$FEX41428_CLEAN_I386"    "$FEX41428_PATCHED_I386"
         patch_one aarch64-windows build64.sh fex-41428 detour64-fex-41428.bin \
             "$FEX41428_CLEAN_AARCH64" "$FEX41428_PATCHED_AARCH64"
+        ;;
+    fex-41531)
+        ARCHES="x86_64-windows i386-windows aarch64-windows"
+        patch_one x86_64-windows  build.sh   fex-41428 detour2-fex-41428.bin \
+            "$FEX41531_CLEAN_X86_64"  "$FEX41531_PATCHED_X86_64"
+        patch_one i386-windows    build32.sh fex-41428 detour32-fex-41428.bin \
+            "$FEX41531_CLEAN_I386"    "$FEX41531_PATCHED_I386"
+        patch_one aarch64-windows build64.sh fex-41428 detour64-fex-41428.bin \
+            "$FEX41531_CLEAN_AARCH64" "$FEX41531_PATCHED_AARCH64"
         ;;
 esac
 
