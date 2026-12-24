@@ -63,8 +63,8 @@ resolve_icon() {
     absent="$icon_root/clienticon-$meta_clienticon.absent"
     failed="$icon_root/clienticon-$meta_clienticon.failed"
     find "$icon_root" -maxdepth 1 -name 'clienticon-*'   ! -name "clienticon-$meta_clienticon.*" -delete 2>/dev/null || true
-    find "$absent" -mtime +14 -delete 2>/dev/null || true
-    find "$failed" -mmin +60 -delete 2>/dev/null || true
+    [ ! -f "$absent" ] || find "$absent" -mtime +14 -delete 2>/dev/null || true
+    [ ! -f "$failed" ] || find "$failed" -mmin +60 -delete 2>/dev/null || true
     if [ ! -s "$ico" ] && [ ! -f "$absent" ] && [ ! -f "$failed" ]; then
       url="https://shared.fastly.steamstatic.com/community_assets/images/apps/$app_id/$meta_clienticon.ico"
       code=$(curl -fsL --connect-timeout 5 --max-time 20 -w '%{http_code}' -o "$ico.new" "$url" 2>>"$log")
@@ -2477,17 +2477,6 @@ lay_out_proton_profile() {
   fi
 }
 
-controller_ids() {
-  printf '%s\n' "$1" | tr ',' '\n' | tr 'A-F' 'a-f' \
-    | sed -n 's/^[[:space:]]*0x\([0-9a-f]\{4\}\)\/0x\([0-9a-f]\{4\}\)[[:space:]]*$/\1\/\2/p' \
-    | sort -u
-}
-
-ids_without() {
-  printf '%s\n' "$2" -- "$1" \
-    | awk '$0 == "--" { s = 1; next } !s { b[$0]; next } $0 != "" && !($0 in b)'
-}
-
 hidraw_lines() {
   printf '%s\n' "$2" | while read -r id; do
     [ -n "$id" ] || continue
@@ -2521,28 +2510,80 @@ plan_hidden_controllers() {
   [ -n "$STEAM_COMPAT_DATA_PATH" ] && [ ! -L "$controllers_file" ] || return 1
   owned=""
   [ ! -f "$controllers_file" ] || owned=$(sed -n '/^[0-9a-f]\{4\}\/[0-9a-f]\{4\}$/p' "$controllers_file")
-  in_registry=""
-  [ ! -f "$WINEPREFIX/system.reg" ] || in_registry=$(LC_ALL=C awk '
-    /^\[/ {
-      line = tolower($0)
-      prefix = "[system\\\\controlset001\\\\services\\\\winebus\\\\devices\\\\"
-      if (index(line, prefix) != 1) next
-      id = substr(line, length(prefix) + 1, 9)
-      if (id ~ /^[0-9a-f]{4}\/[0-9a-f]{4}$/ && substr(line, length(prefix) + 10, 1) == "]") print id
-    }' "$WINEPREFIX/system.reg" \
-    | sort -u)
-  if [ "$NOTPROTON_RAW_CONTROLLERS" != "1" ]; then
-    controllers_wanted=$(ids_without "$(controller_ids "$SDL_GAMECONTROLLER_IGNORE_DEVICES")" \
-      "$(controller_ids "$SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT")")
-    controllers_wanted=$(printf '%s\n' "$controllers_wanted" 057e/2006 057e/2007 057e/2009 | sed '/^$/d' | sort -u)
-    # Steam sends install scripts no ignore list. Keep the game's hidden controllers instead of clearing them.
-    if [ "$verb" = run ]; then
-      controllers_wanted=$(printf '%s\n' "$controllers_wanted" "$owned" | sed '/^$/d' | sort -u)
-    fi
-    controllers_wanted=$(ids_without "$controllers_wanted" "$(ids_without "$in_registry" "$owned")")
+  if [ "${reg_scanned-}" = 1 ]; then
+    in_registry="$reg_in_registry"
+  else
+    in_registry=""
+    [ ! -f "$WINEPREFIX/system.reg" ] || in_registry=$(LC_ALL=C awk '
+      /^\[/ {
+        line = tolower($0)
+        prefix = "[system\\\\controlset001\\\\services\\\\winebus\\\\devices\\\\"
+        if (index(line, prefix) != 1) next
+        id = substr(line, length(prefix) + 1, 9)
+        if (id ~ /^[0-9a-f]{4}\/[0-9a-f]{4}$/ && substr(line, length(prefix) + 10, 1) == "]") print id
+      }' "$WINEPREFIX/system.reg" \
+      | sort -u)
   fi
-  controllers_add=$(ids_without "$controllers_wanted" "$in_registry")
-  controllers_remove=$(ids_without "$owned" "$controllers_wanted")
+  ctrl_plan=$(printf 'OWN\n%s\nREG\n%s\n' "$owned" "$in_registry" | LC_ALL=C awk \
+    -v raw="$NOTPROTON_RAW_CONTROLLERS" \
+    -v verb="$verb" \
+    -v ign="$SDL_GAMECONTROLLER_IGNORE_DEVICES" \
+    -v exc="$SDL_GAMECONTROLLER_IGNORE_DEVICES_EXCEPT" '
+    function parse_sdl(s, dst,   a, n, i, t) {
+      n = split(s, a, ",")
+      for (i = 1; i <= n; i++) {
+        t = tolower(a[i])
+        gsub(/^[ \t]+|[ \t]+$/, "", t)
+        if (t ~ /^0x[0-9a-f]{4}\/0x[0-9a-f]{4}$/) {
+          dst[substr(t, 3, 4) "/" substr(t, 10, 4)] = 1
+        }
+      }
+    }
+    $0 == "OWN" { sec = 1; next }
+    $0 == "REG" { sec = 2; next }
+    $0 == "" { next }
+    sec == 1 { own[$0] = 1; next }
+    sec == 2 { reg[$0] = 1; next }
+    END {
+      if (raw != "1") {
+        parse_sdl(ign, want)
+        parse_sdl(exc, excl)
+        for (id in excl) delete want[id]
+        want["057e/2006"] = 1
+        want["057e/2007"] = 1
+        want["057e/2009"] = 1
+        if (verb == "run") {
+          for (id in own) want[id] = 1
+        }
+        for (id in reg) {
+          if (!(id in own)) delete want[id]
+        }
+      }
+      for (id in want) {
+        print "W\t" id
+        if (!(id in reg)) print "A\t" id
+      }
+      for (id in own) {
+        if (!(id in want)) print "R\t" id
+      }
+    }' | LC_ALL=C sort)
+  nl='
+'
+  controllers_wanted=""
+  controllers_add=""
+  controllers_remove=""
+  while IFS='	' read -r ck cid; do
+    case "$ck" in
+      W) controllers_wanted="${controllers_wanted:+$controllers_wanted$nl}$cid" ;;
+      A) controllers_add="${controllers_add:+$controllers_add$nl}$cid" ;;
+      R) controllers_remove="${controllers_remove:+$controllers_remove$nl}$cid" ;;
+    esac
+  done <<NP_CTRL_PLAN
+$ctrl_plan
+NP_CTRL_PLAN
+  if [ -f "$controllers_file" ] && [ -z "$controllers_add" ]; then
+    return 0
+  fi
   write_owned_controllers "$owned
 $controllers_wanted"
 }
@@ -2553,10 +2594,14 @@ plan_disable_hidraw() {
   hidraw_file="$STEAM_COMPAT_DATA_PATH/notproton-disable-hidraw"
   hidraw_value=""
   [ -n "$STEAM_COMPAT_DATA_PATH" ] && [ ! -L "$hidraw_file" ] || return 1
-  hidraw_set=""
-  [ ! -f "$WINEPREFIX/system.reg" ] || hidraw_set=$(LC_ALL=C awk '
-      /^\[/ { s = index(tolower($0), "[system\\\\controlset001\\\\services\\\\winebus]") == 1; next }
-      s && tolower($0) == "\"disablehidraw\"=dword:00000001" { print 1; exit }' "$WINEPREFIX/system.reg")
+  if [ "${reg_scanned-}" = 1 ]; then
+    hidraw_set="$reg_hidraw_set"
+  else
+    hidraw_set=""
+    [ ! -f "$WINEPREFIX/system.reg" ] || hidraw_set=$(LC_ALL=C awk '
+        /^\[/ { s = index(tolower($0), "[system\\\\controlset001\\\\services\\\\winebus]") == 1; next }
+        s && tolower($0) == "\"disablehidraw\"=dword:00000001" { print 1; exit }' "$WINEPREFIX/system.reg")
+  fi
   if [ "$NOTPROTON_DISABLE_HIDRAW" = "1" ]; then
     [ -n "$hidraw_set" ] || hidraw_value='"DisableHidraw"=dword:00000001'
   elif [ -f "$hidraw_file" ] && [ -n "$hidraw_set" ]; then
@@ -2574,9 +2619,13 @@ winebus_lines() {
 plan_logpixels() {
   dpi_value=""
   new_dpi=""
-  dpi_registry=/dev/null
-  [ ! -f "$WINEPREFIX/user.reg" ] || dpi_registry="$WINEPREFIX/user.reg"
-  read -r retina_was dpi <<EOF
+  if [ "${reg_scanned-}" = 1 ]; then
+    retina_was="$reg_retina_was"
+    dpi="${reg_user_dpi:-$reg_sys_dpi}"
+  else
+    dpi_registry=/dev/null
+    [ ! -f "$WINEPREFIX/user.reg" ] || dpi_registry="$WINEPREFIX/user.reg"
+    read -r retina_was dpi <<EOF
 $(LC_ALL=C awk '
   /^\[/ { s = 0
     line = tolower($0)
@@ -2588,10 +2637,11 @@ $(LC_ALL=C awk '
   s == 2 && $0 ~ /^"logpixels"=dword:[0-9a-f]+$/ && length($0) <= 26 { d = substr($0, 19) }
   END { print r + 0, d }' "$dpi_registry")
 EOF
-  [ -n "$dpi" ] || [ ! -f "$WINEPREFIX/system.reg" ] || dpi=$(LC_ALL=C awk '
-      /^\[/ { s = index(tolower($0), "[system\\\\controlset001\\\\hardware profiles\\\\current\\\\software\\\\fonts]") == 1; next }
-      s { $0 = tolower($0) }
-      s && $0 ~ /^"logpixels"=dword:[0-9a-f]+$/ && length($0) <= 26 { print substr($0, 19); exit }' "$WINEPREFIX/system.reg")
+    [ -n "$dpi" ] || [ ! -f "$WINEPREFIX/system.reg" ] || dpi=$(LC_ALL=C awk '
+        /^\[/ { s = index(tolower($0), "[system\\\\controlset001\\\\hardware profiles\\\\current\\\\software\\\\fonts]") == 1; next }
+        s { $0 = tolower($0) }
+        s && $0 ~ /^"logpixels"=dword:[0-9a-f]+$/ && length($0) <= 26 { print substr($0, 19); exit }' "$WINEPREFIX/system.reg")
+  fi
   dpi=$((0x${dpi:-0}))
   [ "$dpi" -gt 0 ] || dpi=96
   if [ "$NOTPROTON_RETINA" = "1" ] && [ "${NOTPROTON_RETINA_DPI-}" != 0 ]; then
@@ -2625,11 +2675,15 @@ plan_highdpi() {
   highdpi_value=""
   highdpi_want=0
   [ -n "$STEAM_COMPAT_DATA_PATH" ] && [ ! -L "$highdpi_file" ] || return 1
-  highdpi_now=""
-  [ ! -f "$WINEPREFIX/user.reg" ] || highdpi_now=$(LC_ALL=C awk '
-      /^\[/ { s = index(tolower($0), "[software\\\\microsoft\\\\windows nt\\\\currentversion\\\\appcompatflags\\\\layers]") == 1; next }
-      s { sub(/\r$/, "") }
-      s && /^@=/ { print ($0 == "@=\"~ HIGHDPIAWARE\"") ? "set" : "other"; exit }' "$WINEPREFIX/user.reg")
+  if [ "${reg_scanned-}" = 1 ]; then
+    highdpi_now="$reg_highdpi_now"
+  else
+    highdpi_now=""
+    [ ! -f "$WINEPREFIX/user.reg" ] || highdpi_now=$(LC_ALL=C awk '
+        /^\[/ { s = index(tolower($0), "[software\\\\microsoft\\\\windows nt\\\\currentversion\\\\appcompatflags\\\\layers]") == 1; next }
+        s { sub(/\r$/, "") }
+        s && /^@=/ { print ($0 == "@=\"~ HIGHDPIAWARE\"") ? "set" : "other"; exit }' "$WINEPREFIX/user.reg")
+  fi
   if highdpi_wanted; then
     highdpi_want=1
     [ -n "$highdpi_now" ] || highdpi_value='@="~ HIGHDPIAWARE"'
@@ -2702,6 +2756,104 @@ settings_already_applied() {
 }
 
 import_prefix_settings() {
+  reg_scanned=0
+  reg_in_registry=""
+  reg_hidraw_set=""
+  reg_sys_dpi=""
+  reg_retina_was=0
+  reg_retina_present=0
+  reg_retina_is_y=0
+  reg_user_dpi=""
+  reg_highdpi_now=""
+  reg_base_ok=0
+  if [ -f "$WINEPREFIX/system.reg" ]; then
+    reg_user_file=/dev/null
+    reg_has_user=0
+    if [ -f "$WINEPREFIX/user.reg" ]; then
+      reg_user_file="$WINEPREFIX/user.reg"
+      reg_has_user=1
+    fi
+    reg_scan=$(LC_ALL=C awk -v has_user="$reg_has_user" '
+      FNR == 1 { file++; s = 0 }
+      /^\[/ {
+        s = 0
+        line = tolower($0)
+        if (file == 1) {
+          pfx = "[system\\\\controlset001\\\\services\\\\winebus\\\\devices\\\\"
+          if (index(line, pfx) == 1) {
+            id = substr(line, length(pfx) + 1, 9)
+            if (id ~ /^[0-9a-f]{4}\/[0-9a-f]{4}$/ && substr(line, length(pfx) + 10, 1) == "]") dev[id] = 1
+          } else if (index(line, "[system\\\\controlset001\\\\services\\\\winebus]") == 1) s = 1
+          else if (index(line, "[system\\\\controlset001\\\\hardware profiles\\\\current\\\\software\\\\fonts]") == 1) s = 2
+          else if (index(line, "[software\\\\microsoft\\\\windows nt\\\\currentversion\\\\aedebug]") == 1) s = 3
+          else if (index(line, "[software\\\\wow6432node\\\\microsoft\\\\windows nt\\\\currentversion\\\\aedebug]") == 1) s = 4
+          else if (index(line, "[software\\\\classes\\\\steam]") == 1) s = 5
+          else if (index(line, "[software\\\\classes\\\\steam\\\\shell\\\\open\\\\command]") == 1) s = 6
+        } else {
+          if (index(line, "[software\\\\wine\\\\winedbg]") == 1) s = 11
+          else if (index(line, "[software\\\\wine\\\\mac driver]") == 1) s = 12
+          else if (index(line, "[control panel\\\\desktop]") == 1) s = 13
+          else if (index(line, "[software\\\\microsoft\\\\windows nt\\\\currentversion\\\\appcompatflags\\\\layers]") == 1) s = 14
+        }
+        next
+      }
+      !s { next }
+      {
+        sub(/\r$/, "")
+        eq = index($0, "=")
+        if (!eq) next
+        lhs = tolower(substr($0, 1, eq - 1))
+        val = substr($0, eq + 1)
+      }
+      s == 1 && lhs == "\"disablehidraw\"" && tolower(val) == "dword:00000001" { hidraw = 1 }
+      s == 2 && lhs == "\"logpixels\"" && tolower(val) ~ /^dword:[0-9a-f]+$/ && length($0) <= 26 { sys_dpi = tolower(substr(val, 7)) }
+      s == 3 && lhs == "\"auto\"" { auto64 = val }
+      s == 4 && lhs == "\"auto\"" { auto32 = val }
+      s == 5 && lhs == "\"url protocol\"" { urlp = val }
+      s == 6 && lhs == "@" { cmd = val }
+      s == 11 && lhs == "\"showcrashdialog\"" { wdbg = val }
+      s == 12 && lhs == "\"retinamode\"" {
+        ret_pres = 1
+        ret_is_y = (val == "\"y\"")
+        if (tolower(val) ~ /^"[yt1]/) ret_was = 1
+      }
+      s == 13 && lhs == "\"logpixels\"" && tolower(val) ~ /^dword:[0-9a-f]+$/ && length($0) <= 26 { user_dpi = tolower(substr(val, 7)) }
+      s == 14 && lhs == "@" && highdpi == "" { highdpi = (val == "\"~ HIGHDPIAWARE\"") ? "set" : "other" }
+      END {
+        want_cmd = "\"\\\"C:\\\\Program Files (x86)\\\\Steam\\\\steam.exe\\\" \\\"%1\\\"\""
+        base_ok = (has_user && auto64 == "\"0\"" && auto32 == "\"0\"" && urlp == "\"\"" && cmd == want_cmd && wdbg == "dword:00000000") ? 1 : 0
+        printf "S\t%s\t%d\t%d\t%d\t%s\t%s\t%s\t%d\n",
+          (hidraw ? "1" : "-"), ret_was + 0, ret_pres + 0, ret_is_y + 0,
+          (user_dpi != "" ? user_dpi : "-"), (sys_dpi != "" ? sys_dpi : "-"),
+          (highdpi != "" ? highdpi : "-"), base_ok
+        for (id in dev) printf "D\t%s\n", id
+      }
+    ' "$WINEPREFIX/system.reg" "$reg_user_file") || reg_scan=""
+    if [ -n "$reg_scan" ]; then
+      reg_scanned=1
+      nl='
+'
+      while IFS='	' read -r rk ra rb rc rd re rf rg rh; do
+        case "$rk" in
+          S)
+            [ "$ra" = - ] || reg_hidraw_set="$ra"
+            reg_retina_was="$rb"
+            reg_retina_present="$rc"
+            reg_retina_is_y="$rd"
+            [ "$re" = - ] || reg_user_dpi="$re"
+            [ "$rf" = - ] || reg_sys_dpi="$rf"
+            [ "$rg" = - ] || reg_highdpi_now="$rg"
+            reg_base_ok="$rh"
+            ;;
+          D)
+            reg_in_registry="${reg_in_registry:+$reg_in_registry$nl}$ra"
+            ;;
+        esac
+      done <<NP_REG_SCAN
+$reg_scan
+NP_REG_SCAN
+    fi
+  fi
   if [ "$NOTPROTON_RETINA" = "1" ]; then
     retina_line='"RetinaMode"="y"'
   else
@@ -2743,34 +2895,51 @@ import_prefix_settings() {
       echo "=== could not track the HIGHDPIAWARE layer, leaving it as it is ===" >> "$log" 2>&1 || true
     fi
   fi
-  settings_file=$(mktemp "$WINEPREFIX/drive_c/notproton-settings.XXXXXX" 2>/dev/null) \
-    || settings_file=""
-  if [ -z "$settings_file" ] || ! { printf '%s\r\n' \
-      'Windows Registry Editor Version 5.00' '' \
-      '[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\AeDebug]' '"Auto"="0"' '' \
-      '[HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Windows NT\CurrentVersion\AeDebug]' '"Auto"="0"' '' \
-      '[HKEY_CURRENT_USER\Software\Wine\WineDbg]' '"ShowCrashDialog"=dword:00000000' '' \
-      && video_lines && printf '%s\r\n' \
-      '[HKEY_LOCAL_MACHINE\Software\Classes\steam]' '"URL Protocol"=""' '' \
-      '[HKEY_LOCAL_MACHINE\Software\Classes\steam\shell\open\command]' \
-      '@="\"C:\\Program Files (x86)\\Steam\\steam.exe\" \"%1\""' '' \
-      && hidraw_lines add "$controllers_add" && hidraw_lines remove "$controllers_remove" \
-      && winebus_lines; } \
-      > "$settings_file" 2>/dev/null; then
-    [ -z "$settings_file" ] || rm -f "$settings_file"
-    echo "=== could not write the prefix settings, launching without them ===" >> "$log" 2>&1 || true
-    # the bridge staging still needs a built prefix
-    without_lock_fds "$WINELOADER" wineboot --init >> "$log" 2>&1 || true
-    return 0
+  fast_ok=0
+  if [ "$reg_scanned" = 1 ] && [ "$reg_base_ok" = 1 ] \
+    && [ -z "$controllers_add$controllers_remove$hidraw_value$dpi_value$highdpi_value" ] \
+    && prefix_up_to_date; then
+    if [ "$verb" != waitforexitandrun ]; then
+      fast_ok=1
+    elif [ "$NOTPROTON_RETINA" = "1" ] && [ "$reg_retina_is_y" = 1 ]; then
+      fast_ok=1
+    elif [ "$NOTPROTON_RETINA" != "1" ] && [ "$reg_retina_present" = 0 ]; then
+      fast_ok=1
+    fi
   fi
-  if settings_already_applied; then
+  if [ "$fast_ok" = 1 ]; then
     import_status=0
     echo "=== prefix settings already applied, skipped the import ===" >> "$log" 2>&1 || true
   else
-    without_lock_fds "$WINELOADER" reg import "C:\\${settings_file##*/}" >> "$log" 2>&1 \
-      && import_status=0 || import_status=$?
+    settings_file=$(mktemp "$WINEPREFIX/drive_c/notproton-settings.XXXXXX" 2>/dev/null) \
+      || settings_file=""
+    if [ -z "$settings_file" ] || ! { printf '%s\r\n' \
+        'Windows Registry Editor Version 5.00' '' \
+        '[HKEY_LOCAL_MACHINE\Software\Microsoft\Windows NT\CurrentVersion\AeDebug]' '"Auto"="0"' '' \
+        '[HKEY_LOCAL_MACHINE\Software\Wow6432Node\Microsoft\Windows NT\CurrentVersion\AeDebug]' '"Auto"="0"' '' \
+        '[HKEY_CURRENT_USER\Software\Wine\WineDbg]' '"ShowCrashDialog"=dword:00000000' '' \
+        && video_lines && printf '%s\r\n' \
+        '[HKEY_LOCAL_MACHINE\Software\Classes\steam]' '"URL Protocol"=""' '' \
+        '[HKEY_LOCAL_MACHINE\Software\Classes\steam\shell\open\command]' \
+        '@="\"C:\\Program Files (x86)\\Steam\\steam.exe\" \"%1\""' '' \
+        && hidraw_lines add "$controllers_add" && hidraw_lines remove "$controllers_remove" \
+        && winebus_lines; } \
+        > "$settings_file" 2>/dev/null; then
+      [ -z "$settings_file" ] || rm -f "$settings_file"
+      echo "=== could not write the prefix settings, launching without them ===" >> "$log" 2>&1 || true
+      # the bridge staging still needs a built prefix
+      without_lock_fds "$WINELOADER" wineboot --init >> "$log" 2>&1 || true
+      return 0
+    fi
+    if settings_already_applied; then
+      import_status=0
+      echo "=== prefix settings already applied, skipped the import ===" >> "$log" 2>&1 || true
+    else
+      without_lock_fds "$WINELOADER" reg import "C:\\${settings_file##*/}" >> "$log" 2>&1 \
+        && import_status=0 || import_status=$?
+    fi
+    rm -f "$settings_file"
   fi
-  rm -f "$settings_file"
   if [ "$import_status" -eq 0 ] && [ "$hidraw_planned" -eq 1 ] && [ "$NOTPROTON_DISABLE_HIDRAW" != "1" ]; then
     rm -f "$hidraw_file"
   fi
@@ -2795,7 +2964,9 @@ import_prefix_settings() {
     echo "=== AppCompatFlags\\Layers already has a default, leaving it as it is ===" >> "$log" 2>&1 || true
   fi
   if [ "$import_status" -eq 0 ] && [ "$controllers_planned" -eq 1 ]; then
-    write_owned_controllers "$controllers_wanted" 2>/dev/null || true
+    if [ ! -f "$controllers_file" ] || [ -n "$controllers_add$controllers_remove" ]; then
+      write_owned_controllers "$controllers_wanted" 2>/dev/null || true
+    fi
     if [ "$NOTPROTON_RAW_CONTROLLERS" = "1" ]; then
       echo "controllers: games read them directly (NOTPROTON_RAW_CONTROLLERS=1)" >> "$log" 2>&1 || true
     elif [ -n "$controllers_wanted" ]; then
@@ -3535,7 +3706,7 @@ verify_runner() {
     [ -f "$staged" ] || continue
     if [ ! -f "$live" ]; then
       echo "=== runner has no $arch ntdll, set up the runner in NotProton ===" >> "$log" 2>&1 || true
-    elif ! cmp -s "$staged" "$live"; then
+    elif ! diff -q "$staged" "$live" >/dev/null 2>&1; then
       echo "=== runner $arch ntdll is not the patched copy, set up the runner in NotProton ===" >> "$log" 2>&1 || true
     fi
   done
@@ -3555,7 +3726,7 @@ install_lsteamclient_trigger() {
   src="$bridge_src/i386-windows/lsteamclient.dll"
   dst="$WINEPREFIX/drive_c/windows/syswow64/lsteamclient.dll"
   [ -f "$src" ] && [ -d "$WINEPREFIX/drive_c/windows/syswow64" ] || return 0
-  cmp -s "$src" "$dst" && return 0
+  diff -q "$src" "$dst" >/dev/null 2>&1 && return 0
   if place_bridge_file i386-windows/lsteamclient.dll "$dst"; then
     echo "=== installed syswow64 lsteamclient trigger ===" >> "$log" 2>&1 || true
   else
@@ -3569,7 +3740,7 @@ install_legacy_steam_dll() {
   src="$bridge_src/legacycompat/Steam.dll"
   dst="$WINEPREFIX/drive_c/windows/syswow64/Steam.dll"
   [ -f "$src" ] && [ -d "$WINEPREFIX/drive_c/windows/syswow64" ] || return 0
-  cmp -s "$src" "$dst" && return 0
+  diff -q "$src" "$dst" >/dev/null 2>&1 && return 0
   if place_bridge_file legacycompat/Steam.dll "$dst"; then
     echo "=== installed legacy Steam.dll ===" >> "$log" 2>&1 || true
   else
@@ -3588,7 +3759,7 @@ install_legacycompat() {
   for f in "$src"/*; do
     [ -f "$f" ] || continue
     b=${f##*/}
-    cmp -s "$f" "$dst/$b" && continue
+    diff -q "$f" "$dst/$b" >/dev/null 2>&1 && continue
     if cp -c -f "$f" "$dst/$b" 2>> "$log"; then
       echo "=== installed legacycompat/$b ===" >> "$log" 2>&1 || true
     else
@@ -3624,7 +3795,7 @@ bridge_origin() {
     [ ! -L "$d" ] || return 0
   done
   mkdir -p "${cached%/*}" 2>/dev/null || return 0
-  if ! cmp -s "$origin" "$cached"; then
+  if ! diff -q "$origin" "$cached" >/dev/null 2>&1; then
     if ! { cp -p "$origin" "$cached.$$" && mv -f "$cached.$$" "$cached"; } 2>/dev/null; then
       rm -f "$cached.$$"
       return 0
@@ -3650,7 +3821,7 @@ if [ -d "$bridge_src" ] && [ -n "$WINEPREFIX" ]; then
     if [ "$f" = lsteamclient.so ]; then
       src="$bridge_src/${wine_unix##*/}/$f"
     fi
-    if ! cmp -s "$src" "$prefix_steam/$f"; then
+    if ! diff -q "$src" "$prefix_steam/$f" >/dev/null 2>&1; then
       bridge_matches=0
       break
     fi
@@ -3669,7 +3840,7 @@ if [ -d "$bridge_src" ] && [ -n "$WINEPREFIX" ]; then
         echo "=== bridge missing $f ===" >> "$log" 2>&1 || true
         continue
       fi
-      cmp -s "$src" "$prefix_steam/$f" && continue
+      diff -q "$src" "$prefix_steam/$f" >/dev/null 2>&1 && continue
       if ! place_bridge_file "$rel" "$prefix_steam/$f"; then
         echo "=== could not copy $rel to $prefix_steam/$f ===" >> "$log" 2>&1 || true
         unstaged=1
@@ -3691,7 +3862,7 @@ if [ -d "$bridge_src" ] && [ -n "$WINEPREFIX" ]; then
   # Needed for CEG 'platform survey'.
   mkdir -p "$WINEPREFIX/drive_c/windows/system32/config" 2>/dev/null || true
   sys32_steam="$WINEPREFIX/drive_c/windows/system32/steam.exe"
-  if [ -f "$bridge_src/steam.exe" ] && ! cmp -s "$bridge_src/steam.exe" "$sys32_steam" \
+  if [ -f "$bridge_src/steam.exe" ] && ! diff -q "$bridge_src/steam.exe" "$sys32_steam" >/dev/null 2>&1 \
     && ! place_bridge_file steam.exe "$sys32_steam"; then
     echo "=== could not copy steam.exe to $sys32_steam ===" >> "$log" 2>&1 || true
     show_alert "Steam files could not be copied" "NotProton could not copy a file into this game's prefix. Open this prefix's notproton-run.log for details."
@@ -3968,7 +4139,9 @@ install_game_runner() (
   exec 7>> "$loader_root/.lock"
   /usr/bin/lockf -s -t 30 7 || exit 1
   stamp=$(runner_stamp) || exit 1
+  runner_changed=""
   if [ "$(cat "$game_runner/.stamp" 2>/dev/null)" != "$stamp" ]; then
+    runner_changed=1
     clone="$loader_work/runner"
     mkdir -p "$clone/lib" || exit 1
     for f in "$CX_ROOT"/*; do
@@ -4000,23 +4173,29 @@ install_game_runner() (
     echo "cloned $CX_ROOT for this game" >> "$log" 2>&1 || true
   fi
   contents="$game_app/Contents"
-  if cmp -s "$runner_plist" "$contents/Info.plist" &&
-     [ "$(bundle_listing "$loader_res")" = "$(bundle_listing "$contents/Resources")" ]; then
+  if diff -q "$runner_plist" "$contents/Info.plist" >/dev/null 2>&1 &&
+     bundle_matches "$loader_res" "$contents/Resources"; then
     echo "game's wine.app already up to date" >> "$log" 2>&1 || true
   else
+    runner_changed=1
     rm -rf "$contents/Resources" || exit 1
     cp -R "$loader_res" "$contents/Resources" || exit 1
     cp "$runner_plist" "$contents/Info.plist" || exit 1
     echo "game's wine.app updated" >> "$log" 2>&1 || true
   fi
   # Editing Info.plist breaks an ad-hoc signature and macOS "helpfully" denies permissions without ever asking.
-  if /usr/bin/codesign -dv "$game_app" 2>&1 | grep -qx 'Signature=adhoc' \
-    && ! /usr/bin/codesign -v "$game_app" 2>/dev/null; then
-    if /usr/bin/codesign -f -s - --preserve-metadata=entitlements,flags,runtime "$game_app" >> "$log" 2>&1; then
-      echo "game's wine.app re-signed" >> "$log" 2>&1 || true
-    else
-      echo "game's wine.app could not be re-signed" >> "$log" 2>&1 || true
+  if [ -n "$runner_changed" ] || [ ! -f "$game_runner/.signed" ]; then
+    signed_ok=1
+    if /usr/bin/codesign -dv "$game_app" 2>&1 | grep -qx 'Signature=adhoc' \
+      && ! /usr/bin/codesign -v "$game_app" 2>/dev/null; then
+      if /usr/bin/codesign -f -s - --preserve-metadata=entitlements,flags,runtime "$game_app" >> "$log" 2>&1; then
+        echo "game's wine.app re-signed" >> "$log" 2>&1 || true
+      else
+        signed_ok=""
+        echo "game's wine.app could not be re-signed" >> "$log" 2>&1 || true
+      fi
     fi
+    [ -z "$signed_ok" ] || touch "$game_runner/.signed" 2>/dev/null || true
   fi
   for b in "$loader_root"/*.app "$loader_root"/.[!.]*.app; do
     if [ "$b" != "$loader_app" ] && { [ -e "$b" ] || [ -L "$b" ]; }; then rm -rf "$b" || true; fi

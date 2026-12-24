@@ -89,9 +89,8 @@ static int record_spawn(pid_t *pid, const char *path, const posix_spawn_file_act
     return 0;
 }
 
-static void prefers(char *const envp[], const char *runtime, cpu_type_t first, cpu_type_t second,
+static void prefers(char *const envp[], cpu_type_t first, cpu_type_t second,
                     const char *what) {
-    np_rosetta_runtime = runtime;
     orig_posix_spawn   = record_spawn;
     orig_posix_spawnp  = record_spawn;
     for (int p = 0; p < 2; p++) {
@@ -243,12 +242,9 @@ int main(void) {
     np_block_entry  = NULL;
     survives(with, NULL, "nothing is ours without an insert of our own");
 
-    const char *missing = "/nonexistent/libRosettaRuntime";
-    prefers(compat_plain, missing, CPU_TYPE_ARM64, CPU_TYPE_X86_64,
-            "a compat launch is arm64 first without Rosetta");
-    prefers(compat_plain, "/bin/sh", CPU_TYPE_X86_64, CPU_TYPE_ARM64,
-            "a compat launch stays as Steam asked with Rosetta");
-    prefers(plain, missing, CPU_TYPE_X86_64, CPU_TYPE_ARM64, "other launches stay as Steam asked");
+    prefers(compat_plain, CPU_TYPE_ARM64, CPU_TYPE_X86_64,
+            "a compat launch is arm64 first");
+    prefers(plain, CPU_TYPE_X86_64, CPU_TYPE_ARM64, "other launches stay as Steam asked");
     check(np_hook_posix_spawn(NULL, "/bin/sh", NULL, NULL, NULL, compat_plain) == 0
           && np_hook_posix_spawn(NULL, "/bin/sh", NULL, NULL, NULL, NULL) == 0,
           "no attributes and no environment go through");
