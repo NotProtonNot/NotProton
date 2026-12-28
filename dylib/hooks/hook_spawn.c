@@ -259,11 +259,9 @@ static int np_hook_execve(const char *path, char *const argv[], char *const envp
     return rc;
 }
 
-static const char *np_rosetta_runtime = "/Library/Apple/usr/libexec/oah/libRosettaRuntime";
-
-// Steam asks for x86_64 first, which fails without Rosetta
+// Steam asks for x86_64 first, which fails without Rosetta and runs compat shells under Rosetta
 static void np_prefer_native(const posix_spawnattr_t *attr, const char *path) {
-    if (!attr || access(np_rosetta_runtime, F_OK) == 0)
+    if (!attr)
         return;
 
     cpu_type_t order[] = { CPU_TYPE_ARM64, CPU_TYPE_X86_64 };
