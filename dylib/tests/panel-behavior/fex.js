@@ -63,6 +63,8 @@ for (const form of Object.keys(FORMS)) {
     }
     t.ok(toggles(r).includes('DLSS') === !fex,
          `automatic ${fex ? 'hides' : 'shows'} the D3DMetal DLSS row`);
+    t.ok(r.filter(x => x.props.label === 'DLSS').length === (fex ? 0 : 1),
+         'Automatic shows only an available DLSS control');
 
     r = nodes('CX_GRAPHICS_BACKEND=d3dmetal D3DM_ENABLE_METALFX=1');
     const picked = r.find(x => x.type === 'Dropdown').props.selectedOption;
@@ -72,8 +74,14 @@ for (const form of Object.keys(FORMS)) {
          `D3DMetal ${fex ? 'hides' : 'shows'} its DLSS row`);
 
     r = nodes('CX_GRAPHICS_BACKEND=dxmt');
-    t.ok(toggles(r).includes('DLSS') && r.some(x => x.type === 'Section' &&
-         x.props.label.startsWith('MetalFX')), 'dxmt keeps its DLSS row and MetalFX');
+    const dlss = r.find(x => x.type === 'ToggleField' && x.props.label === 'DLSS');
+    t.ok(dlss?.props.description === "For supported games, also enable DLSS in the game's graphics settings." &&
+         r.some(x => x.type === 'Section' && x.props.label.startsWith('MetalFX')),
+         'DXMT shows its DLSS toggle with in-game instructions and keeps MetalFX');
+    written.length = 0;
+    dlss?.props.onChange(true);
+    t.ok(written[0]?.opts === 'DXMT_ENABLE_NVEXT=1 CX_GRAPHICS_BACKEND=dxmt %command%',
+         'the DXMT toggle enables DLSS on the selected runner');
     for (const l of ['Metal HUD', 'MSync', 'High Resolution'])
       t.ok(toggles(r).includes(l), `${l} stays`);
 

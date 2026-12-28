@@ -26,6 +26,10 @@ for (const form of Object.keys(FORMS)) {
       assert.equal(dropdowns[1].props.rgOptions[0].label, t('Off', '关闭', 'Disattivato'));
       assert.deepEqual(dropdowns[0].props.rgOptions.map(o => o.data),
         ['', 'd3dmetal', 'dxmt', 'dxvk', 'wined3d']);
+      assert.equal(nodes.find(n => n.type === 'ToggleField' && n.props.label === 'DLSS').props.description, t(
+        "For supported games, also enable DLSS in the game's graphics settings.",
+        '对于支持 DLSS 的游戏，还需在游戏的图形设置中开启 DLSS。',
+        'Nei giochi supportati, attiva DLSS anche nelle impostazioni grafiche del gioco.'));
       assert(nodes.some(n => n.props.label === t('Graphics', '图形', 'Grafica')));
       assert(nodes.some(n => n.props.label === t('Controllers', '控制器', 'Controller')));
       const raw = nodes.find(n => n.props.label === t(
