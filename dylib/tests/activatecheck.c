@@ -69,6 +69,7 @@ int main(void) {
 
     np_hooks_activate_install();
     np_activate_install_main(NULL);
+    np_hover_on = 0; // or the real pointer could change the results
     check(orig_did_become_active != NULL && np_watcher != NULL,
           "the hook installs on VGUIApplicationDelegate");
 
@@ -100,6 +101,13 @@ int main(void) {
     menu_bar_owner(workspace, nil, 0);
     become_active(delegate);
     check(handoffs == 3, "an activation after nobody owned the menu bar hands off");
+
+    np_hover_tick(np_hover_timer, NULL);
+    check(CFRunLoopTimerGetNextFireDate(np_hover_timer) > CFAbsoluteTimeGetCurrent() + 3600,
+          "the hover timer stops when another app has the menu bar");
+    menu_bar_owner(workspace, app, getpid());
+    check(CFRunLoopTimerGetNextFireDate(np_hover_timer) < CFAbsoluteTimeGetCurrent() + 1,
+          "and starts again when Steam gets it back");
 
     if (failures) {
         printf("==> activatecheck: %d check(s) failed\n", failures);

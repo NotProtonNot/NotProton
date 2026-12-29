@@ -163,6 +163,7 @@ jobs:
           make -s ownlaunch-check
           make -s spawn-live
           make -s activatecheck
+          make -s hovercheck
           make -s compatcheck
           make -s compatsvc-check
           make -s prefixstate-check
