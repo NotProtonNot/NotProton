@@ -125,4 +125,11 @@ function runner(name) {
   };
 }
 
-module.exports = { panel, walk, details, runner, expand, liveList, FORMS };
+function launchOptions(emit, globals = { document: { documentElement: { lang: 'en' } } }) {
+  const raw = execFileSync(emit, ['launch-options'], { encoding: 'utf8' }).trim();
+  const barrel = barrelFor(emit);
+  const build = new Function('R0', 'B0', 'globalThis', 'return ' + raw + ';');
+  return build(react, barrel, globals);
+}
+
+module.exports = { panel, launchOptions, walk, details, runner, expand, liveList, FORMS };

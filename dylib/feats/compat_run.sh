@@ -1378,6 +1378,37 @@ np_variant_stage_prefix() {
   done
 }
 
+# Read the prefix-local editor file as data, never as shell code. Keep a snapshot
+# for both the launcher settings and LaunchServices forwarding (last duplicate wins).
+np_game_env_text=""
+if [ "$verb" = waitforexitandrun ] && [ -n "$STEAM_COMPAT_DATA_PATH" ] \
+  && [ -f "$STEAM_COMPAT_DATA_PATH/notproton.env" ] && [ ! -L "$STEAM_COMPAT_DATA_PATH/notproton.env" ] \
+  && [ -r "$STEAM_COMPAT_DATA_PATH/notproton.env" ]; then
+  np_game_env_text=$(LC_ALL=C awk '
+    { sub(/\r$/, ""); eq = index($0, "="); if (!eq) next
+      key = substr($0, 1, eq - 1); gsub(/^[ \t]+|[ \t]+$/, "", key)
+      if (key !~ /^[A-Za-z_][A-Za-z0-9_]*$/) next
+      if (!(key in values)) keys[++count] = key
+      values[key] = substr($0, eq + 1)
+    }
+    END { for (i = 1; i <= count; i++) print keys[i] "=" values[keys[i]] }
+  ' "$STEAM_COMPAT_DATA_PATH/notproton.env")
+fi
+# Only settings consumed by this script enter its environment. Arbitrary names
+# are forwarded below without being able to overwrite shell variables like log.
+while IFS= read -r np_game_env_line; do
+  np_game_env_key=${np_game_env_line%%=*}
+  case "$np_game_env_key" in
+    NOTPROTON_GAME_CWD | NOTPROTON_FEATURE_DYLIBS | NOTPROTON_OVERLAY_SHIM | \
+    NOTPROTON_GAME_SESSION | NOTPROTON_VIRTUAL_DISPLAY | NOTPROTON_REBUILD_WINDOW | NOTPROTON_VARIANT_REBUILD) continue ;;
+    CX_GRAPHICS_BACKEND | CX_X86_EMULATOR | D3DM_* | DXMT_* | DXVK_* | FEX_* | MTL_* | ROSETTA_* | \
+    WINEDEBUG | WINEMSYNC | WINEDLLOVERRIDES | NOTPROTON_*)
+      export "${np_game_env_line?}" ;;
+  esac
+done <<NP_GAME_ENV_SETTINGS
+$np_game_env_text
+NP_GAME_ENV_SETTINGS
+
 # What this launch sets itself, which neither a plugin's env nor a NOTPROTON_ENV_ option
 # may replace. One list for both, so the two ways of setting a variable cannot differ.
 np_env_reserved() {
@@ -1421,6 +1452,20 @@ np_feat_portable() {
     [ -z "$(np_feat_first "$1" "$np_feat_pf")" ] || return 1
   done
 }
+# Portable plugins read their own settings before custom variables reach the game.
+# Look them up without exporting arbitrary names into the launcher shell.
+np_feat_env_value() {
+  if [ -n "${np_game_env_text-}" ]; then
+    while IFS= read -r np_feat_line; do
+      case "$np_feat_line" in
+        ("$1="*) np_feat_value=${np_feat_line#*=}; return ;;
+      esac
+    done <<NP_FEAT_SETTINGS
+$np_game_env_text
+NP_FEAT_SETTINGS
+  fi
+  eval "np_feat_value=\${$1-}"
+}
 np_feat_shared_on() {
   np_feat_portable "$1" || return 1
   np_feat_sh=""
@@ -1440,15 +1485,14 @@ np_feat_shared_on() {
     esac
     ! np_env_reserved "$np_feat_shn" || return 1
     np_feat_she=$(np_feat_env_expand "$np_feat_she")
-    eval "np_feat_shc=\${$np_feat_shn-}"
+    np_feat_env_value "$np_feat_shn"
     case "$np_feat_shn" in
       (*_PATH)
-        # shellcheck disable=SC2154 # eval assigns np_feat_shc above
-        case ":$np_feat_shc:" in
+        case ":$np_feat_value:" in
           (*":${np_feat_she#*=}:"*) ;;
           (*) return 1 ;;
         esac ;;
-      (*) [ "$np_feat_shc" = "${np_feat_she#*=}" ] || return 1 ;;
+      (*) [ "$np_feat_value" = "${np_feat_she#*=}" ] || return 1 ;;
     esac
     np_feat_sh=1
   done <<NP_FEAT_SHARED
@@ -1498,8 +1542,8 @@ np_feat_switched() {
       (*) return 1 ;;
     esac
     ! np_env_reserved "${1#NOTPROTON_ENV_}" || return 1
-    eval "np_feat_sv=\${${1#NOTPROTON_ENV_}-}"
-    [ -n "$np_feat_sv" ]
+    np_feat_env_value "${1#NOTPROTON_ENV_}"
+    [ -n "$np_feat_value" ]
     return
   fi
   np_feat_son=$(np_feat_first "$1" on)
@@ -4450,9 +4494,25 @@ if [ -n "$STEAM_DYLD_INSERT_LIBRARIES" ]; then
 else
   echo "=== client staged no overlay renderer, overlay disabled ===" >> "$log" 2>&1 || true
 fi
+np_game_env_pairs=""
+# Forward custom names without touching Steam launch options or the game argv.
+# Launcher-owned paths stay authoritative. Known settings were applied before
+# defaults above and are forwarded by the normal, runner-aware environment below.
+while IFS= read -r np_game_env_line; do
+  np_game_env_key=${np_game_env_line%%=*}
+  case "$np_game_env_key" in
+    '' | CX_GRAPHICS_BACKEND | CX_X86_EMULATOR | D3DM_* | DXMT_* | DXVK_* | FEX_* | MTL_* | ROSETTA_* | \
+    WINEDEBUG | WINEMSYNC | WINEDLLOVERRIDES | NOTPROTON_*) continue ;;
+  esac
+  np_env_reserved "$np_game_env_key" && continue
+  np_game_env_pairs="$np_game_env_line
+$np_game_env_pairs"
+done <<NP_GAME_ENV_FORWARD
+$np_game_env_text
+NP_GAME_ENV_FORWARD
+
 # Anything this script does not know by name. A launch option NOTPROTON_ENV_FOO=bar gives
-# the game FOO=bar, which is the only per-game way to set one, and Wine and the graphics
-# layers take far more than the prefixes above.
+# the game FOO=bar. Wine and the graphics layers take far more than the prefixes above.
 np_env_passed=$(env | LC_ALL=C sed -nE 's/^NOTPROTON_ENV_([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' \
   | LC_ALL=C sort)
 np_env_names=""
@@ -4529,6 +4589,11 @@ if [ -n "$game_runner" ]; then
   (unset WINEDLLPATH WINELOADER
    set -- "$game_app/Contents/MacOS/wine" "$shim_exe" "$@"
    [ -z "$user_dllpath" ] || set -- "WINEDLLPATH=$user_dllpath" "$@"
+   while IFS= read -r np_game_env_line; do
+     [ -z "$np_game_env_line" ] || set -- "$np_game_env_line" "$@"
+   done <<NP_GAME_ENV_FORWARD
+$np_game_env_pairs
+NP_GAME_ENV_FORWARD
    while IFS= read -r np_feat_pair; do
      [ -z "$np_feat_pair" ] || set -- "$np_feat_pair" "$@"
    done <<NP_FEAT_PAIRS
@@ -4547,6 +4612,11 @@ NP_FEAT_PAIRS
     > "$loader_root/notproton-wine.log" 2>&1 &
 else
   set -- --args "$shim_exe" "$@"
+  while IFS= read -r np_game_env_line; do
+    [ -z "$np_game_env_line" ] || set -- --env "$np_game_env_line" "$@"
+  done <<NP_GAME_ENV_FORWARD
+$np_game_env_pairs
+NP_GAME_ENV_FORWARD
   # Prepended first so they end up last among the --env args since open keeps the last of a repeated name.
   while IFS= read -r np_feat_env; do
     [ -n "$np_feat_env" ] && set -- --env "$np_feat_env" "$@"

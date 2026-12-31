@@ -1,5 +1,6 @@
 // Enables Steam Play in the UI/enables the Compatibility tab in game properties
 #include "webpatch.h"
+#include "webpatch_gameenv.h"
 #include "compatsvc.h"
 #include "../util/buildid.h"
 #include "conf.h"
@@ -1716,12 +1717,17 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 
 #define NP_CX_PICK \
     "(t,n)=>{const o=t.strLaunchOptions||\"\",mac=(globalThis.MSCXLive?.m||[]).indexOf(n)>=0;" \
-    "if(!mac&&" NP_FEX_TOOLS ".indexOf(n)<0||/[<>\\n]|\\$'/.test(o))return;" \
+    "if(!mac&&" NP_FEX_TOOLS ".indexOf(n)<0)return;" \
+    "const dm=!!(" NP_CX_BUILDS ".find(x=>x.id===n)||{}).dm," \
+    "drop=(k,v)=>k===\"ROSETTA_ADVERTISE_AVX\"||!dm&&(/^D3DM_[A-Z0-9_]*$/.test(k)" \
+    "||k===\"CX_GRAPHICS_BACKEND\"&&v===\"d3dmetal\");" \
+    "if(!mac&&typeof globalThis.MSCXRoute===\"function\"&&typeof globalThis.MSCXSpecifyRoute===\"function\")" \
+    NP_ENV_STORE_INIT ".setPairs(t.unAppID,m=>[...m].filter(([k,v])=>drop(k,v)).map(([k])=>[k,\"\"]));" \
+    "if(/[<>\\n]|\\$'/.test(o))return;" \
     "const L=MSCXLaunch(o,t.unAppID),F=globalThis.MSCXLive?.f||[]," \
     "fl=(" NP_TOOL_FLAVORS ".find(x=>x[0]===n)||[0,\"\"])[1]," \
     "fr=p=>\"*\"===p.slice(-1)?n.startsWith(p.slice(0,-1))||!!fl&&fl.startsWith(p.slice(0,-1)):p===n||p===fl," \
     "cw=(f,d=0)=>f&&f.cw||f&&f.dep&&d<32&&cw(F.find(x=>x.k===f.dep),d+1)||[\"rosetta\",\"fex\"]," \
-    "dm=!!(" NP_CX_BUILDS ".find(x=>x.id===n)||{}).dm," \
     "M=new Map,gt=k=>M.has(k)?M.get(k):L.g(k)," \
     "sp=v=>v.split(" NP_PATH_SPLIT "),put=(k,x)=>{const c=sp(gt(k)).filter(y=>y&&y!==x);c.push(x);M.set(k,c.join(\":\"))};" \
     "mac&&F.forEach(f=>{if(f.rn||!cw(f).some(fr))return;const v=L.g(f.k);if(!v)return;" \
@@ -1732,8 +1738,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "const ks=L.k.filter(k=>mac?/^(NOTPROTON_(?!PLUGIN_LIBS$)\\w+|CX_GRAPHICS_BACKEND|MTL_HUD_ENABLED|D3DM_ENABLE_METALFX" \
     "|DXMT_ENABLE_NVEXT|ROSETTA_ADVERTISE_AVX|WINEMSYNC|DXMT_METALFX_SPATIAL_SWAPCHAIN|DXMT_CONFIG" \
     "|FEX_X87REDUCEDPRECISION|CX_X86_EMULATOR)$/.test(k)&&!F.some(f=>f.k===k&&" NP_CX_DEFAULT_ON "(f,2,t.unAppID)&&L.g(k)===(f.off||\"0\"))" \
-    ":k===\"ROSETTA_ADVERTISE_AVX\"||!dm&&(/^D3DM_[A-Z0-9_]*$/.test(k)" \
-    "||k===\"CX_GRAPHICS_BACKEND\"&&L.g(k)===\"d3dmetal\"));" \
+    ":drop(k,L.g(k)));" \
     "(ks.length||M.size)&&L.s(ks.map(k=>[k,\"\"]).concat([...M]),mac?1:0)}"
 
 // The picker refetches after the client's state notification, by which point the mapping
@@ -2336,10 +2341,26 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "const t=np.details,o=t.strLaunchOptions||\"\",tc=globalThis.MSCXActive?.get(t.unAppID)?" "?(t.strCompatToolName||\"\")," \
     "tn=tc||\"" NP_FALLBACK_TOOL "\"," \
     "fex=" NP_FEX_TOOLS ".indexOf(tn)>=0,ot=" NP_OUR_TOOLS ".find(x=>x[0]===tn)," \
-    "L=MSCXLaunch(o,t.unAppID),g=L.g,has=k=>L.k.includes(k)," \
+    "ours=tn===\"" NP_FALLBACK_TOOL "\"||!!ot," \
+    "useEnv=ours&&!" NP_TOOL_FLAVORS ".some(x=>x[0]===tn&&x[1]===\"native\")" \
+    "&&typeof globalThis.MSCXRoute===\"function\"&&typeof globalThis.MSCXSpecifyRoute===\"function\"," \
+    "S=useEnv?" NP_ENV_STORE_INIT ":null," \
+    "use=globalThis.MSCXUseState,eff=globalThis.MSCXUseEffect," \
+    "[,bump]=typeof use==\"function\"?use(0):[0,()=>{}];" \
+    "typeof eff==\"function\"&&eff(()=>S?S.subscribe(t.unAppID,()=>bump(x=>x+1)):undefined,[t.unAppID,useEnv]);" \
+    "const em=S?S.getMap(t.unAppID):null," \
+    "L=MSCXLaunch(o,t.unAppID),g=k=>em&&em.has(k)?em.get(k):L.g(k)," \
+    "has=k=>(em&&em.has(k))||L.k.includes(k)," \
+    /* Only retire a legacy assignment once its replacement has reached disk. */ \
+    "set=async(ps,we)=>{if(!S)return L.s(ps,we);" \
+    "if(!await S.setPairs(t.unAppID,ps))return;" \
+    "const now=globalThis.appDetailsStore?.GetAppDetails?.(t.unAppID)?.strLaunchOptions??o," \
+    "cur=now===o?L:MSCXLaunch(now,t.unAppID)," \
+    "rm=ps.filter(([k])=>L.k.includes(k)&&cur.k.includes(k)&&cur.g(k)===L.g(k)).map(([k])=>[k,\"\"]);" \
+    "if(rm.length)cur.s(rm)}," \
     "bd=" NP_CX_BUILDS ".find(x=>x.id===tn)" \
     "||ot&&" NP_CX_BUILDS ".find(x=>x.build===ot[1]&&x.runner===(fex?\"fex\":\"rosetta\"))||{}," \
-    "lost=globalThis.MSCXDefaultsLost,DF=lost||!(tn===\"" NP_FALLBACK_TOOL "\"||ot)?{}:" \
+    "lost=globalThis.MSCXDefaultsLost,DF=lost||!ours?{}:" \
     "bd.override||" NP_CX_DEFAULTS "[fex?\"fex\":\"rosetta\"]||{}," \
     "fk=" NP_CX_FACTOR_ENTRY ",fpk=" NP_CX_FPS_ENTRY "," \
     "own=g(\"DXMT_CONFIG\").split(\";\").filter(e=>e.trim())," \
@@ -2348,8 +2369,9 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "G=k=>\"DXMT_CONFIG\"===k?mergedDxmt:has(k)?g(k):DF[k]||\"\";" \
     "if(!tc&&(t.unAppID<2147483648?(t.vecPlatforms||[]).indexOf(\"osx\")>=0" \
     ":!/\\.exe\"?$/i.test(t.strShortcutExe||\"\")))return null;" \
-    "return MSCXPanel({fex,d3dm:!fex||!!bd.dm,xa:fex&&!!bd.xa,get:G,saved:g,set:L.s,clearUnused:1,dev:1,tool:tn,app:t.unAppID," \
-    "ours:tn===\"" NP_FALLBACK_TOOL "\"||!!ot,pd:1," \
+    "return MSCXPanel({fex,d3dm:!fex||!!bd.dm,xa:fex&&!!bd.xa,get:G,saved:g,set,clearUnused:1,dev:1,tool:tn,app:t.unAppID," \
+    "ours,pd:1,foot:S&&S.getEntry(t.unAppID).error&&(0," RT ".jsx)(\"div\",{role:\"alert\"," \
+    "children:S.getEntry(t.unAppID).error+\" Check Launch Options in General.\"},\"env-error\")," \
     "dflt:lost?null:k=>DF[k],target:(" NP_CX_TARGET ")(o,t.unAppID,t.strInstallFolder||\"\"),head:" \
     "typeof MSCXPrefixRow==\"function\"&&(0," RT ".jsx)(\"div\",{className:\"MSCXRow\",ref:e=>e&&MSCXPrefixRow(e,t.unAppID)},\"npstate\")" \
     "})}"
@@ -2488,8 +2510,12 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "const on=(o,k,v)=>{const c=o.search(/%command%/i);return(c<0?o:o.slice(0,c)).split(/\\s+/)" \
     ".some(w=>w===k+\"=\"+v||w===k+\"='\"+v+\"'\"||w===k+'=\"'+v+'\"')};" \
     "const pick=id=>id<2**31||typeof globalThis.MSCXRoute!==\"function\"?Promise.resolve(null):" \
-    "Promise.all([det(id),globalThis.MSCXRoute(\"NotProton.PluginLaunch#1\",id)]).then(([d,j])=>{" \
-    "const o=d?.strLaunchOptions||\"\",es=d?JSON.parse(j||\"[]\").filter(e=>on(o,e.k,e.on)):[];" \
+    "Promise.all([det(id),globalThis.MSCXRoute(\"NotProton.PluginLaunch#1\",id)]).then(async([d,j])=>{" \
+    "const rows=JSON.parse(j||\"[]\");if(!d||!rows.length)return null;" \
+    "const o=d.strLaunchOptions||\"\",m=new Map;" \
+    "try{const raw=await globalThis.MSCXRoute(\"NotProton.GetGameEnvironment#1\",id);" \
+    "for(const l of raw.split(/\\r?\\n/)){const p=/^[ \\t]*([A-Za-z_]\\w*)[ \\t]*=(.*)$/.exec(l);if(p)m.set(p[1],p[2])}}catch{}" \
+    "const es=rows.filter(e=>m.has(e.k)?m.get(e.k)===e.on:on(o,e.k,e.on));" \
     "return es.length?es:null}).catch(e=>(console.error(\"NotProton: no plugin launch choices\",e),null));" \
     "const tr=" NP_WEB_TR "," \
     "list=es=>es.map((e,i)=>({nIndex:i,strDescription:tr(e.tr)||e.l,strGameName:\"\",eType:0}));" \
@@ -2750,6 +2776,20 @@ static const np_gate_t g_gates_selecttool_ui[] = {
     NP_WINDOWS(APP) "?!1:" MAC "?" \
     APP ".is_available_on_current_platform&&!" APP ".most_available_per_client_data?.is_invalid_os_type:"
 #define NP_MAC_CHECK(OS, APP) NP_MAC_CHECK_ON("(0," OS ".Pr)()", APP)
+// Keep a stable component across React renders. MSCXLaunchOptions belongs to Steam's picker.
+#define NP_LAUNCH_EDITOR(RT) "(globalThis.MSCXLaunchEditor||=" NP_CX_LAUNCH_OPTIONS(RT) ")"
+#define NP_GENERAL_LAUNCH(DIV, CLASS, DESCRIPTION) \
+    "{label:" NP_GAP "#AppProperties_LaunchOptionsSection" NP_GAP ",children:[(0," NP_C1 ".jsx)(" NP_C2 \
+    ",{details:" NP_C3 "}),(0," NP_C1 ".jsx)(" DIV ",{id:" NP_C7 ",className:" CLASS ",children:" DESCRIPTION \
+    "}),(0," NP_C1 ".jsx)(" NP_C8 ",{\"aria-labelledby\":" NP_C9 ",\"aria-describedby\":" NP_C7 \
+    ",spellCheck:!1,value:" NP_C3 ".strLaunchOptions,setValue:" NP_C10 "=>SteamClient.Apps.SetAppLaunchOptions(" \
+    NP_C3 ".unAppID," NP_C10 ")})]}"
+#define NP_GENERAL_EDITOR \
+    "{children:[(0," NP_C1 ".jsx)(" NP_LAUNCH_EDITOR(NP_C1) ",{title:" NP_GAP "#AppProperties_LaunchOptionsSection" \
+    NP_GAP ",appId:" NP_C3 ".unAppID,value:" NP_C3 ".strLaunchOptions,setValue:" NP_C10 \
+    "=>SteamClient.Apps.SetAppLaunchOptions(" NP_C3 ".unAppID," NP_C10 "),extra:(0," NP_C1 \
+    ".jsx)(" NP_C2 ",{details:" NP_C3 "})})]}"
+
 // .exe shortcuts = Windows
 #define NP_RUNS_EXE "window.__NOTPROTON_RUNS_EXE__"
 #define NP_RUNS_EXE_JS \
@@ -2805,11 +2845,18 @@ static const np_gate_t g_fixes[] = {
       NP_UI_REG("DefaultLaunchOption", "(d=>" NP_C6 ".createElement(" NP_C1 ",{details:d}))")
       ";function  " NP_C1 "(" NP_C2 "){" NP_GAP "{details:" NP_C3 "}=" NP_C2 ",[" NP_C4 "," NP_C5 "]="
       NP_C6 ".useState()," NP_GAP "(" NP_C3 ".unAppID," NP_C4 "),", 1, 0 },
-    { ",value:" NP_C1 ".strLaunchOptions,setValue:" NP_C2 "=>SteamClient.Apps.SetShortcutLaunchOptions("
-      NP_C3 "," NP_C2 "),title:" NP_GAP "#AppProperties_LaunchOptionsSection" NP_GAP "}),",
-      ",value: " NP_C1 ".strLaunchOptions,setValue:" NP_C2 "=>SteamClient.Apps.SetShortcutLaunchOptions("
-      NP_C3 "," NP_C2 "),title:" NP_GAP "#AppProperties_LaunchOptionsSection" NP_GAP
-      "}),globalThis.MSCXUI?.DefaultLaunchOption?.(" NP_C1 ")??null,", 1, 0 },
+    // Keep Steam's default-launch selector and localized title on both General pages.
+    { NP_GENERAL_LAUNCH("\"div\"", "(0," NP_C4 ".A)(" NP_C5 "().Detail)",
+                        "(0," NP_C6 ".we)(\"#AppProperties_LaunchOptionsDescription\")"),
+      NP_GENERAL_EDITOR, 1, 0 },
+    { NP_GENERAL_LAUNCH("`div`", NP_C4 "(" NP_C5 ")", NP_C6 "(`#AppProperties_LaunchOptionsDescription`)"),
+      NP_GENERAL_EDITOR, 1, 0 },
+    { "(0," NP_C1 ".jsx)(" NP_C2 ",{className:" NP_GAP ",spellCheck:!1,value:" NP_C3
+      ".strLaunchOptions,setValue:" NP_C4 "=>SteamClient.Apps.SetShortcutLaunchOptions(" NP_C5 "," NP_C4
+      "),title:" NP_GAP "}),",
+      "(0," NP_C1 ".jsx)(" NP_LAUNCH_EDITOR(NP_C1) ",{className:" NP_GAP ",appId:" NP_C3
+      ".unAppID,value:" NP_C3 ".strLaunchOptions,setValue:" NP_C4 "=>SteamClient.Apps.SetShortcutLaunchOptions("
+      NP_C5 "," NP_C4 "),title:" NP_GAP ",extra:globalThis.MSCXUI?.DefaultLaunchOption?.(" NP_C3 ")??null,}),", 1, 0 },
     { "(\"small_mode\")," NP_C1 "=!" NP_C2 "||" NP_C3 "," NP_C4 "=" NP_C1 "," NP_C5 "=200,",
       "(\"small_mode\")," NP_C1 "=!" NP_C2 "||" NP_C3 "," NP_C4 "=!!0," NP_C5 "=200,", 1, 0 },
     { "function " NP_C1 "(" NP_C2 "){let{label:" NP_C3 ",className:" NP_C4 ",children:" NP_C5 ",..." NP_C6
