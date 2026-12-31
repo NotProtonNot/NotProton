@@ -1893,6 +1893,17 @@ else
 fi
 export WINELOADER WINESERVER
 
+# Only game launches using the private runner can share a Dock icon.
+unset NOTPROTON_GAME_SESSION
+np_game_driver=""
+np_game_watch="$np_support/bridge/game-watch"
+if [ "$verb" = waitforexitandrun ] && [ "${NOTPROTON_SINGLE_GAME_ICON:-1}" = 1 ] \
+  && [ -x "$ownlaunch" ] && [ -x "$np_game_watch" ] \
+  && [ -f "$np_support/bridge/game-space.dylib" ] && [ -f "$wine_unix/winemac.so" ] \
+  && [ ! -L "$wine_unix" ] && [ ! -L "$wine_unix/winemac.so" ]; then
+  np_game_driver="$np_support/bridge/game-space.dylib"
+fi
+
 # CrossArch hangs with 16K pages and CrossOver can pick it based on the compat db.
 np_4k=""
 if [ "${wine_unix##*/}" = aarch64-unix ] && [ -d "$CX_ROOT/lib/apple_crossarchitecture" ] &&
@@ -3786,6 +3797,9 @@ icon_arg=""
 icon_root="$loader_root"
 if resolve_icon && cp -f "$icon_cache" "$loader_res/game.icns"; then
   icon_arg="  <key>CFBundleIconFile</key><string>game</string>"
+elif [ -n "${np_game_driver-}" ] && app_executable=$(cat "$np_support/app-executable" 2>/dev/null) \
+  && [ -n "$app_executable" ] && cp -f "${app_executable%/Contents/MacOS/*}/Contents/Resources/NotProton.icns" "$loader_res/game.icns" 2>/dev/null; then
+  icon_arg="  <key>CFBundleIconFile</key><string>game</string>"
 fi
 [ -n "$icon_arg" ] || echo "no icon resolved, launching without one" >> "$log" 2>&1 || true
 
@@ -3793,7 +3807,7 @@ game_runner=""
 display_name_xml=$game_name_xml
 localized_arg=""
 uielement_arg=""
-if [ -z "$user_dllpath" ] || [ "${wine_unix##*/}" = aarch64-unix ]; then
+if [ -z "$user_dllpath" ] || [ "${wine_unix##*/}" = aarch64-unix ] || [ -n "${np_game_driver-}" ]; then
   game_runner="$loader_root/runner"
   game_app="$game_runner/lib/wine/${wine_unix##*/}/wine.app"
   # Begone, unwanted Wine processes! Stay out of my dock!
@@ -3955,7 +3969,10 @@ install_bundle() (
   rm -rf "$loader_work" || true
 )
 runner_stamp() {
-  echo "layout 2"
+  echo "layout 4"
+  if [ -n "${np_game_driver-}" ]; then
+    stat -f '%N %i %Fm' "$np_game_driver" "$wine_unix/winemac.so" || return 1
+  fi
   if [ -d "$wine_unix/wine.app" ]; then
     set -- "$wine_unix/wine.app/Contents" "$wine_unix/wine.app/Contents/MacOS" \
       "$wine_unix/wine.app/Contents/MacOS/wine"
@@ -3983,6 +4000,15 @@ install_game_runner() (
     done
     cp -cR "$wine_unix" "$clone/lib/wine/${wine_unix##*/}" || exit 1
     clone_app="$clone/lib/wine/${wine_unix##*/}/wine.app"
+    if [ -n "${np_game_driver-}" ]; then
+      # Only the game's private clone loads the wrapper. Keep the runner and
+      # setup programs on the original Mac driver, including prefix imports.
+      driver_dir=${clone_app%/*}
+      backup="$driver_dir/winemac.notproton-original.so"
+      [ ! -L "$driver_dir" ] && [ -f "$driver_dir/winemac.so" ] && [ ! -L "$driver_dir/winemac.so" ] \
+        && [ ! -e "$backup" ] && [ ! -L "$backup" ] || exit 1
+      mv "$driver_dir/winemac.so" "$backup" && cp "$np_game_driver" "$driver_dir/winemac.so" || exit 1
+    fi
     if [ ! -d "$clone_app" ]; then
       mkdir -p "$clone_app/Contents/MacOS" || exit 1
       cp -c "$wine_unix/wine" "$clone_app/Contents/MacOS/wine" || exit 1
@@ -4510,7 +4536,25 @@ elif [ -s "$game_mode_off" ]; then
     rm -f "$game_mode_off"
   fi
 fi
-trap 'np_postexit_run "$?"' EXIT
+prepare_game_session() {
+  np_session=""
+  [ -n "${np_game_driver-}" ] && [ -x "$ownlaunch" ] && [ -x "$np_game_watch" ] \
+    && [ -f "${game_app%/*}/winemac.notproton-original.so" ] \
+    && cmp -s "$np_game_driver" "${game_app%/*}/winemac.so" || return 0
+  np_session=$(mktemp -d /tmp/np-game.XXXXXX) || np_session=""
+}
+
+# shellcheck disable=SC2329 # the trap below invokes this
+finish_game_session() {
+  if [ -n "${np_session-}" ]; then
+    rm -f "$np_session/dock" 2>/dev/null || true
+    rmdir "$np_session" 2>/dev/null || true
+  fi
+  np_postexit_run "$1"
+}
+
+np_session=""
+trap 'finish_game_session "$?"' EXIT
 if [ -n "$game_runner" ]; then
   shim="$HOME/Library/Application Support/notproton/overlay-shim.dylib"
   inserts="$STEAM_DYLD_INSERT_LIBRARIES"
@@ -4524,6 +4568,7 @@ if [ -n "$game_runner" ]; then
   else
     inserts=""
   fi
+  prepare_game_session
   np_started=$(date +%s)
   np_terminated=0
   (unset WINEDLLPATH WINELOADER
@@ -4540,7 +4585,14 @@ NP_FEAT_PAIRS
    done
    [ -z "$inserts" ] || set -- "DYLD_INSERT_LIBRARIES=$inserts" "$@"
    [ -z "$np_4k" ] || set -- NOTPROTON_4K_PAGES=1 "$@"
-   if [ -x "$ownlaunch" ]; then unset DYLD_INSERT_LIBRARIES; exec "$ownlaunch" "$@"; fi
+   if [ -x "$ownlaunch" ]; then
+     unset DYLD_INSERT_LIBRARIES
+     if [ -n "${np_session-}" ]; then
+       export NOTPROTON_GAME_SESSION="$np_session"
+       exec "$np_game_watch" "$ownlaunch" "$@"
+     fi
+     exec "$ownlaunch" "$@"
+   fi
    # Can't use env here, it drops DYLD_INSERT_LIBRARIES
    while [ "${1#/}" = "$1" ]; do export "${1?}"; shift; done
    exec "$@") \

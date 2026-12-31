@@ -98,7 +98,7 @@ dylib: $(TARGET)
 $(APP_PAYLOAD):
 	@mkdir -p $(APP_PAYLOAD)
 
-TEST_PATHS := dylib/tests overlay-shim/tests app/Tests
+TEST_PATHS := dylib/tests overlay-shim/tests game-space/tests app/Tests
 
 tests-list:
 	@for p in $(TEST_PATHS); do echo $$p; done
@@ -880,7 +880,7 @@ fonts-install:
 	@rsync -a --delete $(FONT_FILES) build/fonts/ "$(SUPPORT_DIR)/fonts/"
 	@echo "==> Installed: $(SUPPORT_DIR)/fonts"
 
-deploy: $(TARGET) dylib-install sigdb-install fonts-install helpers-install prefix-command-install
+deploy: game-session-install $(TARGET) dylib-install sigdb-install fonts-install helpers-install prefix-command-install
 	@if [ ! -d "$(STEAM_APP)" ]; then \
 		echo "==> deploy: $(STEAM_APP) not found"; exit 1; fi
 	$(call install_atomically,$(TARGET),$(DEPLOY_DST))
@@ -893,6 +893,35 @@ deploy: $(TARGET) dylib-install sigdb-install fonts-install helpers-install pref
 		echo "==> warning: launching it reverts this deploy, so rebuild it with 'make app'"; \
 	done
 
+GAME_SPACE := $(OUT_DIR)/game-space.dylib
+GAME_WATCH := $(OUT_DIR)/game-watch
+GAME_SOURCES := game-space/driver.c game-space/window.m game-space/session.m
+GAME_FLAGS := -mmacosx-version-min=$(MIN_VER) $(AVAIL) -fobjc-arc -Wall -Wextra -O2
+
+.PHONY: game-session game-session-tests game-session-gui-tests game-session-install
+game-session: $(GAME_SPACE) $(GAME_WATCH)
+
+$(GAME_SPACE): $(GAME_SOURCES) game-space/session.h game-space/swizzle.h
+	@mkdir -p $(@D)
+	$(CC) -arch arm64 -arch x86_64 $(GAME_FLAGS) -dynamiclib -fvisibility=hidden \
+		-install_name @rpath/game-space.dylib -framework AppKit -framework QuartzCore $(GAME_SOURCES) -o $@
+	codesign -fs - $@
+
+$(GAME_WATCH): game-space/session.m
+	@mkdir -p $(@D)
+	$(CC) -arch $(ARCH) $(GAME_FLAGS) -DNP_GAME_WATCH $< -o $@
+	codesign -fs - --options runtime $@
+
+game-session-tests: $(GAME_SPACE) $(GAME_WATCH)
+	python3 game-space/tests/session.py $(GAME_WATCH)
+
+game-session-gui-tests: game-session-tests
+	sh game-space/tests/session-app.sh $(GAME_WATCH)
+
+game-session-install: game-session
+	$(call install_atomically,$(GAME_SPACE),$(SUPPORT_DIR)/bridge/game-space.dylib)
+	$(call install_atomically,$(GAME_WATCH),$(SUPPORT_DIR)/bridge/game-watch)
+
 WINE_BUILD := scratch/wine-build-dual
 
 WINE_BUILD_ARM64 := scratch/wine-build-arm64
@@ -903,7 +932,9 @@ BRIDGE_FILES := \
 	$(WINE_BUILD)/dlls/lsteamclient/lsteamclient.so:x86_64-unix-lsteamclient.so \
 	$(WINE_BUILD_ARM64)/dlls/lsteamclient/lsteamclient.so:aarch64-unix-lsteamclient.so \
 	$(WINE_BUILD)/dlls/lsteamclient/i386-windows/lsteamclient.dll:i386-windows-lsteamclient.dll \
-	$(NPLOAD):npload.so
+	$(NPLOAD):npload.so \
+	$(GAME_SPACE):game-space.dylib \
+	$(GAME_WATCH):game-watch
 
 bridge:
 	bridge/setup-wine-tree.sh
@@ -917,7 +948,7 @@ bridge:
 fonts:
 	fonts/build.sh
 
-app-payload: $(TARGET) $(OVERLAY_SHIM) $(PLUGIN_HOST) $(NPLOAD) $(ICONMAKER) $(APPINFO) $(OWNLAUNCH)
+app-payload: game-session $(TARGET) $(OVERLAY_SHIM) $(PLUGIN_HOST) $(NPLOAD) $(ICONMAKER) $(APPINFO) $(OWNLAUNCH)
 	@mkdir -p "$(APP_PAYLOAD)/signatures/macos.arm64"
 	@mkdir -p "$(APP_PAYLOAD)/bridge"
 	cp -f $(TARGET) "$(APP_PAYLOAD)/notproton.dylib"

@@ -11,6 +11,8 @@ Supporting CrossOver is a design goal of this project. Support for alternatives 
 
 Both the ARM64 and the Intel versions of CrossOver are supported. I recommend installing the ARM64 version of CrossOver Preview, as it includes everything the Intel version comes with _and_ the ARM64 version of CrossOver in one app.
 
+Each game gets one Dock icon. Its launcher can show the icon until the game window opens. Wine helpers stay out of the Dock and Command-Tab. To use Wine's usual behavior for one game, enter `NOTPROTON_SINGLE_GAME_ICON=0 %command%` in **Properties → General → Launch Options**.
+
 I also recommend going into Steam Settings - Compatibility and selecting the ARM64 variant of CrossOver Preview as your default compatibility tool. You can select Intel/Rosetta on a per game basis by right clicking a game in Steam, going into Properties - Compatibility and selecting Rosetta there.
 
 If a game has a native macOS version as well as a Windows one, Steam will download the macOS version. To override this behavior, right click on the game, select Properties, select Compatibility. Enable 'Force the use of a specific Steam Play compatibility tool'. Select whichever version of CrossOver you want to do use. That will make Steam download the Windows version. Unchecking the 'Force the use...' box or selecting 'No Compatibility Tool' in the drop down list will revert to the macOS version of the game, with the specifics there varying based on your Steam version.
