@@ -30,7 +30,7 @@ const ENTRIES = [
 ];
 
 function client(js, { opts = 'NOTPROTON_HUB=1 %command%', json = JSON.stringify(ENTRIES), picker = true,
-                      route = true, details = 'now', keep = 'yes' } = {}) {
+                      route = true, details = 'now', keep = 'yes', env = '' } = {}) {
   const c = { runs: [], shown: [], asked: [], picks: [] };
   const d = { strLaunchOptions: opts };
   globalThis.SteamClient = { Apps: {
@@ -42,7 +42,7 @@ function client(js, { opts = 'NOTPROTON_HUB=1 %command%', json = JSON.stringify(
     if (details === 'later') setTimeout(() => cb(d), 20);
     return { unregister() {} };
   } };
-  globalThis.MSCXRoute = route ? () => Promise.resolve(json) : undefined;
+  globalThis.MSCXRoute = route ? r => Promise.resolve(r === 'NotProton.GetGameEnvironment#1' ? env : json) : undefined;
   globalThis.MSCXSpecifyRoute = keep === 'none' ? undefined : (r, id, a) => {
     c.picks.push([r, id, a]);
     return keep === 'no' ? Promise.reject('no transport') : Promise.resolve({ BSuccess: () => keep === 'yes', GetEResult: () => 2 });
@@ -139,6 +139,16 @@ async function run(file) {
   await settle(20);
   globalThis.setTimeout = timer;
   ok(name, c.shown.length === 0 && c.runs.length === 1, 'details that never come mean a plain launch');
+
+  c = client(js, { opts: '-windowed', env: 'NOTPROTON_HUB=0\nNOTPROTON_HUB=1' });
+  ok(name, same(await SteamClient.Apps.GetLaunchOptionsForApp(ID), list),
+     'the last saved plugin value enables the shortcut picker without an inline assignment');
+  c = client(js, { env: 'NOTPROTON_HUB=0' });
+  ok(name, (await SteamClient.Apps.GetLaunchOptionsForApp(ID))[0].strDescription === 'client',
+     'a saved off value overrides an inline assignment');
+  c = client(js, { opts: '', env: '# notproton-disabled\n# NOTPROTON_HUB=1' });
+  ok(name, (await SteamClient.Apps.GetLaunchOptionsForApp(ID))[0].strDescription === 'client',
+     'disabled variables leave the shortcut picker alone');
 
   c = client(js, { opts: 'OTHER=1 %command%' });
   SteamClient.Apps.RunGame(GAME, '', -1, 7);

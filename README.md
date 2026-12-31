@@ -13,6 +13,12 @@ Both the ARM64 and the Intel versions of CrossOver are supported. I recommend in
 
 I also recommend going into Steam Settings - Compatibility and selecting the ARM64 variant of CrossOver Preview as your default compatibility tool. You can select Intel/Rosetta on a per game basis by right clicking a game in Steam, going into Properties - Compatibility and selecting Rosetta there.
 
+**Launch Options**
+
+Open **Properties → General → Launch Options** for a Steam game or a non-Steam shortcut. Steam saves the game arguments. For games running through NotProton’s CrossOver tools, the variables below them share a per-game `notproton.env` file with **Compatibility**. A value in that file takes priority over the same setting before `%command%`. Changing a setting in Compatibility removes its old inline assignment and leaves the other arguments alone.
+
+Use **Add variable** or **Edit as text** to enter one `KEY=VALUE` per line. Values are literal, so spaces need no quotes. **Disable** temporarily skips the variables. **Clear** removes both arguments and variables, with a brief **Undo clear** option. The **Preset** menu saves and reapplies arguments and variables together across games on this Mac.
+
 If a game has a native macOS version as well as a Windows one, Steam will download the macOS version. To override this behavior, right click on the game, select Properties, select Compatibility. Enable 'Force the use of a specific Steam Play compatibility tool'. Select whichever version of CrossOver you want to do use. That will make Steam download the Windows version. Unchecking the 'Force the use...' box or selecting 'No Compatibility Tool' in the drop down list will revert to the macOS version of the game, with the specifics there varying based on your Steam version.
 
 **Valve Anti-Cheat is not supported.** Proton itself does not support VAC in Valve titles; Valve ships native Linux ports instead. VAC titles will launch in Insecure Mode and will not allow matchmaking. 

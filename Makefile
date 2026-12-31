@@ -142,7 +142,11 @@ bridgecheck:
 	@if [ ! -f dylib/tests/bridgecheck.sh ]; then $(call SKIP,bridgecheck,dylib/tests/bridgecheck.sh); exit 0; fi; \
 	sh dylib/tests/bridgecheck.sh dylib/feats/compat_run.sh
 
-envpasscheck:
+.PHONY: gameenv-check
+gameenv-check:
+	python3 dylib/tests/gameenv-check.py
+
+envpasscheck: gameenv-check
 	@if [ ! -f dylib/tests/envpasscheck.sh ]; then \
 		$(call SKIP,envpasscheck,dylib/tests/envpasscheck.sh); exit 0; fi; \
 	sh dylib/tests/envpasscheck.sh dylib/feats/compat_run.sh
@@ -214,7 +218,14 @@ prefixstate-check:
 
 COMPATSVC_CHECK := $(OUT_DIR)/compatsvc-check
 
-compatsvc-check:
+WEBUI_CHECK := $(OUT_DIR)/webui-check
+.PHONY: webui-check
+webui-check:
+	@mkdir -p $(OUT_DIR)
+	$(TEST_CC) -o $(WEBUI_CHECK) dylib/tests/webui-check.c dylib/core/macho.c
+	$(WEBUI_CHECK)
+
+compatsvc-check: webui-check
 	@if [ ! -f dylib/tests/compatsvc-check.c ]; then $(call SKIP,compatsvc-check,dylib/tests/compatsvc-check.c); exit 0; fi; \
 	mkdir -p $(OUT_DIR) && \
 	$(TEST_CC) -o $(COMPATSVC_CHECK) dylib/tests/compatsvc-check.c && \
@@ -605,7 +616,7 @@ app-tests:
 	cd app && swift test --manifest-cache none --no-parallel
 
 PANEL_TESTS := dylib/tests/panel-behavior
-PANEL_SCRIPTS := behavior switching launch-options shell migration localization fex prefix-row live defaults plugin-translations
+PANEL_SCRIPTS := behavior environment switching launch-options shell migration localization fex prefix-row live defaults plugin-translations
 
 panel-behavior:
 	@if [ ! -d $(PANEL_TESTS) ]; then $(call SKIP,panel-behavior,$(PANEL_TESTS)); exit 0; fi; \

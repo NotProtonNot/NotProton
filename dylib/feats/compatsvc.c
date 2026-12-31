@@ -17,6 +17,7 @@
 #include "conf.h"
 #include "defaults.h"
 #include "prefixstate.h"
+#include "gameenv.h"
 #include "webui.h"
 #include "webpatch.h"
 #include "pluginlaunch.h"
@@ -392,6 +393,34 @@ static int answer_long_json(uintptr_t response, const char *what, char *json) {
     free(body);
     free(json);
     return result;
+}
+
+// Resolve through the same library/shortcut lookup as the prefix controls.
+static int game_env_directory(uint32_t appid, char *dir, size_t cap) {
+    np_prefix_state_t st;
+    if (!read_state(appid, &st)) return 0;
+    int n = st.compatdata[0] ? snprintf(dir, cap, "%s", st.compatdata)
+        : snprintf(dir, cap, "%s/Library/Application Support/Steam/steamapps/compatdata/%u",
+                   np_home_dir(), appid);
+    return n > 0 && (size_t)n < cap;
+}
+
+static int get_game_env(uintptr_t request, uintptr_t response) {
+    char dir[PATH_MAX];
+    if (!game_env_directory(request_appid(request), dir, sizeof dir)) return RESULT_FAIL;
+    char *text = game_env_read(dir);
+    return text ? answer_long_json(response, "game environment", text) : RESULT_FAIL;
+}
+
+static int set_game_env(uintptr_t request, uintptr_t response) {
+    (void)response;
+    uint32_t bits = *(const uint32_t *)(request + REQ_HAS_BITS_OFF);
+    uint32_t appid = (bits & SPECIFY_HAS_APPID)
+        ? *(const uint32_t *)(request + SPECIFY_APPID_OFF) : 0;
+    char dir[PATH_MAX];
+    return game_env_directory(appid, dir, sizeof dir)
+        && game_env_save(dir, string_field(request + SPECIFY_TOOL_NAME_OFF))
+        ? RESULT_OK : RESULT_FAIL;
 }
 
 static int plugin_launch(uintptr_t request, uintptr_t response) {
@@ -820,6 +849,11 @@ void np_compatsvc_register(const struct mach_header_64 *mh, intptr_t slide,
         || !np_webui_register_route(ROUTE_SET_FIX_NOTICES, specify_request, specify_response,
                                     set_fix_notices))
         NP_WARN("compatsvc: fix alerts and highlights cannot be dismissed or turned off");
+
+    if (!np_webui_register_route("NotProton.GetGameEnvironment#1", request, response, get_game_env)
+        || !np_webui_register_route("NotProton.SetGameEnvironment#1", specify_request,
+                                    specify_response, set_game_env))
+        NP_WARN("compatsvc: the Compatibility page cannot edit game environment variables");
 
     g_routes = NP_COMPATSVC_READY;
 

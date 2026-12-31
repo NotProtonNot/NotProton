@@ -740,6 +740,36 @@ static int extract_launch(const char *chunk, const char *out_path) {
     return 0;
 }
 
+static void check_general_launch(void) {
+    // Older barrel exports and the newer standalone controls use different markup.
+    static const char *const pages[] = {
+        "{label:(0,c.we)(\"#AppProperties_LaunchOptionsSection\"),children:[(0,e.jsx)(Extra,{details:app}),"
+        "(0,e.jsx)(\"div\",{id:k,className:(0,u.A)(ae().Detail),children:(0,c.we)"
+        "(\"#AppProperties_LaunchOptionsDescription\")}),(0,e.jsx)(Input,{\"aria-labelledby\":h,"
+        "\"aria-describedby\":k,spellCheck:!1,value:app.strLaunchOptions,"
+        "setValue:v=>SteamClient.Apps.SetAppLaunchOptions(app.unAppID,v)})]}",
+        "{label:A(`#AppProperties_LaunchOptionsSection`),children:[(0,e.jsx)(Extra,{details:app}),"
+        "(0,e.jsx)(`div`,{id:k,className:U(detail),children:A(`#AppProperties_LaunchOptionsDescription`)}),"
+        "(0,e.jsx)(Input,{\"aria-labelledby\":h,\"aria-describedby\":k,spellCheck:!1,value:app.strLaunchOptions,"
+        "setValue:v=>SteamClient.Apps.SetAppLaunchOptions(app.unAppID,v)})]}",
+    };
+    for (size_t i = 0; i < sizeof pages / sizeof pages[0]; i++) {
+        size_t len = 0, again_len = 0;
+        char *out = library_transform(pages[i], strlen(pages[i]), &len);
+        if (!out || !strstr(out, "globalThis.MSCXLaunchEditor||=") ||
+            !strstr(out, "appId:app.unAppID,value:app.strLaunchOptions") ||
+            !strstr(out, "setValue:v=>SteamClient.Apps.SetAppLaunchOptions(app.unAppID,v)") ||
+            !strstr(out, "extra:(0,e.jsx)(Extra,{details:app})") ||
+            !strstr(out, "#AppProperties_LaunchOptionsSection") ||
+            strstr(out, "#AppProperties_LaunchOptionsDescription"))
+            wrong("General launch editor %zu did not retain Steam's bindings", i);
+        char *again = out ? library_transform(out, len, &again_len) : NULL;
+        if (again) wrong("General launch editor %zu patched twice", i);
+        free(again);
+        free(out);
+    }
+}
+
 static void check_launch(const char *path, const char *out_path) {
     size_t len = 0;
     uint8_t *buf = slurp(path, &len);
@@ -752,6 +782,9 @@ static void check_launch(const char *path, const char *out_path) {
         free(buf);
         return;
     }
+    if (!strstr(out, "globalThis.MSCXLaunchEditor||=") ||
+        !strstr(out, "=>SteamClient.Apps.SetShortcutLaunchOptions("))
+        wrong("shortcut launch editor missing in %s", path);
     for (size_t m = 0; m < NP_LAUNCH_PARTS; m++)
         if (count_text(out, out_len, g_launch_marks[m]) != 1)
             wrong("launch part %zu is not in %s exactly once", m, path);
@@ -828,6 +861,7 @@ int main(int argc, char **argv) {
     }
 
     if (argc < 2) {
+        check_general_launch();
         selfcheck(); check_captures(); check_fallback(); check_fex_tools(); check_defaults(); check_barrel();
         return g_wrong;
     }
