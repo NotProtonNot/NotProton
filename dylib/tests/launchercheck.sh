@@ -376,6 +376,12 @@ printf 'logo art' > "$T/steam/appcache/librarycache/100/logo.png"
 eval "$icon_lines"
 is "no artwork, no icon key" "" "$icon_arg"
 is "no artwork logged" "no icon resolved, launching without one" "$(cat "$log")"
+mkdir -p "$T/Test.app/Contents/Resources"
+printf 'fallback' > "$T/Test.app/Contents/Resources/NotProton.icns"
+printf '%s' "$T/Test.app/Contents/MacOS/Test" > "$np_support/app-executable"
+(np_game_driver=enabled; eval "$icon_lines")
+is "missing game art uses the app icon" "fallback" "$(cat "$loader_res/game.icns")"
+rm "$loader_res/game.icns"
 if [ -d "$np_support/shortcut-icons" ]; then bad "launch leaves shortcut cache alone" "absent" "present"; else ok "launch leaves shortcut cache alone"; fi
 
 echo "== session lasts as long as the shim =="
@@ -405,6 +411,29 @@ rc=0; wait "$sp" || rc=$?
 is "exit game ends the session" 143 "$rc"
 is "exit game does not wait out the shim" yes "$([ $(($(date +%s) - start)) -lt 5 ] && echo yes || echo no)"
 is "exit game tears the prefix down" yes "$(grep -q kill "$T/session.ev" && echo yes || echo no)"
+
+echo "== Dock session selection =="
+session_config=$(sed -n '/^unset NOTPROTON_GAME_SESSION NOTPROTON_VIRTUAL_DISPLAY$/,/^fi$/p' "$SRC")
+[ -n "$session_config" ] || { echo "FAIL: session setup not found"; exit 1; }
+session_driver() (
+  np_support="$T/session support"
+  wine_unix="$T/session runner"
+  ownlaunch="$np_support/ownlaunch"
+  mkdir -p "$np_support/bridge" "$wine_unix"
+  touch "$wine_unix/winemac.so" "$np_support/bridge/game-space.dylib" "$ownlaunch" "$np_support/bridge/game-watch"
+  chmod +x "$ownlaunch" "$np_support/bridge/game-watch"
+  NOTPROTON_GAME_SPACE=${4-0}
+  verb=$1 NOTPROTON_SINGLE_GAME_ICON=$2 NOTPROTON_GAME_SESSION=stale
+  if [ "$3" = missing ]; then rm "$np_support/bridge/game-watch"; fi
+  eval "$session_config"
+  printf '%s|%s' "${np_game_driver##*/}" "${NOTPROTON_GAME_SESSION-unset}"
+)
+is "a game starts its own session" "game-space.dylib|unset" "$(session_driver waitforexitandrun "" ready)"
+is "per-game opt-out leaves Wine alone" "|unset" "$(session_driver waitforexitandrun 0 ready)"
+is "install scripts stay outside game sessions" "|unset" "$(session_driver run 1 ready)"
+is "missing watcher keeps normal launch" "|unset" "$(session_driver waitforexitandrun 1 missing)"
+
+is "Game Space can still use the driver on Dock opt-out" "game-space.dylib|unset" "$(session_driver waitforexitandrun 0 ready 1)"
 
 echo "== runner copy =="
 eval "$runner_funcs"
@@ -875,12 +904,14 @@ np_loader() {
 unset NOTPROTON_GAME_SESSION NOTPROTON_VIRTUAL_DISPLAY NOTPROTON_FULLSCREEN_RESOLUTION
 np_virtual=1 NOTPROTON_RETINA=1
 prepare_game_session
+is "game gets a private session directory" 700 "$(stat -f %Lp "$np_session")"
 is "automatic Retina mode requests the panel maximum" max "$(cat "$T/exec/resolution")"
 is "display setup is isolated from the game" \
   "unset|unset|$WINELOADER $np_game_display 1728x1117 3456x2234 3456x2234,1728x1117" "$(cat "$T/exec/display")"
 is "watching the game preserves the loader arguments" \
   "C:\\shim.exe game.exe|bar#FOO=bar $game_app/Contents/MacOS/wine C:\\shim.exe game.exe" "$(run_game "" game.exe)"
 is "only the game inherits the live display session" "$np_session|1" "$(cat "$T/exec/session")"
+is "the launcher stays outside the session" unset "${NOTPROTON_GAME_SESSION-unset}"
 is "fullscreen events use a private FIFO" yes "$([ -p "$np_session/fullscreen" ] && echo yes || echo no)"
 rm "$np_session/fullscreen"
 rmdir "$np_session"

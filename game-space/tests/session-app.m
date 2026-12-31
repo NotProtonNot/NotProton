@@ -56,6 +56,9 @@ int main(void)
         NSApp.delegate = controller;
         [NSApp finishLaunching];
         [controller transformProcessToForeground:YES];
+        [NSApp setActivationPolicy:NSApplicationActivationPolicyRegular];
+        if (getenv("NP_TEST_NO_SESSION"))
+            return NSApp.activationPolicy == NSApplicationActivationPolicyRegular ? 0 : 15;
         if (NSApp.activationPolicy == NSApplicationActivationPolicyRegular) return 1;
 
         NSWindow *window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 900, 600)

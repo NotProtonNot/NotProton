@@ -1904,6 +1904,7 @@ np_game_watch="$np_support/bridge/game-watch"
 np_game_display="$np_support/bridge/display.exe"
 np_virtual=0
 if [ "$verb" = waitforexitandrun ] && [ -x "$ownlaunch" ] && [ -x "$np_game_watch" ] \
+  && { [ "${NOTPROTON_SINGLE_GAME_ICON:-1}" = 1 ] || [ "${NOTPROTON_GAME_SPACE:-1}" != 0 ]; } \
   && [ -f "$np_support/bridge/game-space.dylib" ] && [ -f "$wine_unix/winemac.so" ] \
   && [ ! -L "$wine_unix" ] && [ ! -L "$wine_unix/winemac.so" ]; then
   np_game_driver="$np_support/bridge/game-space.dylib"

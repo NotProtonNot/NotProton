@@ -102,7 +102,7 @@ fail:
 static void elect_owner(void)
 {
     // Keep an existing tie. A render window takes precedence over its launcher.
-    struct client *best = owner;
+    struct client *best = owner && owner->priority != HIDDEN ? owner : NULL;
     for (struct client *p = clients; p; p = p->next)
         if (p->fd >= 0 && p->priority > (best ? best->priority : HIDDEN)) best = p;
     if (best == owner) return;
@@ -110,7 +110,7 @@ static void elect_owner(void)
         // Wait for the old app to become an accessory before promoting the new one.
         if (!owner->retiring && !owner->quitting)
             owner->retiring = send_byte(owner->fd, DEMOTE);
-    } else if (send_byte(best->fd, PROMOTE)) {
+    } else if (best && send_byte(best->fd, PROMOTE)) {
         owner = best;
     }
 }
@@ -241,6 +241,7 @@ static void (*owner_ready)(NSWindow *);
 static void (*wine_foreground)(id, SEL, BOOL);
 static void (*wine_icon)(id, SEL, NSImage *);
 static void (*wine_snapshot)(id, SEL, NSWindow *, BOOL);
+static BOOL (*wine_policy)(id, SEL, NSApplicationActivationPolicy);
 static NSApplicationTerminateReply (*wine_quit)(id, SEL, NSApplication *);
 static void (*wine_reply)(id, SEL, BOOL);
 static NSImage *game_icon;
@@ -431,7 +432,7 @@ static bool connect_watch(void)
 static void select_window(void)
 {
     NSWindow *best = game_window;
-    NSInteger rank = [windows objectForKey:best].integerValue;
+    NSInteger rank = best ? [windows objectForKey:best].integerValue : HIDDEN;
     if (!rank) best = nil;
     for (NSWindow *window in windows) {
         NSInteger value = [windows objectForKey:window].integerValue;
@@ -444,7 +445,11 @@ static void select_window(void)
         game_window = best;
         notify_ready();
     }
-    if (rank == priority || standalone) return;
+    if (standalone) {
+        if (game_window && !access(address.sun_path, F_OK)) apply_owner(YES);
+        return;
+    }
+    if (rank == priority) return;
     priority = (int)rank;
     if (channel < 0 && !connect_watch()) {
         // A missing watcher must not leave the game permanently without menus.
@@ -486,6 +491,14 @@ static void snapshot(id self, SEL cmd, NSWindow *window, BOOL force)
     if (!game_icon) wine_snapshot(self, cmd, window, force);
 }
 
+// Some Wine versions also ask AppKit to promote helpers directly.
+static BOOL set_policy(id self, SEL cmd, NSApplicationActivationPolicy policy)
+{
+    if (!regular && policy == NSApplicationActivationPolicyRegular)
+        policy = NSApplicationActivationPolicyAccessory;
+    return wine_policy(self, cmd, policy);
+}
+
 static NSApplicationTerminateReply should_quit(id self, SEL cmd, NSApplication *sender)
 {
     // Keep Wine's WM_QUERYENDSESSION so a game can save or cancel a normal Quit.
@@ -503,6 +516,8 @@ static void quit_reply(id self, SEL cmd, BOOL quit)
 
 void np_session_install(void (*toggle)(NSWindow *), void (*ready)(NSWindow *))
 {
+    const char *single = getenv("NOTPROTON_SINGLE_GAME_ICON");
+    if (single && *single && strcmp(single, "1")) return;
     if (!toggle || wine_foreground || !session_address(&address)) return;
     struct stat st;
     if (lstat(address.sun_path, &st) || !S_ISSOCK(st.st_mode) || st.st_uid != geteuid()) return;
@@ -515,6 +530,7 @@ void np_session_install(void (*toggle)(NSWindow *), void (*ready)(NSWindow *))
     if (!wine_foreground) return;
     wine_icon = (void *)np_replace(app, @selector(setApplicationIconImage:), (IMP)set_icon);
     wine_snapshot = (void *)np_replace(objc_getClass("WineWindow"), sel_registerName("grabDockIconSnapshotFromWindow:force:"), (IMP)snapshot);
+    wine_policy = (void *)np_replace(app, @selector(setActivationPolicy:), (IMP)set_policy);
     wine_quit = (void *)np_replace(controller, @selector(applicationShouldTerminate:), (IMP)should_quit);
     wine_reply = (void *)np_replace(app, @selector(replyToApplicationShouldTerminate:), (IMP)quit_reply);
 }

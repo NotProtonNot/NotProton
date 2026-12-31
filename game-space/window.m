@@ -728,7 +728,10 @@ void np_game_space_install(void)
                 enabled = NO;
             }
         }
-        np_session_install(toggle, owner_ready);
+        if (class_getInstanceMethod(cls, sel_registerName("orderBelow:orAbove:activate:")) &&
+            class_getInstanceMethod(cls, sel_registerName("doOrderOut")) &&
+            class_getInstanceMethod(cls, @selector(windowWillClose:)))
+            np_session_install(toggle, owner_ready);
 #define REPLACE(fn, name, imp) fn = (void *)np_replace(cls, sel_registerName(name), (IMP)imp)
         REPLACE(wineOrder, "orderBelow:orAbove:activate:", order_window);
         REPLACE(wineOut, "doOrderOut", order_out);

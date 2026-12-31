@@ -28,3 +28,4 @@ clang -fobjc-arc -framework AppKit -mmacosx-version-min=15.0 -Wall -Wextra -Werr
 codesign -fs - "${app%/Contents}"
 NOTPROTON_GAME_SESSION="$root" "$watch" "$app/MacOS/Session"
 NOTPROTON_GAME_SESSION="$root" NP_TEST_WINE_MENU=1 "$watch" "$app/MacOS/Session"
+NOTPROTON_GAME_SESSION="$root" NOTPROTON_SINGLE_GAME_ICON=0 NP_TEST_NO_SESSION=1 "$watch" "$app/MacOS/Session"

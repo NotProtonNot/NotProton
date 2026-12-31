@@ -942,6 +942,12 @@ game-space-tests: $(GAME_SPACE) $(GAME_WATCH)
 game-space-gui-tests: game-space-tests
 	sh game-space/tests/session-app.sh $(GAME_WATCH)
 
+.PHONY: game-session game-session-tests game-session-gui-tests game-session-install
+game-session: game-space
+game-session-tests: game-space-tests
+game-session-gui-tests: game-space-gui-tests
+game-session-install: game-space-install
+
 game-space-install: game-space
 	$(call install_atomically,$(GAME_SPACE),$(SUPPORT_DIR)/bridge/game-space.dylib)
 	$(call install_atomically,$(GAME_WATCH),$(SUPPORT_DIR)/bridge/game-watch)
