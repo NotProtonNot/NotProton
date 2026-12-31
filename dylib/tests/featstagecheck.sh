@@ -973,7 +973,10 @@ ok "after the game, postexit runs once the prefix is killed" \
    'kill_wine_prefix|np_postexit_run "$status"|'
 # shellcheck disable=SC2016
 ok "and when the script exits after the launch starts" \
-   "$(sed -n '/^np_hook_target=/,/^open_pid=\$!$/p' "$SRC" | grep -c '^trap .np_postexit_run "\$?". EXIT$')" "1"
+   "$(sed -n '/^np_hook_target=/,/^open_pid=\$!$/p' "$SRC" | grep -c '^trap .finish_game_session "\$?". EXIT$')" "1"
+# shellcheck disable=SC2016
+ok "session cleanup forwards the exit status to postexit" \
+   "$(sed -n '/^finish_game_session() {$/,/^}$/p' "$SRC" | grep -c '^  np_postexit_run "\$1"$')" "1"
 
 reset
 conf 10-vk.conf <<EOF

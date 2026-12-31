@@ -5,6 +5,7 @@
 #include "conf.h"
 #include "defaults.h"
 #include "nativeplatform.h"
+#include "../../game-space/modes.h"
 #include "../util/file.h"
 #include "../util/log.h"
 
@@ -47,6 +48,8 @@
 
 // Stands for the name set by np_webpatch_set_fallback_tool.
 #define NP_FALLBACK_TOOL "\021"
+// Used only in the injected panel, never in search patterns.
+#define NP_DISPLAY_MODES "\014"
 // Stands for the JS array set by np_webpatch_set_fex_tools.
 #define NP_FEX_TOOLS "\022"
 #define NP_DEFAULTS "\027"
@@ -66,10 +69,10 @@
 #define NP_UNREAD_DEFAULTS "{rosetta:null,fex:null}"
 
 enum { IN_FALLBACK_TOOL, IN_FEX_TOOLS, IN_DEFAULTS, IN_BUILDS, IN_READY, IN_FEATS, IN_VARS,
-       IN_OUR_TOOLS, IN_SHOW_ALL, IN_TOOL_FLAVORS, IN_FIX_NOTICES, IN_COUNT };
+       IN_OUR_TOOLS, IN_SHOW_ALL, IN_TOOL_FLAVORS, IN_FIX_NOTICES, IN_DISPLAY_MODES, IN_COUNT };
 typedef struct { char *text[IN_COUNT]; } np_inputs_t;
 static const char *const g_unset[IN_COUNT] = { "", "[]", NP_UNREAD_DEFAULTS, "[]", "{}", "[]", "[]",
-                                               "[]", "0", "[]", "0" };
+                                               "[]", "0", "[]", "0", "[]" };
 static pthread_key_t g_inputs_key;
 static pthread_once_t g_inputs_once = PTHREAD_ONCE_INIT;
 
@@ -167,6 +170,21 @@ static void js_put(np_js_t *j, const char *str, size_t n) {
 }
 
 static void js_puts(np_js_t *j, const char *str) { js_put(j, str, strlen(str)); }
+
+static char *display_modes_json(void) {
+    NPDisplayMode modes[NP_DISPLAY_MODE_MAX];
+    size_t count = np_display_modes(CGMainDisplayID(), modes, NP_DISPLAY_MODE_MAX);
+    char row[32];
+    np_js_t j = js_alloc(3 + count * sizeof row);
+    js_puts(&j, "[");
+    for (size_t i = 0; i < count; i++) {
+        snprintf(row, sizeof row, "%s[%u,%u,%d]", i ? "," : "", modes[i].width, modes[i].height,
+                 modes[i].is_default);
+        js_puts(&j, row);
+    }
+    js_puts(&j, "]");
+    return js_done(&j);
+}
 
 void np_webpatch_set_fex_tools(const char *const *names, size_t count) {
     if (count > NP_WEBPATCH_FEX_TOOLS_MAX) count = NP_WEBPATCH_FEX_TOOLS_MAX;
@@ -435,6 +453,7 @@ static void var_build(void);
 
 static const char *marker_text(char c) {
     if (c == NP_FALLBACK_TOOL[0]) return input_text(IN_FALLBACK_TOOL);
+    if (c == NP_DISPLAY_MODES[0]) return input_text(IN_DISPLAY_MODES);
     if (c == NP_FEX_TOOLS[0]) return input_text(IN_FEX_TOOLS);
     if (c == NP_DEFAULTS[0]) return input_text(IN_DEFAULTS);
     if (c == NP_BUILDS[0]) return input_text(IN_BUILDS);
@@ -1580,18 +1599,20 @@ char *np_webpatch_live_json(const char *const *names, const char *const *builds,
     const char *home = getenv("HOME");
     var_tools_t *vt = calloc(1, sizeof(*vt));
     np_refused_t *why = calloc(1, sizeof(*why));
-    char *ready = NULL, *rows = NULL, *vars = NULL, *ret = NULL;
+    char *ready = NULL, *rows = NULL, *vars = NULL, *modes = NULL, *ret = NULL;
     np_out_t o = { 0 };
 
     if (!home || !vt || !why) goto done;
     var_tools_fill(vt, names, builds, archs, count);
     if (!feat_rows(home, &ready, &rows, why) || !(vars = var_rows(home, vt, 1, why))) goto done;
+    modes = display_modes_json();
     char hidden = (char)('0' + fix_notices_hidden(home));
     if (!out_put(&o, "{\"s\":", 5) || !out_put(&o, show_all_on(home) ? "1" : "0", 1)
         || !out_put(&o, ",\"h\":", 5) || !out_put(&o, &hidden, 1)
         || !out_put(&o, ",\"r\":", 5) || !out_put(&o, ready, strlen(ready))
         || !out_put(&o, ",\"f\":", 5) || !out_json_keys(&o, rows)
         || !out_put(&o, ",\"v\":", 5) || !out_json_keys(&o, vars)
+        || !out_put(&o, ",\"modes\":", 9) || !out_put(&o, modes ? modes : "[]", modes ? strlen(modes) : 2)
         || !out_put(&o, ",\"x\":", 5) || !dismissed_put(&o, home, NP_DISMISSED_FIXES_FILE)
         || !out_put(&o, ",\"y\":", 5) || !dismissed_put(&o, home, NP_DISMISSED_MARKS_FILE)
         || !out_put(&o, ",\"e\":[", 6)) goto done;
@@ -1610,6 +1631,7 @@ done:
     free(ready);
     free(rows);
     free(vars);
+    free(modes);
     free(vt);
     free(why);
     return ret;
@@ -1782,7 +1804,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
 
 #define NP_WEB_EN(S) NP_WEB_TEXT(S, S, S)
 
-// Equal width digits so the dates in tool names line up
+// Equal width digits keep dates and resolutions aligned.
 #define NP_TABULAR_OPTIONS(RT, OPTS) \
     OPTS ".map(o=>({...o,label:(0," RT ".jsx)(\"span\",{style:{fontVariantNumeric:\"tabular-nums\"},children:o.label})}))"
 
@@ -2094,7 +2116,7 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "w=(k,v,none)=>dflt&&v===(dflt(k)||none)?\"\":v," \
     "T=(k,l)=>(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:l," \
     "checked:\"1\"===G(k),onChange:v=>s([[k,w(k,v?\"1\":\"0\",\"0\")]])},k)," \
-    "D=(k,l)=>(0," RT ".jsx)(" BARREL ".Yh,{className:\"MSCXRow\",label:l," \
+    "D=(k,l,d)=>(0," RT ".jsx)(" BARREL ".Yh,{className:d?\"MSCXRow MSCXRowDesc\":\"MSCXRow\",label:l,description:d," \
     "checked:\"0\"!==G(k),onChange:v=>s([[k,w(k,v?\"1\":\"0\",\"1\")]])},k)," \
     "SL=(k,en)=>globalThis.LocalizationManager?.LocalizeString?.(k,!0)??en," \
     "ex=X?X.ex:\"\",exd=ex.replace(/\\/[^\\/]*$/,\"\")||\"/\",sd=X&&X.sd||exd," \
@@ -2133,6 +2155,13 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "return 0===+v?\"\":v}," \
     "fn=pf(G(\"DXMT_CONFIG\"))," \
     "fnFps=pfp(G(\"DXMT_CONFIG\"))," \
+    "npSpace=\"0\"!==G(\"NOTPROTON_GAME_SPACE\")," \
+    "npSize=G(\"NOTPROTON_FULLSCREEN_RESOLUTION\")||\"auto\"," \
+    "npSizes=[{data:\"auto\",label:npL(\"Automatic\",\"自动\",\"Automatica\")}," \
+    "{data:\"max\",label:npL(\"Maximum\",\"最高\",\"Massima\")}]" \
+    ".concat((npLv?.modes||" NP_DISPLAY_MODES ").map(([x,y,d])=>({data:x+\"x\"+y," \
+    "label:x+\" × \"+y+(d?npL(\" (Default)\",\"（默认）\",\" (Predefinita)\"):\"\")})))," \
+    "npSizeOK=npSizes.some(v=>v.data===npSize)," \
     "U=[{data:\"\",label:npL(\"Off\",\"关闭\",\"Disattivato\")}," \
     "{data:\"1.5\",label:\"1.5x\"}," \
     "{data:\"1.72\",label:\"1.72x\"}," \
@@ -2303,6 +2332,21 @@ static int out_expand(np_out_t *o, const char *replace, const np_cap_t *caps) {
     "onChange:v=>s(dflt&&v.data===pickFps(k=>dflt(k)||\"\")" \
     "?[[\"DXMT_CONFIG\",fxFps(\"\")]]" \
     ":[[\"DXMT_CONFIG\",fxFps(v.data||(dflt?\"0\":\"\"))]])})},\"fps\")," \
+    "npCx&&(0," RT ".jsxs)(" BARREL ".XY,{label:npL(\"Display\",\"显示\",\"Schermo\"),children:[" \
+    "D(\"NOTPROTON_GAME_SPACE\",npL(\"Use macOS Full Screen\",\"使用 macOS 全屏模式\",\"Usa lo schermo intero di macOS\"))," \
+    "npSpace&&D(\"NOTPROTON_INVADE_NOTCH\",npL(\"Invade Notch\",\"使用摄像头两侧区域\",\"Usa l’area ai lati del notch\")," \
+    "npL(\"Extend the game around the camera. The notch may hide content at the top center.\"," \
+    "\"将画面延伸到摄像头两侧。屏幕顶部中央的内容可能被遮挡。\",\"Estende il gioco ai lati della fotocamera. Il notch può coprire la parte centrale in alto.\"))," \
+    "npSpace&&(0," RT ".jsx)(" BARREL ".Vb,{label:npL(\"Full Screen Resolution\",\"全屏分辨率\",\"Risoluzione a schermo intero\")," \
+    "bMatchWidth:!1,rgOptions:" NP_TABULAR_OPTIONS(RT, "npSizes") ",selectedOption:npSizeOK?npSize:\"auto\"," \
+    "description:!npSizeOK?npL(\"Saved size unavailable. Using the desktop resolution.\"," \
+    "\"保存的分辨率不可用，已改用桌面分辨率。\",\"Risoluzione salvata non disponibile. Verrà usata quella del desktop.\")" \
+    ":\"auto\"===npSize?npL(\"Uses the desktop resolution, or the maximum with High Resolution.\"," \
+    "\"默认使用桌面分辨率，开启高分辨率后使用最高分辨率。\",\"Usa la risoluzione del desktop o la massima con Alta risoluzione.\")" \
+    ":\"max\"===npSize?npL(\"Uses the largest size on the main display.\"," \
+    "\"使用主显示器的最高分辨率。\",\"Usa la risoluzione massima dello schermo principale.\")" \
+    ":npL(\"Overrides High Resolution.\",\"此设置优先于高分辨率。\",\"Ha la priorità su Alta risoluzione.\")," \
+    "onChange:v=>s([[\"NOTPROTON_FULLSCREEN_RESOLUTION\",w(\"NOTPROTON_FULLSCREEN_RESOLUTION\",v.data,\"auto\")]])},\"NOTPROTON_FULLSCREEN_RESOLUTION\")]},\"display\")," \
     "npCx&&(0," RT ".jsxs)(" BARREL ".XY,{label:npL(\"Controllers\",\"控制器\",\"Controller\"),children:[" \
     "T(\"NOTPROTON_RAW_CONTROLLERS\",npL(\"Let Games Read Controllers Directly (May break Steam Input. Not recommended)\"," \
     "\"允许游戏直接读取控制器（可能导致 Steam Input 失效，不推荐）\"," \
@@ -2765,7 +2809,32 @@ static const np_gate_t g_gates_selecttool_ui[] = {
     "case\"notprotonWindows\":return(0," OS ".Pr)()&&" NP_WINDOWS(APP) "&&!" \
     NP_MAC_64(APP) ";"
 
+// Ignore the launcher's temporary 100-pixel-wide surface in both overlay
+// browsers. Its scale can survive a resize and inflate minimum window sizes
+// (226 * 20.56 on a 2056-wide display). Keep the existing browser registered
+// until its real dimensions arrive. Let Steam restore normal layouts itself.
+#define NP_OVERLAY_LAYOUT(INFO, KEY) \
+    "if((({nScreenWidth:w,nScreenHeight:h,flDisplayScale:d})=>{" \
+    "console.info('NotProton overlay viewport '+w+'x'+h+' scale='+d);" \
+    "if(!(w>0&&h>0))return false;" \
+    "if(w<200||h<120||d>4)return true;" \
+    "const k=" KEY ",p=globalThis.g_PopupManager;" \
+    "try{const a=new URLSearchParams(p?.GetRestoreDetails?.(k)||'')," \
+    "x=Number(a.get('w')),y=Number(a.get('h'));" \
+    "if(x>w||y>h||(x===w&&y===h))p.SetRestoreDetails(k,'',false)" \
+    "}catch{}return false})(" INFO "))continue;"
+
 static const np_gate_t g_fixes[] = {
+    { "for(let " NP_C1 " of " NP_C2 "){" NP_C3 ".delete(" NP_C1 ".unPID);let " NP_C4 "={m_unPID:" NP_C1 ".unPID,",
+      "for(let " NP_C1 " of " NP_C2 "){" NP_C3 ".delete(" NP_C1 ".unPID);"
+      NP_OVERLAY_LAYOUT(NP_C1, "'Overlay_'+w+'x'+h+'_PopupFriendsListDimensions'")
+      "let " NP_C4 "={m_unPID:" NP_C1 ".unPID,", 1, 0 },
+    { "m_gameID:" NP_C1 ".gameID,m_eUIMode:" NP_C1 ".eUIMode}," NP_C2 "=" NP_C3 "(" NP_C4 ");"
+      NP_C5 ".delete(" NP_C2 ");let " NP_C6 "=this.m_mapBrowserInfo.get(" NP_C2 ");",
+      "m_gameID:" NP_C1 ".gameID,m_eUIMode:" NP_C1 ".eUIMode}," NP_C2 "=" NP_C3 "(" NP_C4 ");"
+      NP_C5 ".delete(" NP_C2 ");"
+      NP_OVERLAY_LAYOUT(NP_C1, "'OverlayPopup_GameOverview'")
+      "let " NP_C6 "=this.m_mapBrowserInfo.get(" NP_C2 ");", 1, 0 },
     { "(\"#AddNonSteam_Filter_Exe_MacOS\"),rFilePatterns:[\"*.app\"]",
       "(\"#AddNonSteam_Filter_Exe_MacOS\"),rFilePatterns:[\"*.app\",\"*.exe\"]", 1, 0 },
     { "{strFileTypeName:\"Image Files (*.tga,*.png)\",rFilePatterns:[\"*.tga\",\"*.png\"]}",
@@ -3177,6 +3246,8 @@ char *np_webpatch_transform(const uint8_t *src, size_t src_len, size_t *out_len,
     int    gate_on[NP_GATE_MAX] = {0};
     size_t gate_live = 0;
     if (shape) {
+        // Older Steam clients render the panel without the live refresh route.
+        set_input(IN_DISPLAY_MODES, display_modes_json());
         if (out_shape)
             *out_shape = shape->name;
 

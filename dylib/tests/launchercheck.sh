@@ -66,6 +66,7 @@ chmod 755 "$T/open" "$T/wine"
 key() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null || echo "-"; }
 bundles() (
   macos=$1 game_runner=$2 SteamGameId=$3 app_id=100 game_name_xml=Game display_name_xml=$4 icon_arg=""
+  np_game_driver=${5-} NOTPROTON_GAME_SPACE=${6-} NOTPROTON_INVADE_NOTCH=${7-}
   uielement_arg="" localized_arg=""
   [ -z "$game_runner" ] || uielement_arg="  <key>LSUIElement</key><true/>"
   # shellcheck disable=SC2329
@@ -78,6 +79,20 @@ bundles 27.1 runner "" wine
 r="$T/plists/runner.plist" t="$T/plists/tile/Contents/Info.plist"
 is "runner identity" "com.notproton.launcher.100|wine|true" "$(key "$r" CFBundleIdentifier)|$(key "$r" CFBundleExecutable)|$(key "$r" LSUIElement)"
 is "runner out of the Games app" "-|true" "$(key "$r" LSApplicationCategoryType)|$(key "$r" LSSupportsGameMode)"
+safe_key=NSPrefersDisplaySafeAreaCompatibilityMode
+is "plain Wine keeps its display policy" "-" "$(key "$r" "$safe_key")"
+bundles 27.1 runner "" wine game-space.dylib 0
+is "fullscreen opt-out keeps the display policy" "-" "$(key "$r" "$safe_key")"
+bundles 27.1 runner "" wine game-space.dylib
+is "fullscreen uses the area beside the camera by default" "false|-" "$(key "$r" "$safe_key")|$(key "$t" "$safe_key")"
+bundles 27.1 runner "" wine game-space.dylib 1
+is "explicit fullscreen keeps the full display" "false|-" "$(key "$r" "$safe_key")|$(key "$t" "$safe_key")"
+bundles 27.1 runner "" wine game-space.dylib 1 0
+is "notch opt-out fits the runner below the camera" "true|-" "$(key "$r" "$safe_key")|$(key "$t" "$safe_key")"
+bundles 27.1 runner "" wine game-space.dylib 0 0
+is "a dormant notch preference leaves plain Wine alone" "-" "$(key "$r" "$safe_key")"
+bundles 27.1 runner "" wine game-space.dylib 1 1
+is "explicit notch opt-in restores the full display" "false|-" "$(key "$r" "$safe_key")|$(key "$t" "$safe_key")"
 is "tile identity" "com.notproton.game.100|launcher|Game|-" "$(key "$t" CFBundleIdentifier)|$(key "$t" CFBundleExecutable)|$(key "$t" CFBundleDisplayName)|$(key "$t" LSUIElement)"
 is "tile in the Games app" "public.app-category.games" "$(key "$t" LSApplicationCategoryType)"
 sed -i '' "s|/usr/bin/open|$T/open|" "$T/plists/tile/Contents/MacOS/launcher"
@@ -87,6 +102,8 @@ is "tile ignores arguments" "open steam://rungameid/100" "$("$T/plists/tile/Cont
 is "hide setting leaves the tile alone" "-|public.app-category.games" "$(key "$t" LSUIElement)|$(key "$t" LSApplicationCategoryType)"
 bundles 15.7 runner "" wine
 is "runner before macOS 26" "public.app-category.games|-" "$(key "$r" LSApplicationCategoryType)|$(key "$r" LSSupportsGameMode)"
+bundles 15.7 runner "" wine game-space.dylib
+is "fullscreen uses the full display before macOS 26" "false|-" "$(key "$r" "$safe_key")|$(key "$t" "$safe_key")"
 bundles 27.1 runner 12884901888033554432 wine
 sed -i '' "s|/usr/bin/open|$T/open|" "$T/plists/tile/Contents/MacOS/launcher"
 is "shortcut" "open steam://rungameid/12884901888033554432" "$("$T/plists/tile/Contents/MacOS/launcher")"
@@ -368,6 +385,7 @@ session_wait=$(sed -n '/^open_pid=\$!$/,/^exit \$status$/p' "$SRC")
 {
   printf 'log=%s\nopen() { sleep "$1"; return "$2"; }\n' "$T/session.log"
   printf 'kill_wine_prefix() { echo kill >> "%s"; }\n' "$T/session.ev"
+  printf 'np_postexit_run() { :; }\n'
   printf '%s\n' "$session_trap"
   printf 'open "$1" "$2" &\n'
   printf '%s\n' "$session_wait"
@@ -401,6 +419,10 @@ pick /cx/lib/wine/aarch64-unix /extra
 is "own WINEDLLPATH, FEX runner" "$T/game/runner" "$game_runner"
 pick /cx/lib/wine/x86_64-unix /extra
 is "own WINEDLLPATH, Rosetta" "" "$game_runner"
+np_game_driver="$T/game-space.dylib"
+pick /cx/lib/wine/x86_64-unix /extra
+is "the Mac driver gets a private copy even with a custom WINEDLLPATH" "$T/game/runner" "$game_runner"
+unset np_game_driver
 pick /cx/lib/wine/x86_64-unix ""
 is "Rosetta runner" "$T/game/runner/lib/wine/x86_64-unix/wine.app" "$game_app"
 
@@ -471,6 +493,20 @@ sleep 1
 printf 'restored wine' > "$wine_unix/wine.app/Contents/MacOS/wine"
 runner_build plist2 icon2
 is "reclone after in-place write" "restored wine" "$(cat "$game_app/Contents/MacOS/wine")"
+
+np_game_driver="$T/game-space.dylib"
+printf 'wrapper' > "$np_game_driver"
+printf 'crossover' > "$wine_unix/winemac.so"
+runner_build
+is "wrapper installed in the clone" wrapper "$(cat "${game_app%/*}/winemac.so")"
+is "the game still has Wine's driver" crossover "$(cat "${game_app%/*}/winemac.notproton-original.so")"
+is "the shared runner never changes" crossover "$(cat "$wine_unix/winemac.so")"
+printf 'update' > "$np_game_driver.new" && mv "$np_game_driver.new" "$np_game_driver"
+runner_build
+is "new wrapper invalidates the clone" update "$(cat "${game_app%/*}/winemac.so")"
+unset np_game_driver
+runner_build
+is "unstaging restores the original driver" crossover "$(cat "${game_app%/*}/winemac.so")"
 echo "== runner then tile =="
 loader_work=$(mktemp -d "$loader_root/.build.XXXXXX")
 loader_stage="$loader_work/new/Game.app"
@@ -808,6 +844,61 @@ chmod +x "$ownlaunch"
 is "ownlaunch gets the insert and the launch options as arguments" \
    "C:\\shim.exe game.exe|bar#DYLD_INSERT_LIBRARIES=/s.dylib FOO=bar $game_app/Contents/MacOS/wine C:\\shim.exe game.exe" \
    "$(run_game /s.dylib game.exe)"
+
+echo "== per-game display and Dock session =="
+prepare_session=$(sed -n '/^prepare_game_session() {$/,/^}$/p' "$SRC")
+[ -n "$prepare_session" ] || { echo "FAIL: game session code not found"; exit 1; }
+eval "$prepare_session"
+np_game_driver="$T/exec/winemac.so"
+np_game_watch="$T/exec/game-watch"
+np_game_display="$T/exec/display.exe"
+WINELOADER="$T/exec/wine"
+export TRACE_DIR="$T/exec"
+printf 'wrapper' > "$np_game_driver"
+printf 'wine' > "$T/exec/winemac.notproton-original.so"
+cat > "$np_game_watch" <<'EOF'
+#!/bin/sh
+if [ "$1" = --resolution ]; then
+  echo "$2" > "$TRACE_DIR/resolution"
+  echo '1728x1117 3456x2234 3456x2234,1728x1117'
+  exit 0
+fi
+printf '%s|%s' "$NOTPROTON_GAME_SESSION" "${NOTPROTON_VIRTUAL_DISPLAY-unset}" > "$TRACE_DIR/session"
+exec "$@"
+EOF
+chmod +x "$np_game_watch"
+without_lock_fds() { "$@"; }
+np_loader() {
+  printf '%s|%s|%s' "${NOTPROTON_GAME_SESSION-unset}" "${NOTPROTON_VIRTUAL_DISPLAY-unset}" "$*" > "$T/exec/display"
+  return "${display_status-0}"
+}
+unset NOTPROTON_GAME_SESSION NOTPROTON_VIRTUAL_DISPLAY NOTPROTON_FULLSCREEN_RESOLUTION
+np_virtual=1 NOTPROTON_RETINA=1
+prepare_game_session
+is "automatic Retina mode requests the panel maximum" max "$(cat "$T/exec/resolution")"
+is "display setup is isolated from the game" \
+  "unset|unset|$WINELOADER $np_game_display 1728x1117 3456x2234 3456x2234,1728x1117" "$(cat "$T/exec/display")"
+is "watching the game preserves the loader arguments" \
+  "C:\\shim.exe game.exe|bar#FOO=bar $game_app/Contents/MacOS/wine C:\\shim.exe game.exe" "$(run_game "" game.exe)"
+is "only the game inherits the live display session" "$np_session|1" "$(cat "$T/exec/session")"
+is "fullscreen events use a private FIFO" yes "$([ -p "$np_session/fullscreen" ] && echo yes || echo no)"
+rm "$np_session/fullscreen"
+rmdir "$np_session"
+NOTPROTON_FULLSCREEN_RESOLUTION=1728x1117 display_status=1
+prepare_game_session
+is "explicit size overrides Retina" 1728x1117 "$(cat "$T/exec/resolution")"
+run_game "" game.exe >/dev/null
+is "failed display setup keeps only the Dock session" "$np_session|unset" "$(cat "$T/exec/session")"
+rm "$np_session/fullscreen"
+rmdir "$np_session"
+np_virtual=0
+rm "$T/exec/display"
+prepare_game_session
+is "fullscreen opt-out skips display setup" no "$([ -f "$T/exec/display" ] && echo yes || echo no)"
+rmdir "$np_session"
+rm "$T/exec/winemac.notproton-original.so"
+prepare_game_session
+is "a missing driver skips the watcher" "" "$np_session"
 
 [ "$fails" -eq 0 ] || { echo "launchercheck: $fails failed"; exit 1; }
 echo "launchercheck: all passed"

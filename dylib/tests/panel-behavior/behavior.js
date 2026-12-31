@@ -409,7 +409,7 @@ for (const form of Object.keys(FORMS)) {
   }
 
   let r = nodes('');
-  t.ok(toggles(r).length === 9 && sections(r).length === 6, 'automatic shows nine toggles in six sections');
+  t.ok(toggles(r).length === 11 && sections(r).length === 7, 'automatic shows eleven toggles in seven sections');
   t.ok(r.filter(x => x.type === 'Dropdown').length === 3, 'three dropdowns');
   t.ok(!('label' in r.find(x => x.type === 'Dropdown').props), 'the backend dropdown carries no label column');
 
@@ -497,7 +497,62 @@ for (const form of Object.keys(FORMS)) {
   const root = P({ details: details('') });
   t.ok(root.props.className === 'MSCXPanel', 'the panel root carries its own class');
   const classes = nodes('').filter(x => x.type === 'Toggle').map(x => x.props.className);
-  t.ok(classes.length === 9 && classes.every(c => c === 'MSCXRow'), 'every checkbox carries the row class');
+  t.ok(classes.length === 11 && classes.every(c => c.split(' ').includes('MSCXRow')), 'every checkbox carries the row class');
+  {
+    const { render, written, globals } = panel(emit, form, undefined, { data: true });
+    const display = opts => walk(render({ details: details(opts + ' %command% -novid') }))
+      .find(x => x.type === 'Section' && x.props.label === 'Display');
+    const notch = opts => walk(display(opts)).find(x => x.props.label === 'Invade Notch');
+    const space = opts => walk(display(opts)).find(x => x.props.label === 'Use macOS Full Screen');
+    const size = opts => walk(display(opts)).find(x => x.props.label === 'Full Screen Resolution');
+    const rows = display('').props.children;
+    t.ok(rows.map(x => x.type).join('|') === 'Toggle|Toggle|FieldDropdown' &&
+         rows[0].props.className === 'MSCXRow' && rows[1].props.className === 'MSCXRow MSCXRowDesc' &&
+         !rows[2].props.fieldClassName && !rows[2].props.transparentBackground,
+         'Display uses the standard checkbox rows and resolution field directly');
+    const graphics = walk(render({ details: details('NOTPROTON_GAME_SPACE=0 %command%') }))
+      .find(x => x.type === 'Section' && x.props.label === 'Graphics');
+    const labels = walk(graphics).map(x => x.props.label).filter(Boolean);
+    t.ok(labels.includes('High Resolution') && labels.some(l => l.startsWith("Don't Scale Windows DPI")),
+         'Graphics retains the upstream scaling controls even with native full screen off');
+    const current = () => written.at(-1).opts.trim();
+    t.ok(notch('').props.checked && notch('').props.description.includes('camera'), 'Invade Notch starts on with a camera warning');
+    notch('').props.onChange(false);
+    t.ok(current() === 'NOTPROTON_INVADE_NOTCH=0 %command% -novid', 'notch opt-out preserves unrelated options');
+    notch('NOTPROTON_INVADE_NOTCH=0').props.onChange(true);
+    t.ok(!current().includes('NOTPROTON_INVADE_NOTCH'), 'notch opt-in removes a redundant override');
+    t.ok(!notch('NOTPROTON_GAME_SPACE=0'), 'notch row is hidden outside native full screen');
+    t.ok(space('').props.checked && size('').props.selectedOption === 'auto', 'native full screen starts on Automatic');
+    t.ok(size('').props.description.includes('maximum with High Resolution'),
+         'Automatic explains how High Resolution affects the size');
+    t.ok(size('').props.rgOptions.map(v => v.label.props.children).join('|') ===
+         'Automatic|Maximum|3456 × 2234|3456 × 2160|1728 × 1117 (Default)|960 × 600',
+         'the picker retains the descending list and the display default');
+    size('').props.onChange({ data: '3456x2234' });
+    t.ok(current() === 'NOTPROTON_FULLSCREEN_RESOLUTION=3456x2234 %command% -novid',
+         'the picker stores a shell-safe size before the command');
+    size('NOTPROTON_FULLSCREEN_RESOLUTION=3456x2234').props.onChange({ data: 'max' });
+    t.ok(current() === 'NOTPROTON_FULLSCREEN_RESOLUTION=max %command% -novid', 'Maximum replaces the fixed size');
+    t.ok(size('NOTPROTON_FULLSCREEN_RESOLUTION=max').props.description.includes('largest size on the main display'),
+         'Maximum explains which display it follows');
+    size('NOTPROTON_FULLSCREEN_RESOLUTION=max').props.onChange({ data: 'auto' });
+    t.ok(!current().includes('NOTPROTON_FULLSCREEN_RESOLUTION') && current().endsWith('-novid'),
+         'automatic removes an override and keeps the launch arguments');
+    space('').props.onChange(false);
+    t.ok(current() === 'NOTPROTON_GAME_SPACE=0 %command% -novid' && !size('NOTPROTON_GAME_SPACE=0'),
+         'the opt-out hides the picker');
+    space('NOTPROTON_GAME_SPACE=0').props.onChange(true);
+    t.ok(!current().includes('NOTPROTON_GAME_SPACE'), 'turning the feature back on removes the opt-out');
+    globals.MSCXLive = { r: {}, f: [], v: [], modes: [[1920, 1080, 1]] };
+    const refreshed = size('NOTPROTON_FULLSCREEN_RESOLUTION=3456x2234').props;
+    t.ok(refreshed.rgOptions.map(v => v.data).join() === 'auto,max,1920x1080' && refreshed.selectedOption === 'auto'
+         && refreshed.description.includes('desktop resolution'),
+         'reopening on another display refreshes the list and falls back for an unavailable size');
+    delete globals.MSCXLive;
+    const restored = size('NOTPROTON_FULLSCREEN_RESOLUTION=3456x2234').props;
+    t.ok(restored.selectedOption === '3456x2234' && restored.description.includes('Overrides High Resolution'),
+         'returning to that display restores the saved size');
+  }
   const raw = o => nodes(o).find(x => x.props.label === 'Let Games Read Controllers Directly (May break Steam Input. Not recommended)');
   t.ok(sections(nodes('')).includes('Controllers') && raw('').props.checked === false,
        'controller hiding is on unless the game says otherwise');

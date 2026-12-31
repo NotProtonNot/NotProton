@@ -10,7 +10,7 @@ wrapper=$(sed -n '/^without_lock_fds() {$/,/^}$/p' "$SRC")
 [ -n "$wrapper" ] || { echo "FAIL: without_lock_fds not found in $SRC"; exit 1; }
 helpers=""
 for helper in controller_ids ids_without hidraw_lines write_owned_controllers plan_hidden_controllers \
-	plan_disable_hidraw winebus_lines plan_logpixels video_lines highdpi_wanted plan_highdpi prefix_up_to_date \
+	plan_disable_hidraw winebus_lines plan_logpixels plan_modeset video_lines highdpi_wanted plan_highdpi prefix_up_to_date \
 	settings_already_applied; do
 	part=$(sed -n "/^$helper() {\$/,/^}\$/p" "$SRC")
 	[ -n "$part" ] || { echo "FAIL: $helper not found in $SRC"; exit 1; }
@@ -86,7 +86,7 @@ run_in() {
 		NOTPROTON_RAW_CONTROLLERS="${RAW-}" NOTPROTON_DISABLE_HIDRAW="${HIDRAW-}" \
 		NOTPROTON_RETINA_DPI="${DPI-}" np_build="${BUILD-}" verb="${VERB-waitforexitandrun}" \
 		FAKE_STATUS="$2" FAKE_CALLS="$case_dir/calls" FAKE_IMPORTED="$case_dir/imported" \
-		log="$case_dir/log" body="$body" \
+		log="$case_dir/log" body="$body" np_virtual="${VIRTUAL-0}" \
 		sh -ec 'eval "$body"; import_prefix_settings; echo returned' \
 		> "$case_dir/out" 2>&1 || true
 	chmod 700 "$case_dir/pfx/drive_c"
@@ -460,6 +460,50 @@ is "a default layer already set is applied" applied \
 is "removing a default layer that's still there imports" import \
 	"$(check '[HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers]' '@=-')"
 unset CX_ROOT
+
+echo "== virtual display ownership"
+mode_registry() {
+	printf '%s\n' '[Software\\Wine\\X11 Driver] 1791230000' "$1" '' > "$case_dir/pfx/user.reg"
+}
+mode_import() { tr -d '\r' < "$case_dir/imported" | grep '^"EmulateModeset"=' || true; }
+new_case
+VIRTUAL=1
+run_in 0 0
+is "the virtual desktop enables Wine mode emulation" '"EmulateModeset"="y"' "$(mode_import)"
+is "restart after a mode change" 'wineserver -k
+wineserver -w' "$(calls | tail -2)"
+is "a missing value is recorded" - "$(cat "$case_dir/notproton-emulate-modeset")"
+mode_registry '"EmulateModeset"="y"'
+run_in 0 0
+is "enabled mode is left alone" "" "$(mode_import)"
+VIRTUAL=0
+VERB=run
+run_in 0 0
+is "setup programs leave the mode alone" "" "$(mode_import)"
+unset VERB
+run_in 0 0
+is "opting out removes our mode override" '"EmulateModeset"=-' "$(mode_import)"
+is "ownership file was removed" no "$([ -f "$case_dir/notproton-emulate-modeset" ] && echo yes || echo no)"
+run_in 0 0
+is "a pre-existing enabled setting belongs to Wine" "" "$(mode_import)"
+mode_registry '"EmulateModeset"="N"'
+VIRTUAL=1
+run_in 0 0
+mode_registry '"EmulateModeset"="y"'
+VIRTUAL=0
+run_in 0 1
+is "a failed restore retains ownership" '"N"' "$(cat "$case_dir/notproton-emulate-modeset")"
+run_in 0 0
+is "restore the user's explicit setting" '"EmulateModeset"="N"' "$(mode_import)"
+mode_registry '"EmulateModeset"=dword:00000000'
+VIRTUAL=1
+run_in 0 0
+VIRTUAL=0
+is "unknown formats are never replaced" "" "$(mode_import)"
+mode_registry '"EmulateModeset"="y"'
+printf '%s\n' '"n"' '"another"="value"' > "$case_dir/notproton-emulate-modeset"
+run_in 0 0
+is "reject forged restore data" "" "$(mode_import)"
 
 if [ "$fails" -eq 0 ]; then
 	echo "==> settingscheck: all assertions hold"

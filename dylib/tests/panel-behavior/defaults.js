@@ -1,4 +1,5 @@
 'use strict';
+const { execFileSync } = require('node:child_process');
 const { panel, walk, details, runner, liveList, FORMS } = require('./harness');
 
 const emit = process.argv[2];
@@ -66,6 +67,47 @@ const settingsRow = (ns, re) => ns.find(x => x.type === 'Field' && re.test(x.pro
 const fieldButton = (ns, re) => { const f = settingsRow(ns, re); return f && f.props.children; };
 const field = (ns, label) => ns.find(x => x.type === 'FieldDropdown' && x.props.label === label);
 const row = (ns, label) => ns.find(x => (x.type === 'Toggle' || x.type === 'ToggleField') && x.props.label === label);
+
+// Exercise the real GetPlugins list without loading the local user's settings.
+const displayData = JSON.parse(execFileSync(emit, ['live'], { env: { ...process.env, HOME: '/dev/null' } }));
+async function displayCases(form) {
+  const t = runner(form + ' display');
+  const g = globalsWith(SAVED);
+  g.MSCXLive = displayData;
+  const h = hooks(), sent = connect(g, h);
+  const { render, defaultsPage, written } = panel(emit, form, g);
+  const size = ns => field(ns, 'Full Screen Resolution').props;
+  const game = (s = '') => size(walk(render({ details: details(s) })));
+  const settings = () => size(h.render(defaultsPage));
+  const modes = displayData.modes;
+  const check = (v, name) => {
+    t.ok(!v.bMatchWidth && v.rgOptions.length === modes.length + 2 && modes.every(([x, y, d], i) => {
+      const { label, data } = v.rgOptions[i + 2];
+      return label.props.style.fontVariantNumeric === 'tabular-nums' && data === x + 'x' + y &&
+             label.props.children === x + ' × ' + y + (d ? ' (Default)' : '');
+    }), name + ' shows all ' + modes.length + ' display sizes, aligned and in order');
+  };
+  check(game(), 'Properties');
+  if (defaultsPage) check(settings(), 'Settings');
+  if (!modes.length) return t.failed;
+  const choices = game().rgOptions.slice(2);
+  t.ok(choices.every(option => {
+    game().onChange(option);
+    return game(written.at(-1).opts).selectedOption === option.data;
+  }), 'every display size can be picked for a game');
+  if (defaultsPage) {
+    const largest = choices[0];
+    settings().onChange(largest);
+    await settle();
+    t.ok(sent.at(-1).text.includes('NOTPROTON_FULLSCREEN_RESOLUTION=' + largest.data) &&
+         settings().selectedOption === largest.data && game().selectedOption === largest.data,
+         'the largest mode can be saved and inherited');
+    g.MSCXLive = { ...displayData, modes: [] };
+    t.ok(settings().selectedOption === 'auto' && game().selectedOption === 'auto' && sent.length === 1,
+         'a disconnected display falls back without rewriting the saved preference');
+  }
+  return t.failed;
+}
 
 function openPage(form, builds, { tool, reply, data, lang } = {}) {
   const g = data ? { document: { documentElement: { lang: 'en' } } } : globalsWith(SAVED);
@@ -449,6 +491,7 @@ async function buildCases(form) {
 async function main() {
 let failed = 0;
 for (const form of Object.keys(FORMS)) {
+  failed += await displayCases(form);
   const { render: P, written } = panel(emit, form, globalsWith(SAVED), { fexTools: FEX_TOOLS });
   const t = runner(form);
   const nodes = (opts, tool = 'notproton') =>
@@ -474,6 +517,46 @@ for (const form of Object.keys(FORMS)) {
   t.ok(!r.some(x => (x.type === 'Button' || x.type === 'button') && x.props.children === 'Reset to defaults'),
        'a game has no Reset to defaults');
 
+  {
+    const prefs = { NOTPROTON_GAME_SPACE: '0', NOTPROTON_INVADE_NOTCH: '0', NOTPROTON_FULLSCREEN_RESOLUTION: 'max' };
+    const { render: PG, written: gw } = panel(emit, form, globalsWith({ rosetta: prefs, fex: prefs }), { fexTools: FEX_TOOLS });
+    for (const tool of ['notproton', 'notproton-fex']) {
+      const graphics = o => walk(PG({ details: details(o + ' %command%', { strCompatToolName: tool }) }));
+      const label = 'Use macOS Full Screen';
+      t.ok(!row(graphics(''), label).props.checked, tool + ' respects the full-screen default');
+      row(graphics(''), label).props.onChange(true);
+      t.ok(gw.at(-1).opts.trim() === 'NOTPROTON_GAME_SPACE=1 %command%', tool + ' can enable it for one game');
+      const notch = row(graphics('NOTPROTON_GAME_SPACE=1'), 'Invade Notch');
+      t.ok(!notch.props.checked, tool + ' inherits a notch opt-out');
+      notch.props.onChange(true);
+      t.ok(gw.at(-1).opts.includes('NOTPROTON_INVADE_NOTCH=1'), tool + ' can enable notch use for one game');
+      const size = field(graphics('NOTPROTON_GAME_SPACE=1'), 'Full Screen Resolution');
+      t.ok(size.props.selectedOption === 'max', tool + ' inherits Maximum');
+      size.props.onChange({ data: 'auto' });
+      t.ok(gw.at(-1).opts.includes('NOTPROTON_FULLSCREEN_RESOLUTION=auto'), tool + ' can override Maximum with Automatic');
+    }
+  }
+  {
+    const prefs = globalsWith({ rosetta: { NOTPROTON_GAME_SPACE: '0' }, fex: {} });
+    prefs.MSCXBuilds = [{ ...BUILDS[0], override: { NOTPROTON_FULLSCREEN_RESOLUTION: '3456x2160' } }];
+    const modes = [[3456, 2234, 0], [3456, 2160, 0], [1728, 1117, 1]];
+    prefs.MSCXLive = { r: {}, f: [], v: [], modes };
+    const page = panel(emit, form, prefs, { tools: [BUILDS[0].id, 'adapter=26.1'] });
+    const size = (opts, tool = BUILDS[0].id) => field(walk(page.render({
+      details: details(opts, { strCompatToolName: tool }),
+    })), 'Full Screen Resolution').props;
+    t.ok(size('').selectedOption === '3456x2160' && size('', 'adapter').selectedOption === '3456x2160',
+         'the build and a tool using it both inherit the build’s own display size');
+    const custom = "FOO='two words' NOTPROTON_FULLSCREEN_RESOLUTION='3456x2234' %command% -novid";
+    t.ok(size(custom).selectedOption === '3456x2234', 'a quoted game size takes priority over that build');
+    size(custom).onChange({ data: '3456x2160' });
+    t.ok(page.written.at(-1).opts === "FOO='two words' %command% -novid", 'following the build again keeps custom arguments');
+    prefs.MSCXLive.modes = [[1920, 1080, 1]];
+    size('').onChange({ data: 'auto' });
+    prefs.MSCXLive.modes = modes;
+    t.ok(size(page.written.at(-1).opts).selectedOption === 'auto' && size('').selectedOption === '3456x2160',
+         'a game can keep Automatic when the original display is reconnected');
+  }
   {
     const off = { rosetta: { ...SAVED.rosetta, NOTPROTON_GAME_MODE: '0' }, fex: SAVED.fex };
     const { render: PG, written: gw } = panel(emit, form, globalsWith(off), { fexTools: FEX_TOOLS });
@@ -645,6 +728,15 @@ for (const form of Object.keys(FORMS)) {
          `two quick changes both get saved (${JSON.stringify(sent[sent.length - 1].text)})`);
     t.ok(g.MSCXBuilds[0].override.MTL_HUD_ENABLED === '1' && g.MSCXBuilds[0].override.NOTPROTON_RETINA === '1',
          'and both reach the game panels');
+    const resolution = () => field(h.render(page), 'Full Screen Resolution');
+    resolution().props.onChange({ data: 'max' });
+    await settle();
+    t.ok(toolLines(sent.length - 1).includes('NOTPROTON_FULLSCREEN_RESOLUTION=max') &&
+         resolution().props.selectedOption === 'max', 'Maximum is saved for this build');
+    resolution().props.onChange({ data: 'auto' });
+    await settle();
+    t.ok(!toolLines(sent.length - 1).includes('NOTPROTON_FULLSCREEN_RESOLUTION') &&
+         resolution().props.selectedOption === 'auto', 'Automatic clears the saved size');
     console.error = quiet;
     t.ok(!/renamed/.test(warned), 'nothing says a component is missing while Steam has them all');
     failed += t.failed;

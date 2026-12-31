@@ -76,6 +76,10 @@ for key in CX_GRAPHICS_BACKEND=d3dmetal D3DM_ENABLE_METALFX=; do
 done
 same "upscale factors in defaults.c and compat_run.sh" "$c_factors" "$sh_factors"
 same "upscale factors in defaults.c and the panel" "$c_factors" "$(panel_list U)"
+profiles=$(field values NOTPROTON_FULLSCREEN_RESOLUTION)
+sh_profiles=$(printf '%s\n' "$arms" | grep -oE 'NOTPROTON_FULLSCREEN_RESOLUTION=[a-z]+' | sed 's/.*=//')
+same "resolution profiles in defaults.c and compat_run.sh" "$profiles" "$sh_profiles"
+same "resolution profiles in defaults.c and the panel" "$profiles" "$(panel_list npSizes)"
 
 if [ "$fail" -ne 0 ]; then
     exit 1

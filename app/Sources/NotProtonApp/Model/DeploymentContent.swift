@@ -180,7 +180,8 @@ enum DeploymentContent {
         }
         for entry in bridgePayload.sources {
             files += entry.bridgePaths.map {
-                File(source: entry.source, destination: bridge.appending(path: $0), name: "bridge/\($0)")
+                File(source: entry.source, destination: bridge.appending(path: $0), name: "bridge/\($0)",
+                     executable: $0 == "game-watch")
             }
         }
         files += tools.map {

@@ -23,6 +23,7 @@ static void put_panel(const char *body) {
 }
 
 static void set_sample_data(void) {
+    set_input(IN_DISPLAY_MODES, strdup("[[3456,2234,0],[3456,2160,0],[1728,1117,1],[960,600,0]]"));
     np_webpatch_set_defaults("MTL_HUD_ENABLED=1\nNOT A LINE\n", "WINEMSYNC=1\nX=\"});\n");
     const np_webpatch_build_t builds[] = {
         { "notproton-26.1", "26.1", "CrossOver 26.1", 0, NULL },

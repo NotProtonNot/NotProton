@@ -769,6 +769,7 @@ int main(void) {
         ok(j && strstr(j, ",\"v\":[{\"k\":\"quoted\",\"l\":\"He said \\\"go\\\" \\\\ onwards\"") != NULL,
            "carries the variant rows");
         ok(j && !strstr(j, "{k:") && !strstr(j, ",l:"), "leaves no bare key");
+        ok(j && strstr(j, ",\"modes\":[") != NULL, "refreshes available full-screen resolutions");
         ok(j && strstr(j, ",\"m\":[\"fexmac\",\"odd\\\"name\"]}") != NULL, "carries the tool list");
         free(j);
     }

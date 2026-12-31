@@ -1772,7 +1772,11 @@ if [ "$verb" = waitforexitandrun ] && [ -f "$np_defaults_file" ] && [ -r "$np_de
         [ "${wine_unix##*/}" = aarch64-unix ] || continue ;;
       MTL_HUD_ENABLED=[01] | DXMT_ENABLE_NVEXT=[01] | DXMT_METALFX_SPATIAL_SWAPCHAIN=[01] | \
       WINEMSYNC=[01] | NOTPROTON_RETINA=[01] | NOTPROTON_RETINA_DPI=[01] | NOTPROTON_RAW_CONTROLLERS=[01] | NOTPROTON_DISABLE_HIDRAW=[01] | \
-      NOTPROTON_GAME_MODE=[01]) ;;
+      NOTPROTON_GAME_MODE=[01] | NOTPROTON_GAME_SPACE=[01] | NOTPROTON_INVADE_NOTCH=[01] | \
+      NOTPROTON_FULLSCREEN_RESOLUTION=auto | NOTPROTON_FULLSCREEN_RESOLUTION=max) ;;
+      NOTPROTON_FULLSCREEN_RESOLUTION=*)
+        printf '%s\n' "$value" | LC_ALL=C grep -Eq '^[1-9][0-9]{2,4}x[1-9][0-9]{2,4}$' \
+          && [ "${value%x*}" -le 65535 ] && [ "${value#*x}" -le 65535 ] || continue ;;
       DXMT_CONFIG=*\;*)
         dxmt_added=""
         old_ifs=$IFS; IFS=";"
@@ -1892,6 +1896,21 @@ else
   [ -x "$WINESERVER" ] || WINESERVER="$CX_ROOT/bin/wineserver-x86"
 fi
 export WINELOADER WINESERVER
+
+# These are capabilities of this launch, never inherited by setup or a nested game.
+unset NOTPROTON_GAME_SESSION NOTPROTON_VIRTUAL_DISPLAY
+np_game_driver=""
+np_game_watch="$np_support/bridge/game-watch"
+np_game_display="$np_support/bridge/display.exe"
+np_virtual=0
+if [ "$verb" = waitforexitandrun ] && [ -x "$ownlaunch" ] && [ -x "$np_game_watch" ] \
+  && [ -f "$np_support/bridge/game-space.dylib" ] && [ -f "$wine_unix/winemac.so" ] \
+  && [ ! -L "$wine_unix" ] && [ ! -L "$wine_unix/winemac.so" ]; then
+  np_game_driver="$np_support/bridge/game-space.dylib"
+  if [ "${NOTPROTON_GAME_SPACE:-1}" != 0 ] && [ -f "$np_game_display" ] && [ -n "$STEAM_COMPAT_DATA_PATH" ]; then
+    np_virtual=1
+  fi
+fi
 
 # CrossArch hangs with 16K pages and CrossOver can pick it based on the compat db.
 np_4k=""
@@ -2603,9 +2622,45 @@ EOF
   [ -z "$new_dpi" ] || [ "$new_dpi" -eq "$dpi" ] || dpi_value=$(printf '"LogPixels"=dword:%08x' "$new_dpi")
 }
 
+# Wine reads this value in win32u for the Mac driver too. Remember only the
+# value we replaced, so opting out cannot erase a user's own prefix setting.
+plan_modeset() {
+  [ -n "$STEAM_COMPAT_DATA_PATH" ] || return 1
+  modeset_file="$STEAM_COMPAT_DATA_PATH/notproton-emulate-modeset"
+  [ "${np_virtual-}" = 1 ] || [ -f "$modeset_file" ] || return 0
+  [ ! -L "$modeset_file" ] || return 1
+  modeset_now=-
+  if [ -f "$WINEPREFIX/user.reg" ]; then
+    modeset_now=$(LC_ALL=C awk '
+      BEGIN { v = "-" }
+      /^\[/ { s = index(tolower($0), "[software\\\\wine\\\\x11 driver]") == 1; next }
+      s && tolower($0) ~ /^"emulatemodeset"=/ { v = substr($0, index($0, "=") + 1); sub(/\r$/, "", v) }
+      END { print v }' "$WINEPREFIX/user.reg") || return 1
+  fi
+  if [ "${np_virtual-}" = 1 ]; then
+    case "$modeset_now" in \"[yYtT1]*) return 0 ;; esac
+    modeset_saved=$modeset_now
+  else
+    [ "$modeset_now" = '"y"' ] || return 0
+    modeset_saved=$(cat "$modeset_file") || return 1
+  fi
+  case "$modeset_saved" in
+    -|'"0"'|'"n"'|'"N"'|'"no"'|'"No"'|'"NO"'|'"false"'|'"False"'|'"FALSE"') ;;
+    *) return 1 ;;
+  esac
+  if [ "${np_virtual-}" = 1 ]; then
+    printf '%s\n' "$modeset_saved" > "$modeset_file" || return 1
+    modeset_value='"EmulateModeset"="y"'
+  else
+    modeset_value="\"EmulateModeset\"=$modeset_saved"
+  fi
+}
+
 video_lines() {
   [ "$verb" = waitforexitandrun ] || return 0
   printf '%s\r\n' '[HKEY_CURRENT_USER\Software\Wine\Mac Driver]' "$retina_line" ''
+  [ -z "$modeset_value" ] \
+    || printf '%s\r\n' '[HKEY_CURRENT_USER\Software\Wine\X11 Driver]' "$modeset_value" ''
   [ -z "$highdpi_value" ] \
     || printf '%s\r\n' '[HKEY_CURRENT_USER\Software\Microsoft\Windows NT\CurrentVersion\AppCompatFlags\Layers]' "$highdpi_value" ''
   [ -n "$dpi_value" ] || return 0
@@ -2731,7 +2786,15 @@ import_prefix_settings() {
   # Steam sends install scripts no launch options, so they keep the game's video settings.
   highdpi_value=""
   highdpi_planned=0
+  modeset_value=""
+  modeset_planned=0
   if [ "$verb" = waitforexitandrun ]; then
+    if plan_modeset 2>/dev/null; then
+      modeset_planned=1
+    else
+      np_virtual=0
+      echo "video: keeping the prefix's existing display settings" >> "$log" 2>&1 || true
+    fi
     plan_logpixels 2>/dev/null || dpi_value=""
     if plan_highdpi 2>/dev/null; then
       highdpi_planned=1
@@ -2759,6 +2822,7 @@ import_prefix_settings() {
       > "$settings_file" 2>/dev/null; then
     [ -z "$settings_file" ] || rm -f "$settings_file"
     echo "=== could not write the prefix settings, launching without them ===" >> "$log" 2>&1 || true
+    np_virtual=0
     # the bridge staging still needs a built prefix
     without_lock_fds "$WINELOADER" wineboot --init >> "$log" 2>&1 || true
     return 0
@@ -2771,10 +2835,15 @@ import_prefix_settings() {
       && import_status=0 || import_status=$?
   fi
   rm -f "$settings_file"
+  if [ "$import_status" -ne 0 ]; then
+    np_virtual=0
+  elif [ "$modeset_planned" = 1 ] && [ "${np_virtual-}" != 1 ] && [ -f "$modeset_file" ]; then
+    rm -f "$modeset_file"
+  fi
   if [ "$import_status" -eq 0 ] && [ "$hidraw_planned" -eq 1 ] && [ "$NOTPROTON_DISABLE_HIDRAW" != "1" ]; then
     rm -f "$hidraw_file"
   fi
-  if [ "$import_status" -eq 0 ] && [ -n "$controllers_add$controllers_remove$hidraw_value$dpi_value" ]; then
+  if [ "$import_status" -eq 0 ] && [ -n "$controllers_add$controllers_remove$hidraw_value$dpi_value$modeset_value" ]; then
     # Wine only reads these keys when it starts, so restart Wine to apply them.
     without_lock_fds "$WINESERVER" -k >> "$log" 2>&1 || true
     without_lock_fds "$WINESERVER" -w >> "$log" 2>&1 || true
@@ -3786,6 +3855,9 @@ icon_arg=""
 icon_root="$loader_root"
 if resolve_icon && cp -f "$icon_cache" "$loader_res/game.icns"; then
   icon_arg="  <key>CFBundleIconFile</key><string>game</string>"
+elif [ -n "${np_game_driver-}" ] && app_executable=$(cat "$np_support/app-executable" 2>/dev/null) \
+  && [ -n "$app_executable" ] && cp -f "${app_executable%/Contents/MacOS/*}/Contents/Resources/NotProton.icns" "$loader_res/game.icns" 2>/dev/null; then
+  icon_arg="  <key>CFBundleIconFile</key><string>game</string>"
 fi
 [ -n "$icon_arg" ] || echo "no icon resolved, launching without one" >> "$log" 2>&1 || true
 
@@ -3793,7 +3865,7 @@ game_runner=""
 display_name_xml=$game_name_xml
 localized_arg=""
 uielement_arg=""
-if [ -z "$user_dllpath" ] || [ "${wine_unix##*/}" = aarch64-unix ]; then
+if [ -z "$user_dllpath" ] || [ "${wine_unix##*/}" = aarch64-unix ] || [ -n "${np_game_driver-}" ]; then
   game_runner="$loader_root/runner"
   game_app="$game_runner/lib/wine/${wine_unix##*/}/wine.app"
   # Begone, unwanted Wine processes! Stay out of my dock!
@@ -3818,6 +3890,14 @@ if shortcut_game_id "$SteamGameId"; then steam_url="steam://rungameid/$SteamGame
 if [ -n "$game_runner" ]; then
   runner_games_arg=$games_arg
   if np_game_mode_by_key; then runner_games_arg="  <key>LSSupportsGameMode</key><true/>"; fi
+  # Let macOS fit the entire display below the camera on opt-out. The game
+  # and Wine then use the same coordinate system for rendering and input.
+  if [ -n "${np_game_driver-}" ] && [ "${NOTPROTON_GAME_SPACE:-1}" != 0 ]; then
+    np_safe_area=false
+    if [ "${NOTPROTON_INVADE_NOTCH:-1}" = 0 ]; then np_safe_area=true; fi
+    runner_games_arg="$runner_games_arg
+  <key>NSPrefersDisplaySafeAreaCompatibilityMode</key><$np_safe_area/>"
+  fi
   runner_plist="$loader_work/runner.plist"
   bundle_plist "$display_name_xml" "com.notproton.launcher.$app_id" wine \
     "$runner_games_arg
@@ -3955,7 +4035,10 @@ install_bundle() (
   rm -rf "$loader_work" || true
 )
 runner_stamp() {
-  echo "layout 2"
+  echo "layout 4"
+  if [ -n "${np_game_driver-}" ]; then
+    stat -f '%N %i %Fm' "$np_game_driver" "$wine_unix/winemac.so" || return 1
+  fi
   if [ -d "$wine_unix/wine.app" ]; then
     set -- "$wine_unix/wine.app/Contents" "$wine_unix/wine.app/Contents/MacOS" \
       "$wine_unix/wine.app/Contents/MacOS/wine"
@@ -3983,6 +4066,15 @@ install_game_runner() (
     done
     cp -cR "$wine_unix" "$clone/lib/wine/${wine_unix##*/}" || exit 1
     clone_app="$clone/lib/wine/${wine_unix##*/}/wine.app"
+    if [ -n "${np_game_driver-}" ]; then
+      # Only the game's private clone loads the wrapper. Keep the runner and
+      # setup programs on the original Mac driver, including prefix imports.
+      driver_dir=${clone_app%/*}
+      backup="$driver_dir/winemac.notproton-original.so"
+      [ ! -L "$driver_dir" ] && [ -f "$driver_dir/winemac.so" ] && [ ! -L "$driver_dir/winemac.so" ] \
+        && [ ! -e "$backup" ] && [ ! -L "$backup" ] || exit 1
+      mv "$driver_dir/winemac.so" "$backup" && cp "$np_game_driver" "$driver_dir/winemac.so" || exit 1
+    fi
     if [ ! -d "$clone_app" ]; then
       mkdir -p "$clone_app/Contents/MacOS" || exit 1
       cp -c "$wine_unix/wine" "$clone_app/Contents/MacOS/wine" || exit 1
@@ -4510,7 +4602,43 @@ elif [ -s "$game_mode_off" ]; then
     rm -f "$game_mode_off"
   fi
 fi
-trap 'np_postexit_run "$?"' EXIT
+prepare_game_session() {
+  np_session=""
+  np_display_ready=0
+  [ -n "${np_game_driver-}" ] && [ -x "$ownlaunch" ] && [ -x "$np_game_watch" ] \
+    && [ -f "${game_app%/*}/winemac.notproton-original.so" ] \
+    && cmp -s "$np_game_driver" "${game_app%/*}/winemac.so" || return 0
+  np_session=$(mktemp -d /tmp/np-game.XXXXXX) || { np_session=""; return 0; }
+  [ "${np_virtual-}" = 1 ] || return 0
+  np_choice="${NOTPROTON_FULLSCREEN_RESOLUTION:-auto}"
+  if [ "$np_choice" = auto ] && [ "${NOTPROTON_RETINA-}" = 1 ]; then np_choice=max; fi
+  if np_probe=$("$np_game_watch" --resolution "$np_choice" 2>> "$log"); then
+    mkfifo -m 600 "$np_session/fullscreen" 2>/dev/null || true
+    read -r np_size np_max np_modes <<EOF
+$np_probe
+EOF
+    if [ -n "$np_modes" ] && (export NOTPROTON_BANNER_SESSION="Z:\\tmp\\${np_session##*/}"
+      without_lock_fds np_loader "$WINELOADER" "$np_game_display" \
+        "$np_size" "$np_max" "$np_modes") >> "$log" 2>&1; then
+      np_display_ready=1
+      echo "video: virtual desktop requested=$np_size maximum=$np_max" >> "$log" 2>&1 || true
+      return 0
+    fi
+  fi
+  echo "video: virtual display unavailable, keeping Wine's desktop" >> "$log" 2>&1 || true
+}
+
+# shellcheck disable=SC2329 # the trap below invokes this
+finish_game_session() {
+  if [ -n "${np_session-}" ]; then
+    rm -f "$np_session/dock" "$np_session/fullscreen" 2>/dev/null || true
+    rmdir "$np_session" 2>/dev/null || true
+  fi
+  np_postexit_run "$1"
+}
+
+np_session=""
+trap 'finish_game_session "$?"' EXIT
 if [ -n "$game_runner" ]; then
   shim="$HOME/Library/Application Support/notproton/overlay-shim.dylib"
   inserts="$STEAM_DYLD_INSERT_LIBRARIES"
@@ -4524,6 +4652,7 @@ if [ -n "$game_runner" ]; then
   else
     inserts=""
   fi
+  prepare_game_session
   np_started=$(date +%s)
   np_terminated=0
   (unset WINEDLLPATH WINELOADER
@@ -4540,7 +4669,15 @@ NP_FEAT_PAIRS
    done
    [ -z "$inserts" ] || set -- "DYLD_INSERT_LIBRARIES=$inserts" "$@"
    [ -z "$np_4k" ] || set -- NOTPROTON_4K_PAGES=1 "$@"
-   if [ -x "$ownlaunch" ]; then unset DYLD_INSERT_LIBRARIES; exec "$ownlaunch" "$@"; fi
+   if [ -x "$ownlaunch" ]; then
+     unset DYLD_INSERT_LIBRARIES
+     if [ -n "${np_session-}" ]; then
+       export NOTPROTON_GAME_SESSION="$np_session"
+       [ "$np_display_ready" != 1 ] || export NOTPROTON_VIRTUAL_DISPLAY=1
+       exec "$np_game_watch" "$ownlaunch" "$@"
+     fi
+     exec "$ownlaunch" "$@"
+   fi
    # Can't use env here, it drops DYLD_INSERT_LIBRARIES
    while [ "${1#/}" = "$1" ]; do export "${1?}"; shift; done
    exec "$@") \

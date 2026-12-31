@@ -349,6 +349,36 @@ rm -f "$np_support/defaults-fex"
 unset -v NOTPROTON_GAME_MODE
 wine_unix=$gm_wine_unix
 
+echo "== Full screen defaults =="
+unset -v NOTPROTON_INVADE_NOTCH
+printf 'NOTPROTON_INVADE_NOTCH=0\n' > "$np_support/defaults-fex"
+eval "$defaults"
+is "the child process sees the notch opt-out" "0" "$(sh -c 'echo "$NOTPROTON_INVADE_NOTCH"')"
+export NOTPROTON_INVADE_NOTCH=1
+eval "$defaults"
+is "a game can enable the notch despite an opt-out default" "1" "$NOTPROTON_INVADE_NOTCH"
+unset -v NOTPROTON_INVADE_NOTCH
+printf 'NOTPROTON_INVADE_NOTCH=yes\n' > "$np_support/defaults-fex"
+eval "$defaults"
+is "non-binary notch value is ignored" "unset" "${NOTPROTON_INVADE_NOTCH-unset}"
+unset -v NOTPROTON_GAME_SPACE NOTPROTON_FULLSCREEN_RESOLUTION
+printf 'NOTPROTON_GAME_SPACE=0\nNOTPROTON_FULLSCREEN_RESOLUTION=3456x2234\n' > "$np_support/defaults-fex"
+eval "$defaults"
+is "the game sees a full screen opt-out and an exact size" "0 3456x2234" \
+  "$(sh -c 'echo "$NOTPROTON_GAME_SPACE $NOTPROTON_FULLSCREEN_RESOLUTION"')"
+export NOTPROTON_GAME_SPACE=1 NOTPROTON_FULLSCREEN_RESOLUTION=auto
+eval "$defaults"
+is "game launch options override both defaults" "1 auto" "$NOTPROTON_GAME_SPACE $NOTPROTON_FULLSCREEN_RESOLUTION"
+unset -v NOTPROTON_GAME_SPACE NOTPROTON_FULLSCREEN_RESOLUTION
+printf 'NOTPROTON_GAME_SPACE=yes\nNOTPROTON_FULLSCREEN_RESOLUTION=3456x\nNOTPROTON_FULLSCREEN_RESOLUTION=0123x456\nNOTPROTON_FULLSCREEN_RESOLUTION=960x600;extra\n' > "$np_support/defaults-fex"
+printf 'NOTPROTON_FULLSCREEN_RESOLUTION=65536x600\nNOTPROTON_FULLSCREEN_RESOLUTION=960x65536\n' >> "$np_support/defaults-fex"
+eval "$defaults"
+is "invalid sizes and booleans are ignored" "unset unset" "${NOTPROTON_GAME_SPACE-unset} ${NOTPROTON_FULLSCREEN_RESOLUTION-unset}"
+printf 'NOTPROTON_FULLSCREEN_RESOLUTION=max\n' > "$np_support/defaults-fex"
+eval "$defaults"
+is "Maximum follows the display at launch" "max" "${NOTPROTON_FULLSCREEN_RESOLUTION-unset}"
+unset -v NOTPROTON_FULLSCREEN_RESOLUTION
+
 echo "== Per-build defaults =="
 printf 'WINEMSYNC=1\nFEX_X87REDUCEDPRECISION=0\n' > "$np_support/defaults-fex"
 printf 'MTL_HUD_ENABLED=1\nFEX_X87REDUCEDPRECISION=1\n' > "$np_support/defaults-override-26.1-fex"

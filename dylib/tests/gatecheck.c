@@ -100,6 +100,26 @@ static void *fresh_defaults(void *arg) {
     return NULL;
 }
 
+static void check_display_modes(void) {
+    NPDisplayMode m[4];
+    size_t n = 0;
+    n = np_add_display_mode(m, n, 4, 1728, 1117, false);
+    n = np_add_display_mode(m, n, 4, 3456, 2160, false);
+    n = np_add_display_mode(m, n, 4, 960, 600, false);
+    n = np_add_display_mode(m, n, 4, 3456, 2234, false);
+    n = np_add_display_mode(m, n, 4, 1728, 1117, true);
+    n = np_add_display_mode(m, n, 4, 3456, 2160, false);
+    if (n != 4 || m[0].width != 3456 || m[0].height != 2234 || m[1].height != 2160 ||
+        m[2].width != 1728 || !m[2].is_default || m[3].width != 960)
+        wrong("display sizes lost their order, default or unique heights");
+    n = np_add_display_mode(m, n, 4, 3840, 2160, false);
+    n = np_add_display_mode(m, n, 4, 640, 480, false);
+    n = np_add_display_mode(m, n, 4, 7680, 0, false);
+    n = np_add_display_mode(m, n, 4, 65536, 2160, false);
+    if (n != 4 || m[0].width != 3840 || m[3].width != 1728 || !m[3].is_default)
+        wrong("truncating the list dropped the maximum or accepted an invalid size");
+}
+
 static void check_defaults(void) {
     int fresh = 0;
     pthread_t other;
@@ -816,6 +836,18 @@ int main(int argc, char **argv) {
         check_library(argv[2], argc == 4 ? argv[3] : NULL, strcmp(argv[1], "--library-literal") == 0);
         return g_wrong;
     }
+    if (argc == 4 && strcmp(argv[1], "--overlay") == 0) {
+        size_t len = 0, out_len = 0, again_len = 0;
+        uint8_t *src = slurp(argv[2], &len);
+        char *out = src ? library_transform((const char *)src, len, &out_len) : NULL;
+        free(src);
+        if (!out || !write_file(argv[3], out, out_len)) wrong("cannot patch overlay fixture");
+        char *again = out ? library_transform(out, out_len, &again_len) : NULL;
+        if (again) wrong("overlay patched twice");
+        free(again);
+        free(out);
+        return g_wrong;
+    }
     if (argc == 4 && strcmp(argv[1], "--extract-launch") == 0)
         return extract_launch(argv[2], argv[3]);
     if ((argc == 3 || argc == 4) && strcmp(argv[1], "--launch") == 0) {
@@ -829,6 +861,7 @@ int main(int argc, char **argv) {
 
     if (argc < 2) {
         selfcheck(); check_captures(); check_fallback(); check_fex_tools(); check_defaults(); check_barrel();
+        check_display_modes();
         return g_wrong;
     }
 

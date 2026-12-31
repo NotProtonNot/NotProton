@@ -27,6 +27,15 @@ for (const form of Object.keys(FORMS)) {
       assert.deepEqual(dropdowns[0].props.rgOptions.map(o => o.data),
         ['', 'd3dmetal', 'dxmt', 'dxvk', 'wined3d']);
       assert(nodes.some(n => n.props.label === t('Graphics', '图形', 'Grafica')));
+      assert(nodes.some(n => n.props.label === t('Display', '显示', 'Schermo')));
+      assert(nodes.some(n => n.props.label === t('High Resolution', '高分辨率', 'Alta risoluzione')));
+      assert(nodes.some(n => n.props.label === t('Use macOS Full Screen', '使用 macOS 全屏模式', 'Usa lo schermo intero di macOS')));
+      assert(nodes.some(n => n.props.label === t('Invade Notch', '使用摄像头两侧区域', 'Usa l’area ai lati del notch')));
+      const size = nodes.find(n => n.props.label === t('Full Screen Resolution', '全屏分辨率', 'Risoluzione a schermo intero'));
+      assert.equal(size.props.rgOptions[0].label.props.children, t('Automatic', '自动', 'Automatica'));
+      assert.equal(size.props.rgOptions[1].label.props.children, t('Maximum', '最高', 'Massima'));
+      size.props.onChange(size.props.rgOptions[1]);
+      assert.equal(written.at(-1).opts, 'NOTPROTON_FULLSCREEN_RESOLUTION=max CX_GRAPHICS_BACKEND=dxmt %command%');
       assert(nodes.some(n => n.props.label === t('Controllers', '控制器', 'Controller')));
       const raw = nodes.find(n => n.props.label === t(
         'Let Games Read Controllers Directly (May break Steam Input. Not recommended)',

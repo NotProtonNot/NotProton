@@ -12,15 +12,17 @@ if (!emit || !probe) { console.error('usage: shell.js <emit> <probe>'); process.
 const TOGGLES = {
   'Metal HUD': 'MTL_HUD_ENABLED',
   'MSync': 'WINEMSYNC',
+  'Invade Notch': 'NOTPROTON_INVADE_NOTCH',
+  'Use macOS Full Screen': 'NOTPROTON_GAME_SPACE',
   'High Resolution': 'NOTPROTON_RETINA',
   'Advertise AVX2 to Rosetta': 'ROSETTA_ADVERTISE_AVX',
   'Let Games Read Controllers Directly (May break Steam Input. Not recommended)': 'NOTPROTON_RAW_CONTROLLERS',
   'Disable hidraw': 'NOTPROTON_DISABLE_HIDRAW',
 };
-const ON_UNLESS_0 = { ROSETTA_ADVERTISE_AVX: true };
+const ON_UNLESS_0 = { ROSETTA_ADVERTISE_AVX: true, NOTPROTON_GAME_SPACE: true, NOTPROTON_INVADE_NOTCH: true };
 const PANEL_KEYS = ['CX_GRAPHICS_BACKEND', 'MTL_HUD_ENABLED', 'D3DM_ENABLE_METALFX', 'DXMT_ENABLE_NVEXT',
   'DXMT_METALFX_SPATIAL_SWAPCHAIN', 'DXMT_CONFIG', 'ROSETTA_ADVERTISE_AVX', 'WINEMSYNC', 'NOTPROTON_RETINA',
-  'NOTPROTON_RAW_CONTROLLERS', 'NOTPROTON_DISABLE_HIDRAW'];
+  'NOTPROTON_GAME_SPACE', 'NOTPROTON_INVADE_NOTCH', 'NOTPROTON_FULLSCREEN_RESOLUTION', 'NOTPROTON_RAW_CONTROLLERS', 'NOTPROTON_DISABLE_HIDRAW'];
 const OTHER_KEYS = ['WINEDEBUG', 'DXVK_HUD', 'FOO', 'SteamAppId', 'STEAM_COMPAT_DATA_PATH'];
 
 const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'np-shell-')));
@@ -64,7 +66,8 @@ function view(form, options) {
        .forEach(n => { toggles[TOGGLES[n.props.label]] = n; });
   const backend = nodes.find(n => n.type === 'Dropdown' && n.props.rgOptions.some(o => o.data === 'dxvk'));
   const upscale = nodes.find(n => n.type === 'Dropdown' && n.props.rgOptions.some(o => o.data === '1.5'));
-  return { toggles, backend, upscale, written: P.written, files: P.files, dialogs: P.dialogs,
+  const size = nodes.find(n => n.type === 'FieldDropdown' && n.props.label === 'Full Screen Resolution');
+  return { toggles, backend, upscale, size, written: P.written, files: P.files, dialogs: P.dialogs,
            buttons: nodes.filter(n => n.type === 'Button'),
            section: nodes.find(n => n.type === 'Section' && n.props.label === 'Launch Executable'),
            target: nodes.find(n => n.type === 'Field' && n.props.label === 'Executable'),
@@ -95,6 +98,9 @@ const FACTOR = 'd3d11.metalSpatialUpscaleFactor';
 const userDxmt = env => { const c = dxmt(env.DXMT_CONFIG); delete c[FACTOR]; return JSON.stringify(c); };
 
 function agrees(t, v, env, what) {
+  const size = env.NOTPROTON_FULLSCREEN_RESOLUTION || 'auto';
+  t.ok(env.NOTPROTON_GAME_SPACE === '0' ? !v.size : v.size && v.size.props.selectedOption === size,
+       `${what}: full screen resolution matches ${size} or is hidden when off`);
   if (v.upscale) {
     const f = Math.max(parseFloat(dxmt(env.DXMT_CONFIG)[FACTOR] || '2'), 1);
     const want = env.DXMT_METALFX_SPATIAL_SWAPCHAIN === '1' ? f : '';
@@ -112,6 +118,12 @@ function agrees(t, v, env, what) {
 }
 
 const ACTIONS = [
+  { name: 'full screen', run: v => v.toggles.NOTPROTON_GAME_SPACE.props.onChange(!v.toggles.NOTPROTON_GAME_SPACE.props.checked),
+    want: (v0, v1) => v1.toggles.NOTPROTON_GAME_SPACE.props.checked === !v0.toggles.NOTPROTON_GAME_SPACE.props.checked },
+  { name: 'invade notch', run: v => v.toggles.NOTPROTON_INVADE_NOTCH?.props.onChange(!v.toggles.NOTPROTON_INVADE_NOTCH.props.checked),
+    want: (a, b) => !a.toggles.NOTPROTON_INVADE_NOTCH || b.toggles.NOTPROTON_INVADE_NOTCH.props.checked !== a.toggles.NOTPROTON_INVADE_NOTCH.props.checked },
+  { name: 'maximum resolution', run: v => v.size && v.size.props.onChange({ data: 'max' }),
+    want: (v0, v1) => !v0.size || v1.size.props.selectedOption === 'max' },
   { name: 'Metal HUD', run: v => v.toggles.MTL_HUD_ENABLED.props.onChange(!v.toggles.MTL_HUD_ENABLED.props.checked),
     want: (v0, v1) => v1.toggles.MTL_HUD_ENABLED.props.checked === !v0.toggles.MTL_HUD_ENABLED.props.checked },
   { name: 'MSync', run: v => v.toggles.WINEMSYNC.props.onChange(!v.toggles.WINEMSYNC.props.checked),
@@ -131,6 +143,8 @@ const ACTIONS = [
 ];
 
 const CASES = [
+  'NOTPROTON_INVADE_NOTCH=0 NOTPROTON_FULLSCREEN_RESOLUTION=max %command% -novid',
+  'NOTPROTON_GAME_SPACE=0 NOTPROTON_FULLSCREEN_RESOLUTION=max %command% -novid',
   "CX_GRAPHICS_BACKEND=dxmt DXMT_CONFIG='d3d11.preferredMaxFrameRate=60' %command%",
   'CX_GRAPHICS_BACKEND=dxmt DXMT_METALFX_SPATIAL_SWAPCHAIN=1 DXMT_CONFIG="d3d11.preferredMaxFrameRate=60;" %command%',
   'DXMT_METALFX_SPATIAL_SWAPCHAIN=1 DXMT_CONFIG="d3d11.metalSpatialUpscaleFactor = 1.5 ; d3d11.preferredMaxFrameRate=30" %command%',

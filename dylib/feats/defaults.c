@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <pthread.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +23,7 @@ static const char *const g_backends[] = { "d3dmetal", "dxmt", "dxvk", "wined3d",
 static const char *const g_factors[]  = { "1.5", "1.72", "2.0", "3.0", NULL };
 static const char *const g_emulators[] = { "fex", "crossarch", NULL };
 static const char *const g_fps[]      = { "30", "40", "60", "120", "144", NULL };
+static const char *const g_resolutions[] = { "auto", "max", NULL };
 
 static const struct {
     const char        *key;
@@ -37,6 +39,9 @@ static const struct {
     { "WINEMSYNC",                      ROSETTA | FEX, "", g_bools },
     { "NOTPROTON_RETINA",               ROSETTA | FEX, "", g_bools },
     { "NOTPROTON_RETINA_DPI",           ROSETTA | FEX, "", g_bools },
+    { "NOTPROTON_GAME_SPACE",           ROSETTA | FEX, "", g_bools },
+    { "NOTPROTON_INVADE_NOTCH",         ROSETTA | FEX, "", g_bools },
+    { "NOTPROTON_FULLSCREEN_RESOLUTION", ROSETTA | FEX, "", g_resolutions },
     { "DXMT_METALFX_SPATIAL_SWAPCHAIN", ROSETTA | FEX, "", g_bools },
     { "DXMT_CONFIG",                    ROSETTA | FEX, "d3d11.metalSpatialUpscaleFactor=", g_factors },
     { "NOTPROTON_RAW_CONTROLLERS",      ROSETTA | FEX, "", g_bools },
@@ -88,9 +93,24 @@ static int valid_dxmt_config(const char *v, size_t len) {
     return seen_factor || seen_fps;
 }
 
+// A saved size may belong to a display that's currently disconnected.
+static int valid_dimension(const char *v, size_t len) {
+    if (len < 3 || len > 5 || v[0] == '0') return 0;
+    unsigned n = 0;
+    for (size_t i = 0; i < len; i++) {
+        if (v[i] < '0' || v[i] > '9') return 0;
+        n = n * 10 + (v[i] - '0');
+    }
+    return n <= UINT16_MAX;
+}
+
 static int valid_value(size_t i, const char *v, size_t len) {
     if (is(g_settings[i].key, strlen(g_settings[i].key), "DXMT_CONFIG"))
         return valid_dxmt_config(v, len);
+    if (!strcmp(g_settings[i].key, "NOTPROTON_FULLSCREEN_RESOLUTION")) {
+        const char *x = memchr(v, 'x', len);
+        if (x && valid_dimension(v, x - v) && valid_dimension(x + 1, len - (x - v) - 1)) return 1;
+    }
     size_t pre = strlen(g_settings[i].prefix);
     if (len <= pre || memcmp(v, g_settings[i].prefix, pre) != 0) return 0;
     return is_one_of(g_settings[i].values, v + pre, len - pre);

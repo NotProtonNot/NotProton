@@ -71,6 +71,26 @@ static int exists(const char *name) {
 }
 
 static void valid_cases(void) {
+    check(valid(NP_DEFAULTS_ROSETTA, "NOTPROTON_INVADE_NOTCH=0") &&
+          valid(NP_DEFAULTS_FEX, "NOTPROTON_INVADE_NOTCH=1") &&
+          !valid(NP_DEFAULTS_FEX, "NOTPROTON_INVADE_NOTCH=true"), "notch accepts only binary settings");
+    check(valid(NP_DEFAULTS_ROSETTA, "NOTPROTON_GAME_SPACE=0") &&
+          valid(NP_DEFAULTS_FEX, "NOTPROTON_GAME_SPACE=1") &&
+          valid(NP_DEFAULTS_ROSETTA, "NOTPROTON_FULLSCREEN_RESOLUTION=3456x2234") &&
+          valid(NP_DEFAULTS_FEX, "NOTPROTON_FULLSCREEN_RESOLUTION=960x600") &&
+          valid(NP_DEFAULTS_FEX, "NOTPROTON_FULLSCREEN_RESOLUTION=65535x100") &&
+          valid(NP_DEFAULTS_FEX, "NOTPROTON_FULLSCREEN_RESOLUTION=max") &&
+          valid(NP_DEFAULTS_ROSETTA, "NOTPROTON_FULLSCREEN_RESOLUTION=auto"),
+          "both runners accept full screen and display sizes");
+    check(!valid(NP_DEFAULTS_ROSETTA, "NOTPROTON_GAME_SPACE=yes") &&
+          !valid(NP_DEFAULTS_FEX, "NOTPROTON_FULLSCREEN_RESOLUTION=0x0") &&
+          !valid(NP_DEFAULTS_FEX, "NOTPROTON_FULLSCREEN_RESOLUTION=0999x600") &&
+          !valid(NP_DEFAULTS_FEX, "NOTPROTON_FULLSCREEN_RESOLUTION=100000x600") &&
+          !valid(NP_DEFAULTS_FEX, "NOTPROTON_FULLSCREEN_RESOLUTION=3456x65536") &&
+          !valid(NP_DEFAULTS_FEX, "NOTPROTON_FULLSCREEN_RESOLUTION=3456x") &&
+          !valid(NP_DEFAULTS_FEX, "NOTPROTON_FULLSCREEN_RESOLUTION=3456X2234") &&
+          !valid(NP_DEFAULTS_FEX, "NOTPROTON_FULLSCREEN_RESOLUTION=3456x2234;extra"),
+          "malformed display settings are rejected");
     check(valid(NP_DEFAULTS_ROSETTA, "MTL_HUD_ENABLED=1") && valid(NP_DEFAULTS_FEX, "MTL_HUD_ENABLED=0"),
           "both runners take a shared row");
     check(valid(NP_DEFAULTS_ROSETTA, "CX_GRAPHICS_BACKEND=d3dmetal") &&

@@ -61,6 +61,23 @@ struct BridgePayloadTests {
         }
     }
 
+    @Test("The game watcher is executable even if a copy lost its permissions")
+    func executableWatcher() throws {
+        let work = try scratchDirectory("bridge")
+        defer { try? FileManager.default.removeItem(at: work) }
+
+        let root = try fakeResources(in: work)
+        let located = try BridgePayload.locate(root: root)
+        let bridge = work.appending(path: "staged")
+        let watcher = bridge.appending(path: "game-watch").path(percentEncoded: false)
+        _ = try BridgePayload.stage(located: located, bridge: bridge)
+        #expect(FileManager.default.isExecutableFile(atPath: watcher))
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: watcher)
+        let repaired = try BridgePayload.stage(located: located, bridge: bridge)
+        #expect(repaired.staged == ["game-watch"])
+        #expect(FileManager.default.isExecutableFile(atPath: watcher))
+    }
+
     @Test("Matching contents are left untouched on a second run")
     func skipsMatchingContents() throws {
         let work = try scratchDirectory("bridge")

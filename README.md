@@ -15,6 +15,20 @@ I also recommend going into Steam Settings - Compatibility and selecting the ARM
 
 If a game has a native macOS version as well as a Windows one, Steam will download the macOS version. To override this behavior, right click on the game, select Properties, select Compatibility. Enable 'Force the use of a specific Steam Play compatibility tool'. Select whichever version of CrossOver you want to do use. That will make Steam download the Windows version. Unchecking the 'Force the use...' box or selecting 'No Compatibility Tool' in the drop down list will revert to the macOS version of the game, with the specifics there varying based on your Steam version.
 
+**Full screen on macOS**
+
+In Steam, open the game's **Properties → Compatibility → Display**. **Use macOS Full Screen** is on by default. Full-screen and borderless games open in their own Space. To set defaults for a CrossOver version, go to **Steam → Settings → Compatibility**.
+
+**Invade Notch** is on by default when **Use macOS Full Screen** is enabled. On MacBooks with a notch, the game extends to both sides of the camera. If the camera covers an important part of the interface, turn **Invade Notch** off and relaunch the game to fit the picture below the camera. You can change this for an individual game or as a compatibility tool default.
+
+**Full Screen Resolution** sets the Windows desktop size for the next launch without changing your Mac's display settings.
+
+- **Automatic** uses the desktop resolution, or the largest size when **High Resolution** is on.
+- **Maximum** follows the largest size on the main display.
+- Pick a specific size to keep it across launches. Sizes appear once each, widest first and then tallest first. **(Default)** marks the macOS default. If a saved size is unavailable, the game uses the desktop resolution until that size returns. Wine may adjust a size slightly for scaling.
+
+You can also enter `NOTPROTON_FULLSCREEN_RESOLUTION=max %command%` in **Launch Options**. Replace `max` with `auto` or a listed size such as `3456x2234`. Use `NOTPROTON_GAME_SPACE=0 %command%` to opt out for one game, or `1` to override a disabled default.
+
 **Valve Anti-Cheat is not supported.** Proton itself does not support VAC in Valve titles; Valve ships native Linux ports instead. VAC titles will launch in Insecure Mode and will not allow matchmaking. 
 
 **This project now has a brew cask.** For brew users, you can install via ``brew install --cask notprotonnot/notproton/notproton``

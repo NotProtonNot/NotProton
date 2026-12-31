@@ -98,7 +98,7 @@ dylib: $(TARGET)
 $(APP_PAYLOAD):
 	@mkdir -p $(APP_PAYLOAD)
 
-TEST_PATHS := dylib/tests overlay-shim/tests app/Tests
+TEST_PATHS := dylib/tests overlay-shim/tests game-space/tests app/Tests
 
 tests-list:
 	@for p in $(TEST_PATHS); do echo $$p; done
@@ -244,7 +244,7 @@ defaults-drift: $(DEFAULTS_CHECK)
 plugin-defaults-parity:
 	@mkdir -p $(OUT_DIR) && \
 	$(TEST_CC) -O1 -o $(OUT_DIR)/panel-emit \
-	  dylib/tests/panel-behavior/emit.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c && \
+	  dylib/tests/panel-behavior/emit.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c -framework CoreGraphics -framework CoreFoundation && \
 	sh dylib/tests/plugin-defaults-parity.sh $(OUT_DIR)/panel-emit
 
 SHORTCUT_BUNDLE_CHECK := $(OUT_DIR)/shortcut-bundle-check
@@ -452,7 +452,7 @@ WEBPATCH_FIXTURES := dylib/tests/webpatch-fixtures
 $(GATECHECK): FORCE dylib/tests/gatecheck.c dylib/feats/webpatch.c dylib/feats/webpatch.h \
               dylib/feats/conf.c dylib/feats/conf.h dylib/feats/defaults.c dylib/feats/defaults.h dylib/util/file.c
 	@mkdir -p $(dir $@)
-	$(TEST_CC) -O1 -o $@ dylib/tests/gatecheck.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c
+	$(TEST_CC) -O1 -o $@ dylib/tests/gatecheck.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c -framework CoreGraphics -framework CoreFoundation
 
 NATIVEPLATFORMCHECK := $(OUT_DIR)/nativeplatformcheck
 
@@ -464,7 +464,7 @@ $(FEATCHECK): FORCE dylib/tests/featcheck.c dylib/feats/webpatch.c dylib/feats/w
               dylib/feats/conf.c dylib/feats/conf.h dylib/feats/defaults.c dylib/feats/defaults.h \
               dylib/util/file.c
 	@mkdir -p $(dir $@)
-	$(TEST_CC) -O1 -o $@ dylib/tests/featcheck.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c
+	$(TEST_CC) -O1 -o $@ dylib/tests/featcheck.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c -framework CoreGraphics -framework CoreFoundation
 
 featcheck:
 	@if [ ! -f dylib/tests/featcheck.c ]; then \
@@ -508,6 +508,7 @@ webpatch-fixtures:
 		if command -v node >/dev/null 2>&1; then \
 			node dylib/tests/library-filter/behavior.js $$tmp/library.*.out.js || fail=1; \
 			node dylib/tests/launch-picker/behavior.js $$tmp/launch-out.*.js || fail=1; \
+			$(GATECHECK) --overlay $(WEBPATCH_FIXTURES)/overlay.js $$tmp/overlay.js && node $$tmp/overlay.js || fail=1; \
 		elif [ -n "$$CI" ]; then echo "FAIL: library filter and launch picker need node in CI"; fail=1; \
 		else echo "==> library filter and launch picker: node not found, skipped"; fi; \
 	fi; \
@@ -614,7 +615,7 @@ panel-behavior:
 		echo "==> panel-behavior: node not found, skipped"; exit 0; fi; \
 	mkdir -p $(OUT_DIR)/panel-logs && \
 	$(TEST_CC) -O1 -o $(OUT_DIR)/panel-emit \
-	  $(PANEL_TESTS)/emit.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c && \
+	  $(PANEL_TESTS)/emit.c dylib/feats/conf.c dylib/feats/defaults.c dylib/util/file.c -framework CoreGraphics -framework CoreFoundation && \
 	$(TEST_CC) -O1 -o $(OUT_DIR)/panel-probe $(PANEL_TESTS)/probe.c && \
 	pids=""; for t in $(PANEL_SCRIPTS); do \
 	  node $(PANEL_TESTS)/$$t.js $(OUT_DIR)/panel-emit $(CURDIR)/$(OUT_DIR)/panel-probe \
@@ -880,7 +881,7 @@ fonts-install:
 	@rsync -a --delete $(FONT_FILES) build/fonts/ "$(SUPPORT_DIR)/fonts/"
 	@echo "==> Installed: $(SUPPORT_DIR)/fonts"
 
-deploy: $(TARGET) dylib-install sigdb-install fonts-install helpers-install prefix-command-install
+deploy: game-space-install $(TARGET) dylib-install sigdb-install fonts-install helpers-install prefix-command-install
 	@if [ ! -d "$(STEAM_APP)" ]; then \
 		echo "==> deploy: $(STEAM_APP) not found"; exit 1; fi
 	$(call install_atomically,$(TARGET),$(DEPLOY_DST))
@@ -893,6 +894,59 @@ deploy: $(TARGET) dylib-install sigdb-install fonts-install helpers-install pref
 		echo "==> warning: launching it reverts this deploy, so rebuild it with 'make app'"; \
 	done
 
+GAME_SPACE := $(OUT_DIR)/game-space.dylib
+GAME_WATCH := $(OUT_DIR)/game-watch
+GAME_DISPLAY := $(OUT_DIR)/display.exe
+GAME_SOURCES := game-space/driver.c game-space/window.m game-space/camera.m game-space/session.m
+GAME_FLAGS := -mmacosx-version-min=$(MIN_VER) $(AVAIL) -fobjc-arc -Wall -Wextra -O2
+WINDOWS_CC ?= x86_64-w64-mingw32-gcc
+
+.PHONY: game-space game-space-tests game-space-gui-tests game-space-install
+game-space: $(GAME_SPACE) $(GAME_WATCH) $(GAME_DISPLAY)
+
+$(GAME_SPACE): $(GAME_SOURCES) game-space/camera.h game-space/banner.h game-space/session.h game-space/swizzle.h
+	@mkdir -p $(@D)
+	$(CC) -arch arm64 -arch x86_64 $(GAME_FLAGS) -dynamiclib -fvisibility=hidden \
+		-install_name @rpath/game-space.dylib -framework AppKit -framework QuartzCore $(GAME_SOURCES) -o $@
+	codesign -fs - $@
+
+$(GAME_WATCH): game-space/session.m game-space/resolution.c game-space/modes.h
+	@mkdir -p $(@D)
+	$(CC) -arch $(ARCH) $(GAME_FLAGS) -DNP_GAME_WATCH -framework CoreGraphics -framework CoreFoundation \
+		game-space/session.m game-space/resolution.c -o $@
+	codesign -fs - --options runtime $@
+
+$(GAME_DISPLAY): game-space/display.c game-space/display-fit.h game-space/banner.h
+	@mkdir -p $(@D)
+	$(WINDOWS_CC) -std=c17 -Os -s -Wall -Wextra -Wl,--subsystem,windows $< -o $@ -luser32 -ladvapi32
+
+$(OUT_DIR)/window-test.exe: game-space/tests/window.c
+	@mkdir -p $(@D)
+	$(WINDOWS_CC) -std=c17 -Os -s -Wall -Wextra $< -o $@ -luser32 -lgdi32
+
+$(OUT_DIR)/d3d-test.exe: game-space/tests/d3d.c
+	@mkdir -p $(@D)
+	$(WINDOWS_CC) -std=c17 -Os -s -Wall -Wextra $< -o $@ -ld3d11 -ldxgi -luser32 -lgdi32
+
+$(OUT_DIR)/display-switch.exe: game-space/tests/display-switch.c game-space/display-fit.h
+	@mkdir -p $(@D)
+	$(WINDOWS_CC) -std=c17 -Os -s -Wall -Wextra $< -o $@ -luser32 -ladvapi32
+
+game-space-tests: $(GAME_SPACE) $(GAME_WATCH)
+	$(TEST_CC) -Werror game-space/tests/display.c -o $(OUT_DIR)/display-test
+	$(OUT_DIR)/display-test
+	python3 game-space/tests/session.py $(GAME_WATCH)
+	python3 game-space/tests/modes.py $(GAME_WATCH)
+	sh game-space/tests/window-app.sh
+
+game-space-gui-tests: game-space-tests
+	sh game-space/tests/session-app.sh $(GAME_WATCH)
+
+game-space-install: game-space
+	$(call install_atomically,$(GAME_SPACE),$(SUPPORT_DIR)/bridge/game-space.dylib)
+	$(call install_atomically,$(GAME_WATCH),$(SUPPORT_DIR)/bridge/game-watch)
+	$(call install_atomically,$(GAME_DISPLAY),$(SUPPORT_DIR)/bridge/display.exe)
+
 WINE_BUILD := scratch/wine-build-dual
 
 WINE_BUILD_ARM64 := scratch/wine-build-arm64
@@ -903,7 +957,10 @@ BRIDGE_FILES := \
 	$(WINE_BUILD)/dlls/lsteamclient/lsteamclient.so:x86_64-unix-lsteamclient.so \
 	$(WINE_BUILD_ARM64)/dlls/lsteamclient/lsteamclient.so:aarch64-unix-lsteamclient.so \
 	$(WINE_BUILD)/dlls/lsteamclient/i386-windows/lsteamclient.dll:i386-windows-lsteamclient.dll \
-	$(NPLOAD):npload.so
+	$(NPLOAD):npload.so \
+	$(GAME_SPACE):game-space.dylib \
+	$(GAME_WATCH):game-watch \
+	$(GAME_DISPLAY):display.exe
 
 bridge:
 	bridge/setup-wine-tree.sh
@@ -917,7 +974,7 @@ bridge:
 fonts:
 	fonts/build.sh
 
-app-payload: $(TARGET) $(OVERLAY_SHIM) $(PLUGIN_HOST) $(NPLOAD) $(ICONMAKER) $(APPINFO) $(OWNLAUNCH)
+app-payload: game-space $(TARGET) $(OVERLAY_SHIM) $(PLUGIN_HOST) $(NPLOAD) $(ICONMAKER) $(APPINFO) $(OWNLAUNCH)
 	@mkdir -p "$(APP_PAYLOAD)/signatures/macos.arm64"
 	@mkdir -p "$(APP_PAYLOAD)/bridge"
 	cp -f $(TARGET) "$(APP_PAYLOAD)/notproton.dylib"

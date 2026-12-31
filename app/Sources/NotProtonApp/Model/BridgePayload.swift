@@ -34,6 +34,9 @@ enum BridgePayload {
         Entry(resource: "npload.so", bridgePaths: [
             "npload.so",
         ]),
+        Entry(resource: "game-space.dylib", bridgePaths: ["game-space.dylib"]),
+        Entry(resource: "game-watch", bridgePaths: ["game-watch"]),
+        Entry(resource: "display.exe", bridgePaths: ["display.exe"]),
     ]
 
     struct Located: Sendable {
@@ -93,13 +96,19 @@ enum BridgePayload {
             let sourceHash = try Digest.sha256(of: entry.source)
             for bridgePath in entry.bridgePaths {
                 let destination = bridge.appending(path: bridgePath)
-                if Digest.sha256IfPresent(destination) == sourceHash {
+                let executable = bridgePath == "game-watch"
+                let path = destination.path(percentEncoded: false)
+                if Digest.sha256IfPresent(destination) == sourceHash,
+                   !executable || FileManager.default.isExecutableFile(atPath: path) {
                     unchanged.append(bridgePath)
                     continue
                 }
 
                 try WriteRefused.catching(destination) {
                     try atomicReplace(destination, from: entry.source, step: step)
+                    if executable {
+                        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path)
+                    }
                 }
                 staged.append(bridgePath)
             }
