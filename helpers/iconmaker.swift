@@ -1,7 +1,7 @@
 // Reads an image and produces a macOS .icns masked to the continuous rounded
 // rect (squircle) that native app icons use. Input is scaled to fill 824x824
 // and clipped. Output covers 16x16 through 512x512@2x.
-// Usage: iconmaker <input-image|input.exe> <output.icns>
+// Usage: iconmaker <input-image|input.exe> <output.icns> [library-art]
 //        iconmaker --shortcuts <appid> <icon.icns> <stock.icns>
 
 import AppKit
@@ -12,8 +12,8 @@ if CommandLine.arguments.count == 5, CommandLine.arguments[1] == "--shortcuts" {
     exit(0)
 }
 
-guard CommandLine.arguments.count == 3 else {
-    fputs("usage: iconmaker <input-image|input.exe> <output.icns>\n", stderr)
+guard (3...4).contains(CommandLine.arguments.count) else {
+    fputs("usage: iconmaker <input-image|input.exe> <output.icns> [library-art]\n", stderr)
     exit(1)
 }
 
@@ -59,10 +59,28 @@ private func hasArea(_ image: NSImage) -> Bool {
         && image.size.width.isFinite && image.size.height.isFinite
 }
 
-guard let srcImage = loadImage(inputPath), hasArea(srcImage) else {
+guard let source = loadImage(inputPath), hasArea(source) else {
     fputs("iconmaker: cannot read \(inputPath)\n", stderr)
     exit(1)
 }
+
+// A round Windows badge has transparent corners inside the Mac icon mask.
+// Prefer the game's cover in that case, preserving full-bleed square icons.
+private func needsArtwork(_ image: NSImage) -> Bool {
+    guard let sample = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 32,
+        bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+        colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0),
+        let context = NSGraphicsContext(bitmapImageRep: sample) else { return false }
+    NSGraphicsContext.saveGraphicsState()
+    NSGraphicsContext.current = context
+    image.draw(in: NSRect(x: 0, y: 0, width: 32, height: 32), from: .zero, operation: .copy, fraction: 1)
+    NSGraphicsContext.restoreGraphicsState()
+    let points = [(3,3), (3,28), (28,3), (28,28), (16,1), (16,30), (1,16), (30,16)]
+    return points.filter { (sample.colorAt(x: $0.0, y: $0.1)?.alphaComponent ?? 1) < 0.9 }.count >= 2
+}
+
+let useCover = CommandLine.arguments.count == 4 && needsArtwork(source)
+let srcImage = (useCover ? readable(NSImage(contentsOfFile: CommandLine.arguments[3])) : nil) ?? source
 
 // The Apple icon grid puts the squircle 100pt in from each edge, with the corner
 // radius at ~22.37% of the squircle side. NSBezierPath.init(roundedRect:xRadius:yRadius:)
@@ -113,6 +131,9 @@ for entry in sizes {
     let rect = NSRect(x: inset, y: inset, width: s, height: s)
     let path = NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r)
     path.addClip()
+    // Opaque backing for cut-out artwork when a cover is unavailable.
+    NSColor(srgbRed: 0.15, green: 0.18, blue: 0.23, alpha: 1).setFill()
+    rect.fill()
 
     // Scale-to-fill: pick the scale that covers the canvas on both axes,
     // then center the overflow.
@@ -120,10 +141,13 @@ for entry in sizes {
     let scale = max(s / srcSize.width, s / srcSize.height)
     let drawW = srcSize.width * scale
     let drawH = srcSize.height * scale
+    // Portrait capsules usually reserve the top quarter for their title.
+    // Keep that type outside the tile and frame the subject below it.
+    let verticalCrop = srcImage !== source && drawH > 1.3 * s ? 0.77 : 0.5
     let drawRect = NSRect(
         x: inset + (s - drawW) / 2, y: inset + (s - drawH) / 2,
         width: drawW, height: drawH
-    )
+    ).offsetBy(dx: 0, dy: (drawH - s) * (verticalCrop - 0.5))
     srcImage.draw(in: drawRect)
 
     ctx.flushGraphics()

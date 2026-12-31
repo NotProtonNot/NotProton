@@ -341,6 +341,15 @@ eval "$icon_lines"
 is "capsule" "icon built from $T/steam/appcache/librarycache/100/def/library_capsule.jpg" "$(cat "$log")"
 is "capsule content" "capsule art" "$(cat "$loader_res/game.icns")"
 rm -f "$loader_res/game.icns" "$loader_root/game.icns"
+meta_clienticon=abc987
+printf 'badge' > "$loader_root/clienticon-abc987.ico"
+printf '#!/bin/sh\ncp "$3" "$2"\n' > "$iconmaker"
+eval "$icon_lines"
+is "client icon also gets the cover" "capsule art" "$(cat "$loader_res/game.icns")"
+printf 'portrait' > "$T/steam/appcache/librarycache/100/def/library_600x900.jpg"
+eval "$icon_lines"
+is "new cover refreshes the cached artwork" "portrait" "$(cat "$loader_res/game.icns")"
+rm "$T/steam/appcache/librarycache/100/def/library_600x900.jpg" "$loader_res/game.icns" "$loader_root/game.icns"
 printf '#!/bin/sh\ncase "$1" in *.ico) exit 1 ;; esac\ncp "$1" "$2"\n' > "$iconmaker"
 printf 'bad icon' > "$loader_root/clienticon-def456.ico"
 meta_clienticon=def456
@@ -359,6 +368,12 @@ printf 'logo art' > "$T/steam/appcache/librarycache/100/logo.png"
 eval "$icon_lines"
 is "no artwork, no icon key" "" "$icon_arg"
 is "no artwork logged" "no icon resolved, launching without one" "$(cat "$log")"
+mkdir -p "$T/Test.app/Contents/Resources"
+printf 'fallback' > "$T/Test.app/Contents/Resources/NotProton.icns"
+printf '%s' "$T/Test.app/Contents/MacOS/Test" > "$np_support/app-executable"
+(np_game_driver=enabled; eval "$icon_lines")
+is "missing game art uses the app icon" "fallback" "$(cat "$loader_res/game.icns")"
+rm "$loader_res/game.icns"
 if [ -d "$np_support/shortcut-icons" ]; then bad "launch leaves shortcut cache alone" "absent" "present"; else ok "launch leaves shortcut cache alone"; fi
 
 echo "== session lasts as long as the shim =="
@@ -368,6 +383,7 @@ session_wait=$(sed -n '/^open_pid=\$!$/,/^exit \$status$/p' "$SRC")
 {
   printf 'log=%s\nopen() { sleep "$1"; return "$2"; }\n' "$T/session.log"
   printf 'kill_wine_prefix() { echo kill >> "%s"; }\n' "$T/session.ev"
+  printf 'np_postexit_run() { :; }\n'
   printf '%s\n' "$session_trap"
   printf 'open "$1" "$2" &\n'
   printf '%s\n' "$session_wait"
@@ -388,6 +404,26 @@ is "exit game ends the session" 143 "$rc"
 is "exit game does not wait out the shim" yes "$([ $(($(date +%s) - start)) -lt 5 ] && echo yes || echo no)"
 is "exit game tears the prefix down" yes "$(grep -q kill "$T/session.ev" && echo yes || echo no)"
 
+echo "== Dock session selection =="
+session_config=$(sed -n '/^unset NOTPROTON_GAME_SESSION$/,/^fi$/p' "$SRC")
+[ -n "$session_config" ] || { echo "FAIL: session setup not found"; exit 1; }
+session_driver() (
+  np_support="$T/session support"
+  wine_unix="$T/session runner"
+  ownlaunch="$np_support/ownlaunch"
+  mkdir -p "$np_support/bridge" "$wine_unix"
+  touch "$wine_unix/winemac.so" "$np_support/bridge/game-space.dylib" "$ownlaunch" "$np_support/bridge/game-watch"
+  chmod +x "$ownlaunch" "$np_support/bridge/game-watch"
+  verb=$1 NOTPROTON_SINGLE_GAME_ICON=$2 NOTPROTON_GAME_SESSION=stale
+  if [ "$3" = missing ]; then rm "$np_support/bridge/game-watch"; fi
+  eval "$session_config"
+  printf '%s|%s' "${np_game_driver##*/}" "${NOTPROTON_GAME_SESSION-unset}"
+)
+is "a game starts its own session" "game-space.dylib|unset" "$(session_driver waitforexitandrun "" ready)"
+is "per-game opt-out leaves Wine alone" "|unset" "$(session_driver waitforexitandrun 0 ready)"
+is "install scripts stay outside game sessions" "|unset" "$(session_driver run 1 ready)"
+is "missing watcher keeps normal launch" "|unset" "$(session_driver waitforexitandrun 1 missing)"
+
 echo "== runner copy =="
 eval "$runner_funcs"
 pick() {
@@ -401,6 +437,10 @@ pick /cx/lib/wine/aarch64-unix /extra
 is "own WINEDLLPATH, FEX runner" "$T/game/runner" "$game_runner"
 pick /cx/lib/wine/x86_64-unix /extra
 is "own WINEDLLPATH, Rosetta" "" "$game_runner"
+np_game_driver="$T/game-space.dylib"
+pick /cx/lib/wine/x86_64-unix /extra
+is "the Mac driver gets a private copy even with a custom WINEDLLPATH" "$T/game/runner" "$game_runner"
+unset np_game_driver
 pick /cx/lib/wine/x86_64-unix ""
 is "Rosetta runner" "$T/game/runner/lib/wine/x86_64-unix/wine.app" "$game_app"
 
@@ -471,6 +511,20 @@ sleep 1
 printf 'restored wine' > "$wine_unix/wine.app/Contents/MacOS/wine"
 runner_build plist2 icon2
 is "reclone after in-place write" "restored wine" "$(cat "$game_app/Contents/MacOS/wine")"
+
+np_game_driver="$T/game-space.dylib"
+printf 'wrapper' > "$np_game_driver"
+printf 'crossover' > "$wine_unix/winemac.so"
+runner_build
+is "wrapper installed in the clone" wrapper "$(cat "${game_app%/*}/winemac.so")"
+is "the game still has Wine's driver" crossover "$(cat "${game_app%/*}/winemac.notproton-original.so")"
+is "the shared runner never changes" crossover "$(cat "$wine_unix/winemac.so")"
+printf 'update' > "$np_game_driver.new" && mv "$np_game_driver.new" "$np_game_driver"
+runner_build
+is "new wrapper invalidates the clone" update "$(cat "${game_app%/*}/winemac.so")"
+unset np_game_driver
+runner_build
+is "unstaging restores the original driver" crossover "$(cat "${game_app%/*}/winemac.so")"
 echo "== runner then tile =="
 loader_work=$(mktemp -d "$loader_root/.build.XXXXXX")
 loader_stage="$loader_work/new/Game.app"
@@ -808,6 +862,33 @@ chmod +x "$ownlaunch"
 is "ownlaunch gets the insert and the launch options as arguments" \
    "C:\\shim.exe game.exe|bar#DYLD_INSERT_LIBRARIES=/s.dylib FOO=bar $game_app/Contents/MacOS/wine C:\\shim.exe game.exe" \
    "$(run_game /s.dylib game.exe)"
+
+echo "== per-game Dock session =="
+prepare_session=$(sed -n '/^prepare_game_session() {$/,/^}$/p' "$SRC")
+[ -n "$prepare_session" ] || { echo "FAIL: game session code not found"; exit 1; }
+eval "$prepare_session"
+np_game_driver="$T/exec/winemac.so"
+np_game_watch="$T/exec/game-watch"
+export TRACE_DIR="$T/exec"
+printf 'wrapper' > "$np_game_driver"
+printf 'wine' > "$T/exec/winemac.notproton-original.so"
+cat > "$np_game_watch" <<'EOF'
+#!/bin/sh
+printf '%s' "$NOTPROTON_GAME_SESSION" > "$TRACE_DIR/session"
+exec "$@"
+EOF
+chmod +x "$np_game_watch"
+unset NOTPROTON_GAME_SESSION
+prepare_game_session
+is "game gets a private session directory" 700 "$(stat -f %Lp "$np_session")"
+is "watching the game preserves the loader arguments" \
+  "C:\\shim.exe game.exe|bar#FOO=bar $game_app/Contents/MacOS/wine C:\\shim.exe game.exe" "$(run_game "" game.exe)"
+is "the watcher gets the game session" "$np_session" "$(cat "$T/exec/session")"
+is "the launcher stays outside the session" unset "${NOTPROTON_GAME_SESSION-unset}"
+rmdir "$np_session"
+rm "$T/exec/winemac.notproton-original.so"
+prepare_game_session
+is "a missing driver skips the watcher" "" "$np_session"
 
 [ "$fails" -eq 0 ] || { echo "launchercheck: $fails failed"; exit 1; }
 echo "launchercheck: all passed"
