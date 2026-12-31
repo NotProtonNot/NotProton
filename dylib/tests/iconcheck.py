@@ -7,8 +7,10 @@ import tempfile
 import zlib
 
 
-def png(side):
-    raw = b"".join(b"\0" + bytes([200, 30, 30, 255]) * side for _ in range(side))
+def png(side, color=(200, 30, 30, 255), inset=0):
+    raw = b"".join(b"\0" + b"".join(
+        bytes(color) if min(x, y, side - x - 1, side - y - 1) >= inset else bytes(4)
+        for x in range(side)) for y in range(side))
 
     def chunk(kind, data):
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
@@ -43,6 +45,14 @@ def run(iconmaker, name, data):
     return rc == 0 and os.path.getsize(dst) > 0
 
 
+# Compare rendered icons so the test also catches a cover being used unconditionally.
+def render(name, *art):
+    dst = os.path.join(tmp, name + ".icns")
+    subprocess.run([iconmaker, os.path.join(tmp, name), dst, *art], check=True)
+    with open(dst, "rb") as f:
+        return f.read()
+
+
 iconmaker = sys.argv[1]
 fails = 0
 tmp = tempfile.mkdtemp()
@@ -56,6 +66,16 @@ for label, name, data, want in cases:
     got = run(iconmaker, name, data)
     print(("  ok    " if got == want else "  FAIL  ") + label)
     fails += got != want
+
+cover = os.path.join(tmp, "cover.png")
+with open(cover, "wb") as f:
+    f.write(png(64, (30, 30, 200, 255)))
+with open(os.path.join(tmp, "badge.ico"), "wb") as f:
+    f.write(ico([(64, png(64, inset=12), 32)]))
+assert render("plain.ico", cover) == render("plain.ico"), "opaque icon replaced"
+assert render("badge.ico", cover) == render("cover.png"), "transparent badge did not use the cover"
+assert render("badge.ico", cover + ".missing") == render("badge.ico"), "missing cover broke fallback"
+print("  ok    opaque icon, transparent badge and missing artwork")
 if fails:
     sys.exit(f"iconcheck: {fails} failed")
 print("iconcheck: all passed")

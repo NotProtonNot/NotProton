@@ -105,9 +105,17 @@ resolve_icon() {
       *.exe) art="$target" ;;
     esac
   fi
+  cover=""
+  if [ -n "$ico" ] && [ "$art" = "$ico" ]; then
+    for name in library_600x900.jpg library_capsule.jpg library_hero.jpg; do
+      cover=$(find "$art_dir" -type f -name "$name" 2>/dev/null | LC_ALL=C sort | head -1)
+      [ -z "$cover" ] || break
+    done
+  fi
   icon_source=""
   if [ -n "$art" ]; then
-    icon_source="margin $art $(stat -f %m "$art" 2>/dev/null || echo 0)"
+    icon_source="tile-v2 $art $(stat -f %m "$art" 2>/dev/null || echo 0)"
+    [ -z "$cover" ] || icon_source="$icon_source $cover $(stat -f %m "$cover" 2>/dev/null || echo 0)"
   fi
   icon_cache="$icon_root/game.icns"
   icon_status=1
@@ -115,7 +123,7 @@ resolve_icon() {
     icon_status=0
     echo "icon reused from $art" >> "$log" 2>&1 || true
   elif [ -n "$art" ] && [ -x "$iconmaker" ]; then
-    if "$iconmaker" "$art" "$icon_cache" >> "$log" 2>&1; then
+    if "$iconmaker" "$art" "$icon_cache" ${cover:+"$cover"} >> "$log" 2>&1; then
       icon_status=0
       printf '%s\n' "$icon_source" > "$icon_root/notproton-icon.source"
       echo "icon built from $art" >> "$log" 2>&1 || true
